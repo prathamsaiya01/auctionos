@@ -29,4 +29,7 @@ router.get('/command-center/:teamId', authenticate, OwnerOnboardingController.ge
 router.post('/command-center/:teamId/shortlist', authenticate, OwnerOnboardingController.upsertShortlist);
 router.delete('/command-center/:teamId/shortlist/:playerId', authenticate, OwnerOnboardingController.removeShortlist);
 
+// Shared Tournament League Intelligence (Strictly Sanitized, Approved Owners + Host)
+router.get('/league-intelligence/:auctionId', authenticate, OwnerOnboardingController.getLeagueIntelligence);
+
 export default router;

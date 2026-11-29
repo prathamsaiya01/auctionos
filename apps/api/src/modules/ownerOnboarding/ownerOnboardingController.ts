@@ -1010,4 +1010,410 @@ export class OwnerOnboardingController {
       next(err);
     }
   }
+
+  // =========================================================================
+  // SHARED LEAGUE INTELLIGENCE (Authorized Tournament Owners + Host)
+  // Strictly sanitized: NO private watchlists, AI notes, emails, or phones
+  // =========================================================================
+
+  static async getLeagueIntelligence(
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const { auctionId } = req.params;
+
+      const auction = await prisma.auction.findUnique({
+        where: { id: auctionId },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          isPaused: true,
+          mode: true,
+          version: true,
+          tournamentId: true,
+          tournament: { select: { id: true, name: true, season: true, status: true } },
+          rules: { select: { minSquadLimit: true, maxSquadLimit: true } }
+        }
+      });
+
+      if (!auction) {
+        res.status(404).json({ success: false, message: 'Auction not found.' });
+        return;
+      }
+
+      const isHostRole =
+        req.user!.role === UserRole.SUPER_ADMIN ||
+        req.user!.role === UserRole.ORG_ADMIN ||
+        req.user!.role === UserRole.TOURNAMENT_ADMIN ||
+        req.user!.role === UserRole.AUCTIONEER ||
+        req.user!.role === UserRole.ASSISTANT_AUCTIONEER;
+
+      if (!isHostRole) {
+        const approvedMembership = await prisma.teamMembership.findFirst({
+          where: {
+            userId: req.user!.id,
+            status: 'APPROVED',
+            team: { tournamentId: auction.tournamentId }
+          },
+          select: { id: true }
+        });
+
+        if (!approvedMembership) {
+          res.status(403).json({
+            success: false,
+            message: 'Forbidden. You must be an approved franchise owner in this tournament.'
+          });
+          return;
+        }
+      }
+
+      const maxSquadLimit = auction.rules?.maxSquadLimit ?? 15;
+      const minSquadLimit = auction.rules?.minSquadLimit ?? 5;
+
+      const [teamsRaw, lotsRaw, playersRaw, purchasesRaw, reversalLogs] = await Promise.all([
+        prisma.team.findMany({
+          where: { tournamentId: auction.tournamentId },
+          select: {
+            id: true,
+            name: true,
+            abbreviation: true,
+            logoUrl: true,
+            color: true,
+            initialPurse: true,
+            remainingPurse: true,
+            purchases: {
+              where: { isReversed: false },
+              orderBy: { soldAt: 'desc' },
+              select: {
+                id: true,
+                lotId: true,
+                purchasePrice: true,
+                soldAt: true,
+                lot: { select: { sequenceOrder: true } },
+                player: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    displayName: true,
+                    photoUrl: true,
+                    role: true,
+                    playerCategory: true,
+                    basePrice: true,
+                    city: true
+                  }
+                }
+              }
+            }
+          },
+          orderBy: { name: 'asc' }
+        }),
+        prisma.auctionLot.findMany({
+          where: { auctionId },
+          orderBy: { sequenceOrder: 'asc' },
+          select: {
+            id: true,
+            sequenceOrder: true,
+            basePrice: true,
+            currentBid: true,
+            status: true,
+            soldAt: true,
+            updatedAt: true,
+            playerId: true,
+            player: {
+              select: {
+                id: true,
+                fullName: true,
+                displayName: true,
+                photoUrl: true,
+                role: true,
+                playerCategory: true,
+                basePrice: true,
+                city: true
+              }
+            },
+            purchase: {
+              select: {
+                id: true,
+                purchasePrice: true,
+                soldAt: true,
+                isReversed: true,
+                team: {
+                  select: { id: true, name: true, abbreviation: true, color: true, logoUrl: true }
+                }
+              }
+            }
+          }
+        }),
+        prisma.player.findMany({
+          where: { tournamentId: auction.tournamentId },
+          select: {
+            id: true,
+            fullName: true,
+            displayName: true,
+            photoUrl: true,
+            role: true,
+            playerCategory: true,
+            basePrice: true,
+            city: true,
+            purchases: {
+              where: { isReversed: false },
+              select: {
+                id: true,
+                purchasePrice: true,
+                team: { select: { id: true, name: true, abbreviation: true, color: true } }
+              }
+            }
+          },
+          orderBy: { fullName: 'asc' }
+        }),
+        prisma.purchase.findMany({
+          where: { lot: { auctionId }, isReversed: false },
+          orderBy: { soldAt: 'desc' },
+          select: {
+            id: true,
+            lotId: true,
+            purchasePrice: true,
+            soldAt: true,
+            lot: { select: { sequenceOrder: true } },
+            player: {
+              select: {
+                id: true,
+                fullName: true,
+                photoUrl: true,
+                role: true,
+                playerCategory: true
+              }
+            },
+            team: {
+              select: { id: true, name: true, abbreviation: true, color: true, logoUrl: true }
+            }
+          }
+        }),
+        prisma.auctionAuditLog.findMany({
+          where: { auctionId, action: 'REVERSE_ACTION' },
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          select: { id: true, details: true, createdAt: true }
+        })
+      ]);
+
+      // Authoritative franchise financials & public squad compositions
+      const teams = teamsRaw.map((t) => {
+        const initialPurse = Number(t.initialPurse);
+        const remainingPurse = Number(t.remainingPurse);
+        const spentPurse = initialPurse - remainingPurse;
+        const squadCount = t.purchases.length;
+        const spendingPercent =
+          initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
+
+        const purchases = t.purchases.map((p) => ({
+          id: p.id,
+          lotId: p.lotId,
+          lotNumber: p.lot?.sequenceOrder || null,
+          purchasePrice: Number(p.purchasePrice),
+          soldAt: p.soldAt.toISOString(),
+          player: {
+            ...p.player,
+            basePrice: Number(p.player.basePrice)
+          }
+        }));
+
+        const squadComposition = {
+          batsmen: purchases.filter((p) => p.player.role === 'BATSMAN').length,
+          bowlers: purchases.filter((p) => p.player.role === 'BOWLER').length,
+          allRounders: purchases.filter((p) => p.player.role === 'ALL_ROUNDER').length,
+          wicketKeepers: purchases.filter((p) => p.player.role === 'WICKET_KEEPER').length
+        };
+
+        return {
+          id: t.id,
+          name: t.name,
+          abbreviation: t.abbreviation,
+          logoUrl: t.logoUrl,
+          color: t.color,
+          initialPurse,
+          remainingPurse,
+          spentPurse,
+          spendingPercent,
+          squadCount,
+          maxSquadLimit,
+          minSquadLimit,
+          remainingSlots: Math.max(0, maxSquadLimit - squadCount),
+          squadComposition,
+          purchases
+        };
+      });
+
+      // Build complete auction + tournament player pool in configured lot order
+      const lotByPlayerId = new Map<string, (typeof lotsRaw)[number]>();
+      for (const lot of lotsRaw) {
+        if (!lotByPlayerId.has(lot.playerId)) {
+          lotByPlayerId.set(lot.playerId, lot);
+        }
+      }
+
+      const poolFromLots = lotsRaw.map((lot) => {
+        const activePurchase =
+          lot.purchase && !lot.purchase.isReversed ? lot.purchase : null;
+        let auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED' = 'AVAILABLE';
+        if (activePurchase || lot.status === 'SOLD') {
+          auctionStatus = 'SOLD';
+        } else if (lot.status === 'ACTIVE') {
+          auctionStatus = 'ACTIVE';
+        } else if (lot.status === 'UNSOLD') {
+          auctionStatus = 'UNSOLD';
+        } else if (lot.status === 'WITHDRAWN' || lot.status === 'SKIPPED') {
+          auctionStatus = 'REMOVED';
+        }
+
+        return {
+          playerId: lot.player.id,
+          lotId: lot.id,
+          lotNumber: lot.sequenceOrder,
+          fullName: lot.player.fullName,
+          displayName: lot.player.displayName,
+          photoUrl: lot.player.photoUrl,
+          role: lot.player.role,
+          playerCategory: lot.player.playerCategory,
+          basePrice: Number(lot.basePrice),
+          currentBid: Number(lot.currentBid),
+          city: lot.player.city,
+          auctionStatus,
+          soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
+          winningTeam: activePurchase ? activePurchase.team : null
+        };
+      });
+
+      // Include any tournament players not yet added as auction lots
+      let nextExtraOrder = lotsRaw.length + 1;
+      const unlottedPlayers = playersRaw
+        .filter((p) => !lotByPlayerId.has(p.id))
+        .map((p) => {
+          const activePurchase = p.purchases[0] || null;
+          return {
+            playerId: p.id,
+            lotId: null,
+            lotNumber: nextExtraOrder++,
+            fullName: p.fullName,
+            displayName: p.displayName,
+            photoUrl: p.photoUrl,
+            role: p.role,
+            playerCategory: p.playerCategory,
+            basePrice: Number(p.basePrice),
+            currentBid: 0,
+            city: p.city,
+            auctionStatus: activePurchase ? ('SOLD' as const) : ('AVAILABLE' as const),
+            soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
+            winningTeam: activePurchase ? activePurchase.team : null
+          };
+        });
+
+      const completePlayerPool = [...poolFromLots, ...unlottedPlayers];
+
+      // Shared authoritative auction activity (deduplicated by deterministic event ID)
+      const soldActivity = purchasesRaw.map((p) => ({
+        id: `sold_${p.id}`,
+        type: 'SOLD' as const,
+        lotId: p.lotId,
+        lotNumber: p.lot?.sequenceOrder || null,
+        playerId: p.player.id,
+        playerName: p.player.fullName,
+        playerPhoto: p.player.photoUrl,
+        playerRole: p.player.role,
+        playerCategory: p.player.playerCategory,
+        teamId: p.team.id,
+        teamName: p.team.name,
+        teamAbbr: p.team.abbreviation,
+        teamColor: p.team.color,
+        teamLogo: p.team.logoUrl,
+        amount: Number(p.purchasePrice),
+        timestamp: p.soldAt.toISOString()
+      }));
+
+      const unsoldActivity = lotsRaw
+        .filter((l) => l.status === 'UNSOLD')
+        .map((l) => ({
+          id: `unsold_${l.id}`,
+          type: 'UNSOLD' as const,
+          lotId: l.id,
+          lotNumber: l.sequenceOrder,
+          playerId: l.player.id,
+          playerName: l.player.fullName,
+          playerPhoto: l.player.photoUrl,
+          playerRole: l.player.role,
+          playerCategory: l.player.playerCategory,
+          teamId: null,
+          teamName: null,
+          teamAbbr: null,
+          teamColor: null,
+          teamLogo: null,
+          amount: Number(l.basePrice),
+          timestamp: (l.soldAt || l.updatedAt).toISOString()
+        }));
+
+      const reversalActivity = reversalLogs.map((log) => {
+        const details: any = log.details || {};
+        const lotMatch = details.lotId
+          ? lotsRaw.find((l) => l.id === details.lotId)
+          : undefined;
+        return {
+          id: `rev_${log.id}`,
+          type: 'REVERSED' as const,
+          lotId: details.lotId || null,
+          lotNumber: lotMatch?.sequenceOrder || null,
+          playerId: lotMatch?.player.id || null,
+          playerName: lotMatch?.player.fullName || 'Auction Lot Action',
+          playerPhoto: lotMatch?.player.photoUrl || null,
+          playerRole: lotMatch?.player.role || null,
+          playerCategory: lotMatch?.player.playerCategory || null,
+          teamId: null,
+          teamName: details.reason || 'Host correction',
+          teamAbbr: 'UNDO',
+          teamColor: '#F59E0B',
+          teamLogo: null,
+          amount: null,
+          timestamp: log.createdAt.toISOString()
+        };
+      });
+
+      const leagueActivity = [...soldActivity, ...unsoldActivity, ...reversalActivity].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+
+      const progress = {
+        totalPool: completePlayerPool.filter((p) => p.auctionStatus !== 'REMOVED').length,
+        soldCount: completePlayerPool.filter((p) => p.auctionStatus === 'SOLD').length,
+        unsoldCount: completePlayerPool.filter((p) => p.auctionStatus === 'UNSOLD').length,
+        availableCount: completePlayerPool.filter((p) => p.auctionStatus === 'AVAILABLE').length,
+        activeCount: completePlayerPool.filter((p) => p.auctionStatus === 'ACTIVE').length
+      };
+
+      res.json({
+        success: true,
+        data: {
+          auction: {
+            id: auction.id,
+            name: auction.name,
+            status: auction.status,
+            isPaused: auction.isPaused,
+            mode: auction.mode,
+            version: auction.version,
+            tournamentId: auction.tournamentId,
+            tournamentName: auction.tournament.name,
+            minSquadLimit,
+            maxSquadLimit
+          },
+          teams,
+          completePlayerPool,
+          leagueActivity,
+          progress
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

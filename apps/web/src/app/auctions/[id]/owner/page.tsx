@@ -11,6 +11,14 @@ import { BidSource, AuctionStatus } from '@auctionos/shared';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import {
+  LeagueFinancialsSection,
+  LeagueTeamPublic
+} from '@/components/owner/LeagueFinancialsSection';
+import { LeagueSquadsSection } from '@/components/owner/LeagueSquadsSection';
+import { CompletePlayerPoolSection } from '@/components/owner/CompletePlayerPoolSection';
+import { LeagueActivitySection } from '@/components/owner/LeagueActivitySection';
+import { OwnerOverviewSection } from '@/components/owner/OwnerOverviewSection';
+import {
   Gavel,
   ShieldCheck,
   Wallet,
@@ -37,10 +45,20 @@ import {
   ArrowRight,
   Star,
   Trash2,
-  LogOut
+  LogOut,
+  History,
+  LayoutDashboard
 } from 'lucide-react';
 
-type OwnerTab = 'LIVE' | 'SQUAD' | 'STRATEGY' | 'POOL';
+type OwnerTab =
+  | 'OVERVIEW'
+  | 'LIVE'
+  | 'SQUAD'
+  | 'STRATEGY'
+  | 'LEAGUE_SQUADS'
+  | 'LEAGUE_FINANCIALS'
+  | 'POOL'
+  | 'ACTIVITY';
 
 export default function TeamOwnerLivePage() {
   const params = useParams();
@@ -57,6 +75,8 @@ export default function TeamOwnerLivePage() {
   const [hasVibrated, setHasVibrated] = useState(false);
   const [shortlistNotes, setShortlistNotes] = useState<Record<string, string>>({});
   const [savingShortlistId, setSavingShortlistId] = useState<string | null>(null);
+  const [selectedLeagueTeamModal, setSelectedLeagueTeamModal] =
+    useState<LeagueTeamPublic | null>(null);
 
   // Authoritative APPROVED teams only (never allow switching to unauthorized teams via URL!)
   const approvedTeams = useMemo(
@@ -120,18 +140,42 @@ export default function TeamOwnerLivePage() {
     (snapshot as any)?.tournamentId ||
     '91a2b2c4-681a-40fe-8baf-253405f502f8';
 
-  const { data: tournamentPlayersData } = useQuery({
-    queryKey: ['owner-upcoming-pool', tournamentId],
+  // Fetch authoritative shared League Intelligence (all franchises, purses, squads, complete pool, activity)
+  const {
+    data: leagueData,
+    refetch: refetchLeagueIntelligence
+  } = useQuery({
+    queryKey: ['owner-league-intelligence', auctionId],
     queryFn: async () => {
-      try {
-        const res: any = await api.get(`/players/tournament/${tournamentId}/public`);
-        return res.data || [];
-      } catch {
-        return [];
-      }
+      const res: any = await api.get(`/owner-onboarding/league-intelligence/${auctionId}`);
+      return res.data;
     },
-    enabled: !!tournamentId
+    enabled: !!auctionId && !!token,
+    refetchInterval: 15000
   });
+
+  // Live Socket.IO snapshot version listener -> automatically reconcile league financials, squads, pool & activity
+  const snapshotVersion = (snapshot as any)?.version;
+  useEffect(() => {
+    if (snapshotVersion !== undefined && token) {
+      refetchLeagueIntelligence();
+      if (teamId) {
+        refetchCommandCenter();
+      }
+    }
+  }, [snapshotVersion, token, teamId, refetchLeagueIntelligence, refetchCommandCenter]);
+
+  const leagueTeams: LeagueTeamPublic[] = leagueData?.teams || [];
+  const completePool = leagueData?.completePlayerPool || [];
+  const leagueActivity = leagueData?.leagueActivity || [];
+  const leagueProgress = leagueData?.progress || {
+    totalPool: completePool.length,
+    soldCount: 0,
+    unsoldCount: 0,
+    availableCount: completePool.length,
+    activeCount: 0
+  };
+  const myLeagueTeam = leagueTeams.find((t) => t.id === teamId);
 
   const handleToggleShortlist = async (playerId: string, isCurrentlyShortlisted: boolean) => {
     if (!teamId) return;
@@ -257,6 +301,9 @@ export default function TeamOwnerLivePage() {
   const squadPct = Math.min(100, Math.round((currentSquadCount / maxSquad) * 100));
   const totalSpentPurse = Math.max(0, effectiveInitialPurse - effectiveRemainingPurse);
 
+  const remainingPoolCount =
+    leagueProgress.availableCount + leagueProgress.activeCount + leagueProgress.unsoldCount;
+
   // Bidding recommendation algorithm (advisory only, strictly aligned with authoritative purse & squad state)
   const recommendation = useMemo(() => {
     const remainingPurse = effectiveRemainingPurse;
@@ -280,25 +327,6 @@ export default function TeamOwnerLivePage() {
       squadDeficit: Math.max(0, minRequiredSquad - squadCount)
     };
   }, [effectiveRemainingPurse, currentSquadCount, maxSquad, nextBidAmount]);
-
-  // Unified upcoming pool (live nextLots queue, falling back to non-sold tournament players)
-  const upcomingPoolLots = useMemo(() => {
-    if (snapshot?.nextLots && snapshot.nextLots.length > 0) {
-      return snapshot.nextLots;
-    }
-    const pool: any[] = Array.isArray(tournamentPlayersData) ? tournamentPlayersData : [];
-    return pool
-      .filter((p) => p.auctionStatus !== 'SOLD')
-      .map((p, idx) => ({
-        lotId: p.lots?.[0]?.id || p.id,
-        playerId: p.id,
-        sequenceOrder: p.lots?.[0]?.sequenceOrder || idx + 1,
-        playerName: p.fullName,
-        playerRole: p.role,
-        basePrice: Number(p.basePrice || 0),
-        auctionStatus: p.auctionStatus
-      }));
-  }, [snapshot?.nextLots, tournamentPlayersData]);
 
   return (
     <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between select-none overflow-x-hidden relative font-sans stadium-bg pb-6">
@@ -447,59 +475,138 @@ export default function TeamOwnerLivePage() {
         </section>
 
         {/* ======================================================== */}
-        {/* WORKSPACE NAVIGATION TABS                               */}
+        {/* WORKSPACE NAVIGATION TABS (PRIVATE vs SHARED LEAGUE)     */}
         {/* ======================================================== */}
-        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-1.5 shadow-xl flex items-center justify-between gap-1 overflow-x-auto select-none">
-          <div className="flex items-center gap-1">
+        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-2 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-2 select-none">
+          {/* MY FRANCHISE — Private Workspace */}
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg mr-0.5 shrink-0">
+              My Franchise
+            </span>
+
+            <button
+              onClick={() => setActiveTab('OVERVIEW')}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                activeTab === 'OVERVIEW'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Overview</span>
+            </button>
+
             <button
               onClick={() => setActiveTab('LIVE')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'LIVE'
                   ? 'bg-gradient-to-r from-[#D40026] to-[#FF183D] text-white shadow-[0_0_15px_rgba(255,24,61,0.7)] border border-red-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <Radio className="w-3.5 h-3.5 text-white animate-pulse" />
-              <span>LIVE BIDDING ARENA</span>
+              <span>Live Arena</span>
             </button>
 
             <button
               onClick={() => setActiveTab('SQUAD')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'SQUAD'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <Users className="w-3.5 h-3.5 text-sky-400" />
-              <span>MY SQUAD ({squadComposition.total})</span>
+              <span>My Squad ({squadComposition.total})</span>
             </button>
 
             <button
               onClick={() => setActiveTab('STRATEGY')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'STRATEGY'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <Lightbulb className="w-3.5 h-3.5 text-yellow-400" />
-              <span>BIDDING STRATEGY</span>
+              <span>Strategy</span>
+            </button>
+          </div>
+
+          {/* LEAGUE INTELLIGENCE — Shared Public Tournament View */}
+          <div className="flex flex-wrap items-center gap-1 pt-1.5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-blue-500/20 lg:pl-2">
+            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-sky-300 bg-blue-500/10 border border-blue-400/30 rounded-lg mr-0.5 shrink-0">
+              League Intel
+            </span>
+
+            <button
+              onClick={() => setActiveTab('LEAGUE_SQUADS')}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                activeTab === 'LEAGUE_SQUADS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5 text-[#F5C65A]" />
+              <span>Squads ({leagueTeams.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('LEAGUE_FINANCIALS')}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                activeTab === 'LEAGUE_FINANCIALS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Financials</span>
             </button>
 
             <button
               onClick={() => setActiveTab('POOL')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'POOL'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <Layers className="w-3.5 h-3.5 text-sky-400" />
-              <span>UPCOMING POOL ({upcomingPoolLots.length})</span>
+              <span>Pool ({remainingPoolCount})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('ACTIVITY')}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                activeTab === 'ACTIVITY'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 text-amber-300" />
+              <span>Activity ({leagueActivity.length})</span>
             </button>
           </div>
         </nav>
+
+        {/* ======================================================== */}
+        {/* TAB 0: MY OVERVIEW (PRIVATE POSITION + LEAGUE SNAPSHOT)  */}
+        {/* ======================================================== */}
+        {activeTab === 'OVERVIEW' && (
+          <OwnerOverviewSection
+            myTeam={myLeagueTeam}
+            allTeams={leagueTeams}
+            progress={leagueProgress}
+            recentActivity={leagueActivity}
+            privateWatchlistCount={privateShortlists.length}
+            safeMaxBid={recommendation.safeMaxBid}
+            onNavigateTab={setActiveTab}
+            onInspectLeagueTeam={(team) => {
+              setSelectedLeagueTeamModal(team);
+              setActiveTab('LEAGUE_SQUADS');
+            }}
+          />
+        )}
 
         {/* ======================================================== */}
         {/* TAB 1: LIVE BIDDING ARENA                               */}
@@ -888,112 +995,57 @@ export default function TeamOwnerLivePage() {
         )}
 
         {/* ======================================================== */}
-        {/* TAB 4: UPCOMING POOL                                    */}
+        {/* TAB 4: COMPLETE PLAYER POOL (SHARED TOURNAMENT POOL)     */}
         {/* ======================================================== */}
         {activeTab === 'POOL' && (
-          <div className="space-y-4 animate-fade-in my-3">
-            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl">
-              <div className="flex items-center justify-between pb-3 border-b border-blue-500/20 mb-3">
-                <h3 className="font-black text-base text-white uppercase flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-sky-400" />
-                  <span>UPCOMING AUCTION LOTS ({upcomingPoolLots.length})</span>
-                </h3>
-                <span className="text-xs text-slate-400 font-mono">
-                  Order configured by tournament committee
-                </span>
-              </div>
+          <CompletePlayerPoolSection
+            players={completePool}
+            privateShortlists={privateShortlists}
+            shortlistNotes={shortlistNotes}
+            savingShortlistId={savingShortlistId}
+            onChangeNote={(playerId, note) =>
+              setShortlistNotes((prev) => ({ ...prev, [playerId]: note }))
+            }
+            onToggleShortlist={handleToggleShortlist}
+            onSaveNote={handleSaveShortlistNote}
+          />
+        )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {upcomingPoolLots.length > 0 ? (
-                  upcomingPoolLots.map((lot: any, idx: number) => {
-                    const pId = lot.playerId || lot.player?.id;
-                    const shortlisted = privateShortlists.find((s: any) => s.playerId === pId);
-                    return (
-                      <div
-                        key={lot.lotId || idx}
-                        className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/25 flex flex-col justify-between gap-2.5 shadow-md"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <span className="text-[9px] font-mono font-bold text-sky-400">
-                              LOT #{lot.sequenceOrder || idx + 1}
-                            </span>
-                            <h4 className="font-black text-sm text-white uppercase">
-                              {lot.playerName}
-                            </h4>
-                            <span className="text-[10px] font-bold text-slate-300 block mt-0.5">
-                              {String(lot.playerRole).replace(/_/g, ' ')}
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-[9px] uppercase font-bold text-slate-400 block">
-                              BASE PRICE
-                            </span>
-                            <span className="text-sm font-black text-white tabular-nums">
-                              ₹{lot.basePrice.toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
+        {/* ======================================================== */}
+        {/* TAB 5: LEAGUE SQUADS (ALL PARTICIPATING FRANCHISES)      */}
+        {/* ======================================================== */}
+        {activeTab === 'LEAGUE_SQUADS' && (
+          <LeagueSquadsSection
+            teams={leagueTeams}
+            myTeamId={teamId}
+            selectedTeamModal={selectedLeagueTeamModal}
+            onOpenTeamModal={setSelectedLeagueTeamModal}
+          />
+        )}
 
-                        {pId && (
-                          <div className="pt-2 border-t border-blue-500/15 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              placeholder="Private max bid / note..."
-                              value={
-                                shortlistNotes[pId] !== undefined
-                                  ? shortlistNotes[pId]
-                                  : shortlisted?.notes || ''
-                              }
-                              onChange={(e) =>
-                                setShortlistNotes((prev) => ({ ...prev, [pId]: e.target.value }))
-                              }
-                              className="flex-1 px-2.5 py-1 bg-[#030d22] border border-blue-500/20 rounded-lg text-[10px] text-white placeholder-slate-500 focus:outline-none"
-                            />
-                            {shortlisted ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={savingShortlistId === pId}
-                                  onClick={() => handleSaveShortlistNote(pId)}
-                                  className="px-2 py-1 bg-blue-600/30 text-sky-200 rounded-lg text-[10px] font-bold cursor-pointer"
-                                >
-                                  Save
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={savingShortlistId === pId}
-                                  onClick={() => handleToggleShortlist(pId, true)}
-                                  className="p-1 text-amber-400 cursor-pointer"
-                                  title="Remove from watchlist"
-                                >
-                                  <Star className="w-3.5 h-3.5 fill-amber-400" />
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={savingShortlistId === pId}
-                                onClick={() => handleToggleShortlist(pId, false)}
-                                className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Star className="w-3 h-3" />
-                                <span>Target</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="col-span-3 py-12 text-center text-slate-400 italic text-xs">
-                    No upcoming lots in the queue.
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+        {/* ======================================================== */}
+        {/* TAB 6: LEAGUE FINANCIALS (PURSE & BUDGET COMPARISON)     */}
+        {/* ======================================================== */}
+        {activeTab === 'LEAGUE_FINANCIALS' && (
+          <LeagueFinancialsSection
+            teams={leagueTeams}
+            myTeamId={teamId}
+            onSelectTeam={(team) => {
+              setSelectedLeagueTeamModal(team);
+              setActiveTab('LEAGUE_SQUADS');
+            }}
+          />
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 7: LEAGUE ACTIVITY & PURCHASE HISTORY                */}
+        {/* ======================================================== */}
+        {activeTab === 'ACTIVITY' && (
+          <LeagueActivitySection
+            activity={leagueActivity}
+            teams={leagueTeams}
+            progress={leagueProgress}
+          />
         )}
       </div>
     </div>

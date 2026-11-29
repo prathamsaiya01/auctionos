@@ -60,27 +60,54 @@ export class AuthController {
   static async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = loginSchema.parse(req.body);
+      const identifier = data.email.trim();
 
-      const user = await prisma.user.findUnique({
-        where: { email: data.email },
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: identifier, mode: 'insensitive' } },
+            { email: { startsWith: `${identifier}@`, mode: 'insensitive' } }
+          ]
+        },
         include: {
           orgMemberships: {
             include: { organization: true }
           },
           teamMemberships: {
-            include: { team: true }
+            include: {
+              team: {
+                include: {
+                  tournament: {
+                    select: {
+                      id: true,
+                      name: true,
+                      status: true,
+                      auctions: {
+                        select: { id: true, name: true, status: true },
+                        take: 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       });
 
       if (!user) {
-        res.status(401).json({ success: false, message: 'Invalid email or password.' });
+        res.status(401).json({ success: false, message: 'Invalid username/email or password.' });
+        return;
+      }
+
+      if (!user.isActive) {
+        res.status(403).json({ success: false, message: 'This account has been deactivated. Please contact the tournament host.' });
         return;
       }
 
       const isMatch = await bcrypt.compare(data.password, user.passwordHash);
       if (!isMatch) {
-        res.status(401).json({ success: false, message: 'Invalid email or password.' });
+        res.status(401).json({ success: false, message: 'Invalid username/email or password.' });
         return;
       }
 
@@ -107,7 +134,10 @@ export class AuthController {
               abbreviation: m.team.abbreviation,
               color: m.team.color,
               role: m.role,
-              canBid: m.canBid
+              canBid: m.canBid,
+              tournamentId: m.team.tournamentId,
+              tournamentName: m.team.tournament?.name,
+              auctionId: m.team.tournament?.auctions?.[0]?.id || null
             }))
           }
         }

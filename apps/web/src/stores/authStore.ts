@@ -14,6 +14,9 @@ export interface User {
     color: string;
     role: string;
     canBid: boolean;
+    tournamentId?: string;
+    tournamentName?: string;
+    auctionId?: string | null;
   }>;
 }
 

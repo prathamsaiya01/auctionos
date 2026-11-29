@@ -11,6 +11,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute =
     pathname === '/login' ||
+    pathname === '/owner/login' ||
     pathname === '/register' ||
     pathname.startsWith('/invite/') ||
     pathname.startsWith('/display/') ||

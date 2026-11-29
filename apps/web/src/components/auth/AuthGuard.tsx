@@ -10,8 +10,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, token, isLoading } = useAuthStore();
 
   const isPublicRoute =
+    pathname === '/' ||
     pathname === '/login' ||
     pathname === '/owner/login' ||
+    pathname === '/host/login' ||
     pathname === '/register' ||
     pathname.startsWith('/invite/') ||
     pathname.startsWith('/display/') ||

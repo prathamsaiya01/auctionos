@@ -4,6 +4,10 @@ import { authenticate } from '../../middleware/auth';
 
 const router = Router();
 
+// Public Read-Only Snapshot for Guests & Spectators
+router.get('/:id/public', AuctionController.getSnapshot);
+
+// Authenticated Routes
 router.get('/:id/snapshot', authenticate, AuctionController.getSnapshot);
 router.post('/', authenticate, AuctionController.create);
 router.post('/:id/start', authenticate, AuctionController.start);

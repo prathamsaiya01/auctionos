@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useAuthStore, User } from '@/stores/authStore';
 import {
@@ -22,11 +22,15 @@ import {
   Trophy,
   Zap,
   BarChart3,
-  CheckCircle2
+  CheckCircle2,
+  Gavel,
+  ArrowLeft
 } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
+  const pathname = usePathname();
+  const isHostLogin = pathname?.includes('/host');
   const setAuth = useAuthStore((s) => s.setAuth);
 
   const [identifier, setIdentifier] = useState('');
@@ -186,13 +190,15 @@ export default function LoginPage() {
             {/* Main Headline & Supporting Copy */}
             <div className="space-y-2 sm:space-y-3">
               <h1 className="text-xl sm:text-3xl lg:text-5xl font-black tracking-tight text-white leading-tight">
-                <span className="block sm:inline">YOUR FRANCHISE. </span>
+                <span className="block sm:inline">{isHostLogin ? 'LEAD AUCTIONEER. ' : 'YOUR FRANCHISE. '}</span>
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1677FF] via-blue-400 to-[#F5C65A]">
-                  YOUR STRATEGY.
+                  {isHostLogin ? 'HOST CONTROL DESK.' : 'YOUR STRATEGY.'}
                 </span>
               </h1>
               <p className="hidden sm:block text-sm sm:text-base text-[#AFC4E4] max-w-xl leading-relaxed font-medium">
-                Manage your squad, track the auction and make smarter bidding decisions. Enter your private workspace to compete live in the Gokul Cup 2027 player auction.
+                {isHostLogin
+                  ? 'Authoritative lot advancement, countdown timer synchronization, hammer confirmations, and tournament operations.'
+                  : 'Manage your squad, track the auction and make smarter bidding decisions. Enter your private workspace to compete live in the Gokul Cup 2027 player auction.'}
               </p>
             </div>
 
@@ -319,14 +325,25 @@ export default function LoginPage() {
                   {/* Card Header */}
                   <div className="space-y-1.5">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-[10px] font-black uppercase tracking-wider text-blue-300 mb-1">
-                      <Lock className="w-3 h-3 text-[#1677FF]" />
-                      <span>Authorized Access Only</span>
+                      {isHostLogin ? (
+                        <>
+                          <Gavel className="w-3 h-3 text-red-400" />
+                          <span className="text-red-300">Host & Official Access</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3 h-3 text-[#1677FF]" />
+                          <span>Authorized Access Only</span>
+                        </>
+                      )}
                     </div>
                     <h2 className="text-2xl font-black text-white tracking-tight uppercase">
-                      WELCOME BACK
+                      {isHostLogin ? 'HOST CONTROL SIGN IN' : 'WELCOME BACK'}
                     </h2>
                     <p className="text-xs text-[#AFC4E4] font-medium leading-relaxed">
-                      Sign in to access your private franchise workspace.
+                      {isHostLogin
+                        ? 'Sign in to access the auctioneer console, lot controls and tournament operations.'
+                        : 'Sign in to access your private franchise workspace.'}
                     </p>
                   </div>
 
@@ -452,23 +469,57 @@ export default function LoginPage() {
                         </>
                       ) : (
                         <>
-                          <span>SIGN IN TO YOUR FRANCHISE</span>
+                          <span>{isHostLogin ? 'SIGN IN TO HOST CONSOLE' : 'SIGN IN TO YOUR FRANCHISE'}</span>
                           <ArrowRight className="w-4 h-4" />
                         </>
                       )}
                     </button>
                   </form>
 
-                  {/* Assistance Footnote */}
-                  <div className="pt-2 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setShowHelpModal(true)}
-                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#AFC4E4] hover:text-white transition-colors"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-[#F5C65A]" />
-                      <span>Need help accessing your franchise? Contact Host Assistance</span>
-                    </button>
+                  {/* Assistance & Access Switcher Footnotes */}
+                  <div className="pt-3 border-t border-blue-500/10 space-y-2 text-center">
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowHelpModal(true)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#AFC4E4] hover:text-white transition-colors"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5 text-[#F5C65A]" />
+                        <span>
+                          {isHostLogin
+                            ? 'Need credentials or admin authorization? Contact System Host'
+                            : 'Need help accessing your franchise? Contact Host Assistance'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 text-[11px]">
+                      {isHostLogin ? (
+                        <Link
+                          href="/owner/login"
+                          className="font-bold text-[#AFC4E4] hover:text-[#1677FF] transition-colors flex items-center gap-1"
+                        >
+                          <Shield className="w-3 h-3 text-[#1677FF]" />
+                          <span>Franchise Owner? Sign in here →</span>
+                        </Link>
+                      ) : (
+                        <Link
+                          href="/host/login"
+                          className="font-bold text-[#AFC4E4] hover:text-red-400 transition-colors flex items-center gap-1"
+                        >
+                          <Gavel className="w-3 h-3 text-red-400" />
+                          <span>Host or Lead Auctioneer? Sign in here →</span>
+                        </Link>
+                      )}
+                      <span className="text-gray-600 hidden sm:inline">•</span>
+                      <Link
+                        href="/"
+                        className="font-semibold text-gray-400 hover:text-white transition-colors flex items-center gap-1"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                        <span>Back to Guest Experience</span>
+                      </Link>
+                    </div>
                   </div>
                 </div>
               )}

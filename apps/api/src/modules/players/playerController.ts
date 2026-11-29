@@ -47,6 +47,102 @@ export class PlayerController {
     }
   }
 
+  static async publicListByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { tournamentId } = req.params;
+      const { role, category, search, isVerified } = req.query;
+
+      const where: any = { tournamentId };
+
+      if (role) where.role = String(role);
+      if (category) where.playerCategory = String(category);
+      if (isVerified !== undefined) where.isVerified = isVerified === 'true';
+      if (search) {
+        where.OR = [
+          { fullName: { contains: String(search), mode: 'insensitive' } },
+          { city: { contains: String(search), mode: 'insensitive' } }
+        ];
+      }
+
+      const players = await prisma.player.findMany({
+        where,
+        select: {
+          id: true,
+          tournamentId: true,
+          fullName: true,
+          displayName: true,
+          age: true,
+          photoUrl: true,
+          city: true,
+          state: true,
+          role: true,
+          battingStyle: true,
+          bowlingStyle: true,
+          playerCategory: true,
+          basePrice: true,
+          isVerified: true,
+          stats: true,
+          purchases: {
+            where: { isReversed: false },
+            select: {
+              id: true,
+              lotId: true,
+              teamId: true,
+              purchasePrice: true,
+              soldAt: true,
+              team: {
+                select: { id: true, name: true, abbreviation: true, color: true, logoUrl: true }
+              }
+            }
+          },
+          lots: {
+            select: {
+              id: true,
+              status: true,
+              sequenceOrder: true,
+              currentBid: true
+            },
+            orderBy: { sequenceOrder: 'desc' }
+          }
+        },
+        orderBy: { fullName: 'asc' }
+      });
+
+      const formatted = players.map((p) => {
+        const activePurchase = p.purchases[0] || null;
+        const latestLot = p.lots[0] || null;
+        let auctionStatus: 'SOLD' | 'UNSOLD' | 'ACTIVE' | 'AVAILABLE' = 'AVAILABLE';
+        if (activePurchase) {
+          auctionStatus = 'SOLD';
+        } else if (latestLot?.status === 'ACTIVE') {
+          auctionStatus = 'ACTIVE';
+        } else if (latestLot?.status === 'UNSOLD') {
+          auctionStatus = 'UNSOLD';
+        }
+
+        return {
+          ...p,
+          basePrice: Number(p.basePrice),
+          auctionStatus,
+          soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
+          soldToTeam: activePurchase?.team || null,
+          purchases: p.purchases.map((pur) => ({
+            ...pur,
+            purchasePrice: Number(pur.purchasePrice)
+          })),
+          lots: p.lots.map((l) => ({
+            ...l,
+            currentBid: l.currentBid ? Number(l.currentBid) : null
+          }))
+        };
+      });
+
+      res.json({ success: true, data: formatted });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;

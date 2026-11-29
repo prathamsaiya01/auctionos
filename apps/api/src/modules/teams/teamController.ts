@@ -44,6 +44,72 @@ export class TeamController {
     }
   }
 
+  static async publicListByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { tournamentId } = req.params;
+
+      const teams = await prisma.team.findMany({
+        where: { tournamentId },
+        select: {
+          id: true,
+          tournamentId: true,
+          name: true,
+          abbreviation: true,
+          logoUrl: true,
+          bannerUrl: true,
+          color: true,
+          initialPurse: true,
+          remainingPurse: true,
+          purchases: {
+            where: { isReversed: false },
+            orderBy: { soldAt: 'desc' },
+            select: {
+              id: true,
+              lotId: true,
+              teamId: true,
+              playerId: true,
+              purchasePrice: true,
+              soldAt: true,
+              player: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  displayName: true,
+                  photoUrl: true,
+                  role: true,
+                  playerCategory: true,
+                  basePrice: true,
+                  city: true
+                }
+              }
+            }
+          }
+        },
+        orderBy: { name: 'asc' }
+      });
+
+      const formatted = teams.map((t) => ({
+        ...t,
+        initialPurse: Number(t.initialPurse),
+        remainingPurse: Number(t.remainingPurse),
+        spentPurse: Number(t.initialPurse) - Number(t.remainingPurse),
+        squadCount: t.purchases.length,
+        purchases: t.purchases.map((p) => ({
+          ...p,
+          purchasePrice: Number(p.purchasePrice),
+          player: {
+            ...p.player,
+            basePrice: Number(p.player.basePrice)
+          }
+        }))
+      }));
+
+      res.json({ success: true, data: formatted });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async getById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;

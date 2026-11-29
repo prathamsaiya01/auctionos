@@ -5,7 +5,7 @@ import { authenticate } from '../../middleware/auth';
 const router = Router();
 
 // Public Read-Only Routes for Guests & Spectators
-router.get('/tournament/:tournamentId/public', TeamController.listByTournament);
+router.get('/tournament/:tournamentId/public', TeamController.publicListByTournament);
 
 // Authenticated Routes
 router.get('/tournament/:tournamentId', authenticate, TeamController.listByTournament);

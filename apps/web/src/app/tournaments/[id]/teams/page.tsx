@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { TeamShield } from '@/components/ui/TeamShield';
 import {
   Users,
   Plus,
@@ -245,9 +246,7 @@ export default function TeamsPage() {
                         style={{ backgroundColor: team.color || '#2563EB' }}
                       >
                         <div className="flex items-center gap-3.5 z-10">
-                          <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center font-black text-white text-lg border border-white/30 shadow-inner">
-                            {team.abbreviation}
-                          </div>
+                          <TeamShield abbreviation={team.abbreviation} color={team.color} size="md" />
                           <div>
                             <h3 className="font-black text-white text-lg tracking-tight leading-tight">{team.name}</h3>
                             <span className="text-[11px] font-bold text-white/80 uppercase tracking-widest">

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +14,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/Badge';
+import { TeamShield } from '@/components/ui/TeamShield';
 import {
   Trophy,
   Users,
@@ -32,6 +34,7 @@ import {
 } from 'lucide-react';
 
 export default function DashboardPage() {
+  const { user } = useAuthStore();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTourName, setNewTourName] = useState('');
   const [newTourSport, setNewTourSport] = useState('Cricket');
@@ -88,68 +91,163 @@ export default function DashboardPage() {
   const totalPlayers = tournaments.reduce((acc: number, t: any) => acc + (t._count?.players || 0), 0);
   const totalAuctions = tournaments.reduce((acc: number, t: any) => acc + (t._count?.auctions || 0), 0);
 
+  const primaryAuctionId = tournaments[0]?.auctions?.[0]?.id || '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
+  const isOwner = user?.role === 'TEAM_OWNER';
+  const isAuctioneer = user?.role === 'AUCTIONEER';
+
   return (
     <div className="flex min-h-screen bg-admin-bg">
-      <AdminSidebar />
+      <AdminSidebar tournamentId={tournaments[0]?.id} auctionId={primaryAuctionId} />
 
       <main className="flex-1 flex flex-col min-w-0">
         <AdminNavbar
           title="Tournament Management Hub"
           subtitle="Directory and live analytics for all sports franchise tournaments"
           actions={
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus className="w-4 h-4" />}
-              onClick={() => setShowCreateModal(true)}
-            >
-              Create Tournament
-            </Button>
+            !isOwner ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={() => setShowCreateModal(true)}
+              >
+                Create Tournament
+              </Button>
+            ) : null
           }
         />
 
         <div className="p-6 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
-          {/* Welcome Banner Card */}
-          <div className="relative rounded-3xl bg-gradient-to-r from-brand-600 via-indigo-700 to-blue-700 p-8 text-white shadow-xl overflow-hidden">
+          {/* Welcome Banner Card - Role Adaptive */}
+          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 p-8 text-white shadow-xl overflow-hidden border border-blue-900/40">
             <div className="relative z-10 max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full text-xs font-black uppercase tracking-wider text-purple-200 border border-white/15 mb-3">
-                <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
-                <span>Premier Sports Tech SaaS</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-500/15 backdrop-blur-md rounded-full text-xs font-black uppercase tracking-wider text-blue-300 border border-blue-400/20 mb-3">
+                {isOwner ? (
+                  <>
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Franchise Owner Workspace</span>
+                  </>
+                ) : isAuctioneer ? (
+                  <>
+                    <Gavel className="w-3.5 h-3.5 text-red-400" />
+                    <span>Live Auctioneer Desk</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
+                    <span>Premier Sports Tech SaaS • Gokul Cup 2027</span>
+                  </>
+                )}
               </div>
               <h2 className="text-2xl md:text-3xl font-black tracking-tight leading-tight">
-                Good evening, Organizer
+                {isOwner
+                  ? `Welcome, ${user?.fullName || 'Franchise Owner'}`
+                  : isAuctioneer
+                  ? `Welcome, ${user?.fullName || 'Lead Auctioneer'}`
+                  : `Tournament Operations Hub`}
               </h2>
-              <p className="text-blue-100 text-xs md:text-sm mt-1.5 leading-relaxed font-medium">
-                Here's what's happening across your tournaments. Manage franchise purses, conduct real-time multiplayer auctions, and broadcast live to spectators.
+              <p className="text-blue-100/80 text-xs md:text-sm mt-1.5 leading-relaxed font-medium">
+                {isOwner
+                  ? 'Access your private franchise workspace, analyze player market values, review remaining purse calculations, and place live bids during auction sessions.'
+                  : isAuctioneer
+                  ? 'Full control over lot progression, countdown timer sync, hammer confirmations, undo actions, and instant social media SOLD poster generation.'
+                  : "Here's what's happening across your cricket tournaments. Manage franchise purses, conduct real-time multiplayer auctions, and broadcast live 4K streams."}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 mt-6">
-                <Button
-                  variant="dark"
-                  size="sm"
-                  onClick={() => setShowCreateModal(true)}
-                  icon={<Plus className="w-4 h-4" />}
-                >
-                  New Tournament
-                </Button>
-                {tournaments[0] && (
-                  <Link href={`/tournaments/${tournaments[0].id}`}>
+                {isOwner ? (
+                  <>
+                    <Link href={`/auctions/${primaryAuctionId}/owner`}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="bg-blue-600 hover:bg-blue-500 text-white font-black shadow-lg shadow-blue-600/30"
+                        icon={<ShieldAlert className="w-4 h-4" />}
+                      >
+                        Launch Franchise Console
+                      </Button>
+                    </Link>
+                    <Link href={`/display/${primaryAuctionId}`} target="_blank">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white/10 hover:bg-white/20 text-white border-white/20 backdrop-blur-xs"
+                        icon={<Tv className="w-4 h-4" />}
+                      >
+                        Audience 4K Stream
+                      </Button>
+                    </Link>
+                  </>
+                ) : isAuctioneer ? (
+                  <>
+                    <Link href={`/auctions/${primaryAuctionId}/auctioneer`}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="bg-red-600 hover:bg-red-500 text-white font-black shadow-lg shadow-red-600/30"
+                        icon={<Gavel className="w-4 h-4" />}
+                      >
+                        Launch Host Console
+                      </Button>
+                    </Link>
+                    <Link href={`/display/${primaryAuctionId}`} target="_blank">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white/10 hover:bg-white/20 text-white border-white/20 backdrop-blur-xs"
+                        icon={<Tv className="w-4 h-4" />}
+                      >
+                        Spectator 4K View
+                      </Button>
+                    </Link>
+                  </>
+                ) : (
+                  <>
                     <Button
-                      variant="outline"
+                      variant="dark"
                       size="sm"
-                      className="bg-white/10 hover:bg-white/20 text-white border-white/20 backdrop-blur-xs"
-                      icon={<ArrowRight className="w-4 h-4" />}
-                      iconPosition="right"
+                      onClick={() => setShowCreateModal(true)}
+                      icon={<Plus className="w-4 h-4" />}
                     >
-                      Open {tournaments[0].name}
+                      New Tournament
                     </Button>
-                  </Link>
+                    <Link href={`/auctions/${primaryAuctionId}/auctioneer`}>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="bg-blue-600 hover:bg-blue-500 text-white font-bold"
+                        icon={<Gavel className="w-4 h-4" />}
+                      >
+                        Host Desk
+                      </Button>
+                    </Link>
+                    <Link href={`/auctions/${primaryAuctionId}/owner`}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white/10 hover:bg-white/20 text-white border-white/20"
+                        icon={<ShieldAlert className="w-4 h-4" />}
+                      >
+                        Franchise Console
+                      </Button>
+                    </Link>
+                    <Link href={`/display/${primaryAuctionId}`} target="_blank">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white/10 hover:bg-white/20 text-white border-white/20"
+                        icon={<Tv className="w-4 h-4" />}
+                      >
+                        Projector
+                      </Button>
+                    </Link>
+                  </>
                 )}
               </div>
             </div>
 
-            {/* Subtle background decoration */}
-            <div className="absolute right-0 bottom-0 top-0 w-96 bg-gradient-to-l from-white/10 to-transparent pointer-events-none hidden lg:block" />
+            {/* Subtle background glow */}
+            <div className="absolute right-0 bottom-0 top-0 w-96 bg-gradient-to-l from-blue-500/10 to-transparent pointer-events-none hidden lg:block" />
           </div>
 
           {/* Key Metrics Grid */}
@@ -212,74 +310,115 @@ export default function DashboardPage() {
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {tournaments.map((tournament: any) => (
-                  <div
-                    key={tournament.id}
-                    className="bg-white rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden group"
-                  >
-                    <div className="p-6">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-brand-50 text-brand-600 rounded-full border border-brand-100">
-                          {tournament.sport} • Season {tournament.season}
-                        </span>
-                        <Badge
-                          variant={tournament.status === 'AUCTION_LIVE' ? 'live' : 'success'}
-                          size="xs"
-                          dot
-                        >
-                          {tournament.status.replace('_', ' ')}
-                        </Badge>
+                {tournaments.map((tournament: any) => {
+                  const tAuctionId = tournament.auctions?.[0]?.id || primaryAuctionId;
+                  return (
+                    <div
+                      key={tournament.id}
+                      className="bg-white rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden group"
+                    >
+                      <div className="p-6">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-brand-50 text-brand-600 rounded-full border border-brand-100">
+                            {tournament.sport} • Season {tournament.season}
+                          </span>
+                          <Badge
+                            variant={tournament.status === 'AUCTION_LIVE' ? 'live' : 'success'}
+                            size="xs"
+                            dot
+                          >
+                            {tournament.status.replace('_', ' ')}
+                          </Badge>
+                        </div>
+
+                        <h4 className="text-lg font-black text-admin-text leading-snug group-hover:text-brand-600 transition-colors">
+                          {tournament.name}
+                        </h4>
+                        <p className="text-xs text-admin-muted mt-1.5 line-clamp-2 leading-relaxed">
+                          {tournament.description || 'Premier competitive player auction and league management.'}
+                        </p>
+
+                        <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
+                          <div className="flex items-center gap-1.5">
+                            <Users className="w-4 h-4 text-brand-500" />
+                            <span className="font-bold text-gray-900">{tournament._count?.teams || 0}</span> Teams
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <UserCheck className="w-4 h-4 text-emerald-500" />
+                            <span className="font-bold text-gray-900">{tournament._count?.players || 0}</span> Players
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Gavel className="w-4 h-4 text-purple-500" />
+                            <span className="font-bold text-gray-900">{tournament._count?.auctions || 0}</span> Auctions
+                          </div>
+                        </div>
+
+                        {/* Live Consoles Action Strip */}
+                        <div className="mt-4 pt-3 border-t border-gray-100/80">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 block mb-2">Live Experiences</span>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <Link
+                              href={`/auctions/${tAuctionId}/auctioneer`}
+                              className="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-red-200/60 transition-colors"
+                              title="Launch Host / Auctioneer Control Centre"
+                            >
+                              <Gavel className="w-3 h-3 text-red-600" />
+                              <span>Host</span>
+                            </Link>
+                            <Link
+                              href={`/auctions/${tAuctionId}/owner`}
+                              className="px-2 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-blue-200/60 transition-colors"
+                              title="Launch Franchise Owner Live Workspace"
+                            >
+                              <ShieldAlert className="w-3 h-3 text-blue-600" />
+                              <span>Owner</span>
+                            </Link>
+                            <Link
+                              href={`/display/${tAuctionId}`}
+                              target="_blank"
+                              className="px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-slate-200 transition-colors"
+                              title="Open 4K Spectator Stream in New Tab"
+                            >
+                              <Tv className="w-3 h-3 text-slate-700" />
+                              <span>4K TV</span>
+                            </Link>
+                          </div>
+                        </div>
                       </div>
 
-                      <h4 className="text-lg font-black text-admin-text leading-snug group-hover:text-brand-600 transition-colors">
-                        {tournament.name}
-                      </h4>
-                      <p className="text-xs text-admin-muted mt-1.5 line-clamp-2 leading-relaxed">
-                        {tournament.description || 'Premier competitive player auction and league management.'}
-                      </p>
+                      <div className="p-4 bg-gray-50/70 border-t border-admin-border flex items-center justify-between">
+                        <Link
+                          href={`/tournaments/${tournament.id}`}
+                          className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1 transition-colors"
+                        >
+                          <span>Manage Hub</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
 
-                      <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
-                        <div className="flex items-center gap-1.5">
-                          <Users className="w-4 h-4 text-brand-500" />
-                          <span className="font-bold text-gray-900">{tournament._count?.teams || 0}</span> Teams
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <UserCheck className="w-4 h-4 text-emerald-500" />
-                          <span className="font-bold text-gray-900">{tournament._count?.players || 0}</span> Players
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Gavel className="w-4 h-4 text-purple-500" />
-                          <span className="font-bold text-gray-900">{tournament._count?.auctions || 0}</span> Auctions
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/tournaments/${tournament.id}/teams`}
+                            className="px-2.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-xl text-[11px] font-bold text-gray-700 shadow-2xs hover:bg-gray-50 transition-colors"
+                          >
+                            Teams
+                          </Link>
+                          <Link
+                            href={`/tournaments/${tournament.id}/players`}
+                            className="px-2.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-xl text-[11px] font-bold text-gray-700 shadow-2xs hover:bg-gray-50 transition-colors"
+                          >
+                            Players
+                          </Link>
+                          <Link
+                            href={`/tournaments/${tournament.id}/import`}
+                            className="px-2.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-xl text-[11px] font-bold text-gray-700 shadow-2xs hover:bg-gray-50 transition-colors"
+                          >
+                            Import
+                          </Link>
                         </div>
                       </div>
                     </div>
-
-                    <div className="p-4 bg-gray-50/70 border-t border-admin-border flex items-center justify-between">
-                      <Link
-                        href={`/tournaments/${tournament.id}`}
-                        className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1 transition-colors"
-                      >
-                        <span>Manage Hub</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/tournaments/${tournament.id}/teams`}
-                          className="px-2.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-xl text-[11px] font-bold text-gray-700 shadow-2xs hover:bg-gray-50 transition-colors"
-                        >
-                          Teams
-                        </Link>
-                        <Link
-                          href={`/tournaments/${tournament.id}/import`}
-                          className="px-2.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-xl text-[11px] font-bold text-gray-700 shadow-2xs hover:bg-gray-50 transition-colors"
-                        >
-                          Import
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

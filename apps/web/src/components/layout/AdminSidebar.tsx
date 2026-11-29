@@ -169,19 +169,36 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
                   </div>
                 )}
                 <div className="space-y-1 pt-1">
+                  {user?.role !== 'TEAM_OWNER' && (
+                    <Link
+                      href={`/auctions/${auctionId}/auctioneer`}
+                      target="_blank"
+                      title={collapsed ? 'Auctioneer Console' : undefined}
+                      className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-black bg-slate-950 text-white hover:bg-black transition-all shadow-md shadow-slate-950/20 ${
+                        collapsed ? 'justify-center px-0' : ''
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Gavel className="w-4 h-4 text-purple-400 shrink-0" />
+                        {!collapsed && <span>Host Console</span>}
+                      </div>
+                      {!collapsed && <ExternalLink className="w-3.5 h-3.5 text-gray-500" />}
+                    </Link>
+                  )}
+
                   <Link
-                    href={`/auctions/${auctionId}/auctioneer`}
+                    href={`/auctions/${auctionId}/owner`}
                     target="_blank"
-                    title={collapsed ? 'Auctioneer Console' : undefined}
-                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-black bg-slate-950 text-white hover:bg-black transition-all shadow-md shadow-slate-950/20 ${
+                    title={collapsed ? 'Franchise Console' : undefined}
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold bg-blue-950 text-white hover:bg-blue-900 transition-all ${
                       collapsed ? 'justify-center px-0' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <Gavel className="w-4 h-4 text-purple-400 shrink-0" />
-                      {!collapsed && <span>Host Console</span>}
+                      <Users className="w-4 h-4 text-sky-400 shrink-0" />
+                      {!collapsed && <span>Franchise Console</span>}
                     </div>
-                    {!collapsed && <ExternalLink className="w-3.5 h-3.5 text-gray-500" />}
+                    {!collapsed && <ExternalLink className="w-3.5 h-3.5 text-blue-300" />}
                   </Link>
 
                   <Link

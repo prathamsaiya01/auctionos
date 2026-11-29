@@ -45,11 +45,16 @@ import {
   Volume2,
   VolumeX,
   Zap,
-  ChevronDown
+  ChevronDown,
+  BarChart3,
+  History,
+  Image as ImageIcon,
+  Download
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { SoldPoster } from '@/components/ui/SoldPoster';
 
 // Default sponsor configuration (can be extended dynamically)
 const SPONSORS = [
@@ -67,12 +72,16 @@ const SPONSORS = [
   }
 ];
 
+type HostTab = 'LIVE' | 'OVERVIEW' | 'PLAYERS' | 'TEAMS' | 'HISTORY' | 'POSTERS' | 'SETTINGS';
+
 export default function AuctioneerConsolePage() {
   const params = useParams();
   const auctionId = params?.id as string;
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
   const { user } = useAuthStore();
+
+  const [activeTab, setActiveTab] = useState<HostTab>('LIVE');
 
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [customBidAmount, setCustomBidAmount] = useState<number | ''>('');
@@ -474,6 +483,17 @@ export default function AuctioneerConsolePage() {
       });
   }, [allPlayersList, playerSearch, playerRoleFilter, playerCategoryFilter, playerStatusFilter, playerSortBy]);
 
+  const totalSpending = useMemo(() => {
+    return (snapshot?.recentSoldLots || []).reduce((acc, l) => acc + (l.soldPrice || 0), 0);
+  }, [snapshot?.recentSoldLots]);
+
+  const totalPurseRemaining = useMemo(() => {
+    return (snapshot?.teams || []).reduce((acc, t) => acc + (t.remainingPurse || 0), 0);
+  }, [snapshot?.teams]);
+
+  const soldCount = snapshot?.recentSoldLots?.length || 0;
+  const remainingLotsCount = snapshot?.nextLots?.length || 0;
+
   return (
     <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between select-none overflow-x-hidden relative font-sans stadium-bg pb-6">
       {/* Stadium Ambient Floodlights */}
@@ -568,9 +588,105 @@ export default function AuctioneerConsolePage() {
         </header>
 
         {/* ======================================================== */}
-        {/* 2. CONTROL BAR                                          */}
+        {/* HOST CONTROL CENTRE MAIN NAVIGATION BAR                  */}
         {/* ======================================================== */}
-        <section className="my-2.5 bg-[#061533]/90 border border-[#126BFF]/40 rounded-2xl px-3 sm:px-4 py-2 shadow-lg backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5">
+        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-1.5 shadow-xl backdrop-blur-md flex items-center justify-between gap-1 overflow-x-auto select-none">
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setActiveTab('LIVE')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'LIVE'
+                  ? 'bg-gradient-to-r from-[#D40026] to-[#FF183D] text-white shadow-[0_0_15px_rgba(255,24,61,0.7)] border border-red-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5 text-white animate-pulse" />
+              <span>LIVE AUCTION</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('OVERVIEW')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'OVERVIEW'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-sky-400" />
+              <span>OVERVIEW</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('PLAYERS')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'PLAYERS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <User className="w-3.5 h-3.5 text-sky-400" />
+              <span>PLAYERS ({allPlayersList.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('TEAMS')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'TEAMS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-sky-400" />
+              <span>TEAMS ({teams.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('HISTORY')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'HISTORY'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 text-sky-400" />
+              <span>AUCTION HISTORY ({snapshot?.recentSoldLots?.length || 0})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('POSTERS')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'POSTERS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-yellow-400" />
+              <span>SOLD POSTERS</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 pr-1">
+            <button
+              onClick={() => setActiveTab('SETTINGS')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'SETTINGS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5 text-slate-300" />
+              <span>SETTINGS</span>
+            </button>
+          </div>
+        </nav>
+
+        {/* ======================================================== */}
+        {/* TAB 1: LIVE AUCTION STADIUM CONSOLE                     */}
+        {/* ======================================================== */}
+        {activeTab === 'LIVE' && (
+          <>
+            {/* 2. CONTROL BAR */}
+            <section className="my-2.5 bg-[#061533]/90 border border-[#126BFF]/40 rounded-2xl px-3 sm:px-4 py-2 shadow-lg backdrop-blur-md flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Mode Buttons & Team Quick Select Pills */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -1336,6 +1452,704 @@ export default function AuctioneerConsolePage() {
             <div className="absolute right-0 top-0 bottom-0 w-24 sm:w-32 bg-gradient-to-l from-[#FF183D] via-[#126BFF] to-transparent transform skew-x-25 -mr-8 pointer-events-none opacity-90" />
           </div>
         </section>
+        </>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 2: OVERVIEW DASHBOARD                               */}
+        {/* ======================================================== */}
+        {activeTab === 'OVERVIEW' && (
+          <div className="space-y-5 animate-fade-in my-3">
+            {/* 4 Metric Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">AUCTION STATUS</span>
+                  <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${snapshot?.isPaused ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}`}>
+                    {snapshot?.isPaused ? 'PAUSED' : 'LIVE'}
+                  </div>
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white mt-1">
+                  {snapshot?.status || 'LIVE'}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Mode: <strong className="text-sky-300">{snapshot?.mode || 'HYBRID'}</strong> • {snapshot?.currency || 'INR (₹)'}
+                </p>
+              </div>
+
+              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">CRICKETERS IN POOL</span>
+                  <User className="w-4 h-4 text-sky-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white mt-1 tabular-nums">
+                  {allPlayersList.length}
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-slate-300 mt-1">
+                  <span>Sold: <strong className="text-emerald-400">{soldCount}</strong></span>
+                  <span>•</span>
+                  <span>In Queue: <strong className="text-sky-400">{remainingLotsCount}</strong></span>
+                </div>
+              </div>
+
+              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">TOTAL AUCTION EXPENDITURE</span>
+                  <Trophy className="w-4 h-4 text-yellow-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-emerald-400 mt-1 tabular-nums">
+                  ₹{totalSpending.toLocaleString()}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Across {soldCount} completed hammer drop transactions
+                </p>
+              </div>
+
+              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">FRANCHISE PURSE REMAINING</span>
+                  <Wallet className="w-4 h-4 text-purple-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white mt-1 tabular-nums">
+                  ₹{totalPurseRemaining.toLocaleString()}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Total available across {teams.length} franchise squads
+                </p>
+              </div>
+            </div>
+
+            {/* Split Row: Current Podium Lot + Recent Purchases */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Left (5 cols): Active Live Lot */}
+              <div className="lg:col-span-5 bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                      <span>CRICKETER ON THE PODIUM</span>
+                    </span>
+                    <button
+                      onClick={() => setActiveTab('LIVE')}
+                      className="px-3 py-1 bg-[#126BFF] hover:bg-blue-500 text-white text-[10px] font-black uppercase tracking-wider rounded-lg transition-colors cursor-pointer"
+                    >
+                      Open Live Arena &gt;&gt;
+                    </button>
+                  </div>
+
+                  {currentLot && player ? (
+                    <div className="my-4 space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-20 h-24 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#020b1f] to-[#0a2352] border border-[#126BFF]/50 shrink-0">
+                          {player.photoUrl ? (
+                            <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-3xl font-black text-sky-400">
+                              {player.fullName.charAt(0)}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="inline-block px-2.5 py-0.5 bg-[#FF183D] text-white text-[9px] font-black uppercase rounded-full">
+                            {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
+                          </div>
+                          <h3 className="text-xl sm:text-2xl font-black text-white mt-1 leading-tight uppercase">
+                            {player.fullName}
+                          </h3>
+                          <p className="text-xs text-sky-300 font-bold uppercase mt-0.5">
+                            {player.role.replace(/_/g, ' ')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/30 flex items-center justify-between">
+                        <div>
+                          <span className="text-[9px] uppercase font-black text-slate-400 block">CURRENT BID</span>
+                          <span className="text-2xl font-black text-white tabular-nums">
+                            ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
+                          </span>
+                        </div>
+                        {currentLot.highestBidderTeamName ? (
+                          <div className="text-right">
+                            <span className="text-[9px] uppercase font-black text-slate-400 block">HELD BY</span>
+                            <span className="text-sm font-black text-white">
+                              {currentLot.highestBidderTeamName}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400 italic">Awaiting Opening Bid</span>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="py-12 text-center text-slate-400">
+                      <Gavel className="w-12 h-12 mx-auto text-sky-400 mb-2 opacity-50" />
+                      <p className="font-bold text-sm text-white">No active cricketer on stage</p>
+                      <button
+                        onClick={handleNextPlayer}
+                        className="mt-3 px-4 py-1.5 bg-[#126BFF] text-white text-xs font-black uppercase rounded-xl"
+                      >
+                        Call Next Player
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-blue-500/20 flex items-center justify-between text-xs font-bold text-slate-300">
+                  <span>Tournament: {snapshot?.tournamentName || 'Mumbai Premier League 2027'}</span>
+                  <span className="font-mono text-sky-400">v5.2</span>
+                </div>
+              </div>
+
+              {/* Right (7 cols): Recent Purchases Stream */}
+              <div className="lg:col-span-7 bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+                    <span className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-yellow-400" />
+                      <span>RECENT ACQUISITION FEED ({soldCount})</span>
+                    </span>
+                    <button
+                      onClick={() => setActiveTab('POSTERS')}
+                      className="text-[10px] text-sky-300 hover:text-white font-black uppercase tracking-wider"
+                    >
+                      View All Posters &gt;&gt;
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5 my-3 max-h-[380px] overflow-y-auto pr-1">
+                    {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
+                      snapshot.recentSoldLots.map((s, idx) => {
+                        const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
+                        return (
+                          <div
+                            key={s.lotId || idx}
+                            className="p-3 bg-[#07193b]/80 border border-blue-500/30 rounded-2xl flex items-center justify-between gap-3 hover:border-sky-400 transition-colors"
+                          >
+                            <div className="flex items-center gap-3">
+                              <TeamShield
+                                abbreviation={tMatch?.abbreviation || 'WIN'}
+                                name={s.teamName}
+                                color={tMatch?.color}
+                                size="sm"
+                                className="shrink-0"
+                              />
+                              <div>
+                                <h4 className="font-black text-sm text-white uppercase">{s.playerName}</h4>
+                                <p className="text-[10px] text-slate-400 font-medium">
+                                  {String(s.playerRole).replace(/_/g, ' ')} • Acquired by <strong className="text-white">{s.teamName}</strong>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <span className="text-[9px] uppercase font-bold text-slate-400 block">HAMMER PRICE</span>
+                              <span className="text-base font-black text-emerald-400 tabular-nums">
+                                ₹{Number(s.soldPrice).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="py-12 text-center text-slate-400 italic text-xs">
+                        No players sold yet in this session.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-blue-500/20 flex items-center justify-between text-xs text-slate-400">
+                  <span>Transactions recorded in immutable audit ledger</span>
+                  <button onClick={() => setActiveTab('HISTORY')} className="text-sky-300 hover:text-white font-bold">
+                    View Full Audit Trail
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 3: PLAYERS DIRECTORY                                */}
+        {/* ======================================================== */}
+        {activeTab === 'PLAYERS' && (
+          <div className="space-y-4 animate-fade-in my-3">
+            {/* Filter Bar */}
+            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={playerSearch}
+                  onChange={(e) => setPlayerSearch(e.target.value)}
+                  placeholder="Search player name or city..."
+                  className="w-full pl-9 pr-8 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+                />
+                {playerSearch && (
+                  <button onClick={() => setPlayerSearch('')} className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={playerRoleFilter}
+                onChange={(e) => setPlayerRoleFilter(e.target.value)}
+                className="px-3 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
+              >
+                <option value="ALL">All Roles</option>
+                <option value="BATSMAN">Batsman</option>
+                <option value="BOWLER">Bowler</option>
+                <option value="ALL_ROUNDER">All Rounder</option>
+                <option value="WICKET_KEEPER">Wicket Keeper</option>
+              </select>
+
+              <select
+                value={playerCategoryFilter}
+                onChange={(e) => setPlayerCategoryFilter(e.target.value)}
+                className="px-3 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
+              >
+                <option value="ALL">All Categories</option>
+                <option value="Marquee">Marquee</option>
+                <option value="A-Grade">A-Grade</option>
+                <option value="B-Grade">B-Grade</option>
+                <option value="Regular">Regular</option>
+              </select>
+
+              <div className="flex items-center bg-[#040f26] p-0.5 rounded-xl border border-blue-500/30 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('ALL')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'ALL' ? 'bg-[#126BFF] text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All ({allPlayersList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('AVAILABLE')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'AVAILABLE' ? 'bg-[#126BFF] text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  In Pool
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('SOLD')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'SOLD' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Sold ({soldCount})
+                </button>
+              </div>
+
+              <select
+                value={playerSortBy}
+                onChange={(e) => setPlayerSortBy(e.target.value as any)}
+                className="px-3 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
+              >
+                <option value="NAME">Sort: Name (A-Z)</option>
+                <option value="PRICE_HIGH">Base Price: High to Low</option>
+                <option value="PRICE_LOW">Base Price: Low to High</option>
+              </select>
+            </div>
+
+            {/* Players Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredPlayers.map((p) => {
+                const purchase = p.purchases?.[0];
+                const isSold = !!purchase;
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-lg ${
+                      isSold
+                        ? 'bg-[#07193b]/70 border-emerald-500/40'
+                        : 'bg-[#061638]/90 border-blue-500/30 hover:border-sky-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {p.photoUrl ? (
+                        <img
+                          src={p.photoUrl}
+                          alt={p.fullName}
+                          className="w-14 h-14 rounded-2xl object-cover border border-[#126BFF]/40 shadow-xs shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-900 to-indigo-900 text-sky-300 font-black text-xl flex items-center justify-center shrink-0 border border-blue-500/30">
+                          {p.fullName?.charAt(0) || 'P'}
+                        </div>
+                      )}
+
+                      <div className="truncate">
+                        <h4 className="font-black text-sm text-white tracking-tight leading-tight uppercase truncate">
+                          {p.fullName}
+                        </h4>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className="bg-[#FF183D] text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                            {String(p.role).replace(/_/g, ' ')}
+                          </span>
+                          <span className="text-[9px] text-purple-300 font-bold px-2 py-0.5 rounded-full bg-purple-950/60 border border-purple-500/30">
+                            {p.playerCategory || 'Regular'}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-slate-400 mt-1 block">
+                          Base: <strong className="text-white">₹{Number(p.basePrice).toLocaleString()}</strong>
+                          {p.city && ` • ${p.city}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      {isSold ? (
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                            <CheckCircle className="w-3 h-3 text-emerald-400" />
+                            <span>SOLD</span>
+                          </span>
+                          <span className="text-xs font-black text-white block uppercase">
+                            {purchase.team?.name || 'Franchise'}
+                          </span>
+                          <span className="text-xs font-bold text-emerald-400 block tabular-nums">
+                            ₹{Number(purchase.purchasePrice).toLocaleString()}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-blue-500/20 text-sky-300 border border-blue-500/40">
+                          <Layers className="w-3 h-3 text-sky-400" />
+                          <span>IN POOL</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 4: TEAMS & SQUADS                                   */}
+        {/* ======================================================== */}
+        {activeTab === 'TEAMS' && (
+          <div className="space-y-5 animate-fade-in my-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {teams.map((t, idx) => {
+                const maxSquad = t.maxSquadLimit || 15;
+                const squadPct = Math.min(100, Math.round(((t.squadCount || 0) / maxSquad) * 100));
+                const fullTeam = (tournamentTeamsData || []).find((tm: any) => tm.id === t.teamId || tm.name === t.name);
+                const purchases = fullTeam?.purchases || [];
+
+                return (
+                  <div
+                    key={t.teamId}
+                    className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Team Header */}
+                      <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+                        <div className="flex items-center gap-3">
+                          <TeamShield
+                            abbreviation={t.abbreviation}
+                            name={t.name}
+                            color={t.color}
+                            size="lg"
+                            className="shrink-0"
+                          />
+                          <div>
+                            <h3 className="font-black text-lg text-white uppercase leading-tight">
+                              {t.name}
+                            </h3>
+                            <span className="text-xs font-mono font-bold text-sky-400">
+                              {t.abbreviation} • Franchise #{idx + 1}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">REMAINING PURSE</span>
+                          <span className="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums">
+                            ₹{Number(t.remainingPurse).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Squad Progress Bar */}
+                      <div className="my-4">
+                        <div className="flex items-center justify-between text-xs font-bold text-slate-300 mb-1.5">
+                          <span>Squad Slots: <strong className="text-white">{t.squadCount || purchases.length}</strong> / {maxSquad}</span>
+                          <span className="text-sky-300">{squadPct}% Filled</span>
+                        </div>
+                        <div className="w-full h-2.5 bg-[#030d22] rounded-full overflow-hidden border border-white/10">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${squadPct}%`,
+                              backgroundColor: t.color || '#126BFF'
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Acquired Players Summary */}
+                      <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        <span className="text-[10px] uppercase font-black text-slate-400 tracking-wider block">
+                          ACQUIRED ROSTER ({purchases.length})
+                        </span>
+                        {purchases.length === 0 ? (
+                          <p className="text-xs text-slate-400 italic py-2">No players acquired yet.</p>
+                        ) : (
+                          purchases.map((purchase: any) => {
+                            const p = purchase.player || purchase;
+                            return (
+                              <div
+                                key={purchase.id || p.id}
+                                className="p-2 bg-[#07193b] rounded-xl border border-blue-500/20 flex items-center justify-between text-xs"
+                              >
+                                <span className="font-bold text-white uppercase">{p.fullName}</span>
+                                <span className="font-black text-emerald-400 tabular-nums">
+                                  ₹{Number(purchase.purchasePrice || p.purchasePrice).toLocaleString()}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-blue-500/20 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewSquadTeam(t);
+                          setSquadRoleFilter('ALL');
+                        }}
+                        className="px-4 py-1.5 bg-[#126BFF] hover:bg-blue-500 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+                      >
+                        Inspect Full Squad Roster
+                      </button>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        Initial: ₹50,000
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 5: AUCTION HISTORY LEDGER                           */}
+        {/* ======================================================== */}
+        {activeTab === 'HISTORY' && (
+          <div className="space-y-4 animate-fade-in my-3">
+            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-blue-500/20">
+                <div className="flex items-center gap-2">
+                  <History className="w-5 h-5 text-sky-400" />
+                  <h3 className="font-black text-base text-white tracking-wide uppercase">
+                    CHRONOLOGICAL AUCTION LEDGER ({soldCount} TRANSACTIONS)
+                  </h3>
+                </div>
+                <span className="text-xs text-slate-400 font-mono">
+                  All transactions audited and synchronized via PostgreSQL ledger
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-blue-500/30">
+                      <th className="text-left py-2 px-3">#</th>
+                      <th className="text-left py-2 px-3">PLAYER</th>
+                      <th className="text-left py-2 px-3">ROLE</th>
+                      <th className="text-left py-2 px-3">WINNING FRANCHISE</th>
+                      <th className="text-left py-2 px-3">HAMMER PRICE</th>
+                      <th className="text-right py-2 px-3">ACTIONS</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-blue-500/15">
+                    {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
+                      snapshot.recentSoldLots.map((s, idx) => {
+                        const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
+                        return (
+                          <tr key={s.lotId || idx} className="hover:bg-[#07193b]/70 transition-colors">
+                            <td className="py-3 px-3 font-mono text-slate-400">#{idx + 1}</td>
+                            <td className="py-3 px-3 font-black text-white uppercase text-sm">{s.playerName}</td>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#126BFF] text-white">
+                                {String(s.playerRole).replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-2">
+                                <TeamShield
+                                  abbreviation={tMatch?.abbreviation || 'WIN'}
+                                  name={s.teamName}
+                                  color={tMatch?.color}
+                                  size="sm"
+                                  className="shrink-0"
+                                />
+                                <span className="font-bold text-white">{s.teamName}</span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 font-black text-emerald-400 tabular-nums text-sm">
+                              ₹{Number(s.soldPrice).toLocaleString()}
+                            </td>
+                            <td className="py-3 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setShowUndoModal(true)}
+                                className="px-3 py-1 bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer"
+                              >
+                                Undo Sale
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-slate-400 italic text-xs">
+                          No auction transactions completed yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 6: SOLD POSTERS MANAGEMENT                          */}
+        {/* ======================================================== */}
+        {activeTab === 'POSTERS' && (
+          <div className="space-y-5 animate-fade-in my-3">
+            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+              <div>
+                <h3 className="font-black text-base text-white uppercase flex items-center gap-2">
+                  <ImageIcon className="w-5 h-5 text-yellow-400" />
+                  <span>OFFICIAL SOLD POSTERS MANAGEMENT &amp; EXPORT</span>
+                </h3>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  High-resolution social media graphics generated automatically upon hammer drop. Ready for 1-click PNG download.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                {soldCount} Posters Generated
+              </span>
+            </div>
+
+            {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {snapshot.recentSoldLots.map((s, idx) => {
+                  const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
+                  return (
+                    <SoldPoster
+                      key={s.lotId || idx}
+                      data={{
+                        playerName: s.playerName,
+                        playerRole: s.playerRole,
+                        playerPhotoUrl: null,
+                        winningTeamName: s.teamName,
+                        winningTeamAbbr: tMatch?.abbreviation || 'WIN',
+                        winningTeamColor: tMatch?.color,
+                        finalPrice: s.soldPrice,
+                        lotNumber: idx + 1,
+                        tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-16 text-center bg-[#061638]/60 rounded-3xl border border-dashed border-blue-500/30">
+                <ImageIcon className="w-14 h-14 mx-auto text-slate-500 mb-3" />
+                <h4 className="text-base font-black text-white">No Sold Posters Yet</h4>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
+                  Once a cricketer is marked SOLD in the live arena, high-resolution broadcast posters are instantly generated here for download.
+                </p>
+                <button
+                  onClick={() => setActiveTab('LIVE')}
+                  className="mt-4 px-5 py-2 bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer shadow-lg"
+                >
+                  Go to Live Auction
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 7: SETTINGS                                         */}
+        {/* ======================================================== */}
+        {activeTab === 'SETTINGS' && (
+          <div className="space-y-4 animate-fade-in my-3 max-w-3xl mx-auto">
+            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-6 shadow-2xl space-y-5">
+              <div className="pb-3 border-b border-blue-500/20">
+                <h3 className="font-black text-lg text-white uppercase flex items-center gap-2">
+                  <Settings className="w-5 h-5 text-sky-400" />
+                  <span>AUCTION CONTROL CONFIGURATION</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Fine-tune auction countdown intervals, sound alerts, and bidding modes.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30">
+                  <span className="text-xs font-black uppercase text-white block mb-1">AUCTION MODE</span>
+                  <p className="text-xs text-slate-400 mb-3">Controls paddle mechanics and online synchronized bidding.</p>
+                  <div className="flex gap-2">
+                    <button className="px-4 py-2 bg-[#126BFF] text-white rounded-xl text-xs font-black uppercase">
+                      HYBRID MODE (RECOMMENDED)
+                    </button>
+                    <button className="px-4 py-2 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black uppercase hover:text-white">
+                      ONLINE ONLY
+                    </button>
+                    <button className="px-4 py-2 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black uppercase hover:text-white">
+                      OFFLINE PADDLE
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-black uppercase text-white block">AUDIO SOUND EFFECTS</span>
+                    <p className="text-xs text-slate-400">Play gavel strikes, countdown warnings, and crowd celebrations.</p>
+                  </div>
+                  <button
+                    onClick={() => setIsSoundMuted(!isSoundMuted)}
+                    className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors ${
+                      isSoundMuted ? 'bg-red-950 text-red-300 border border-red-500' : 'bg-emerald-600 text-white'
+                    }`}
+                  >
+                    {isSoundMuted ? 'MUTED' : 'ENABLED'}
+                  </button>
+                </div>
+
+                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30">
+                  <span className="text-xs font-black uppercase text-white block mb-1">DEFAULT COUNTDOWN DURATION</span>
+                  <p className="text-xs text-slate-400 mb-3">Seconds per bidding cycle before expiry warning.</p>
+                  <div className="flex gap-2">
+                    <button className="px-4 py-1.5 bg-[#126BFF] text-white rounded-xl text-xs font-black">15 SECONDS</button>
+                    <button className="px-4 py-1.5 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black hover:text-white">30 SECONDS</button>
+                    <button className="px-4 py-1.5 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black hover:text-white">45 SECONDS</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ======================================================== */}

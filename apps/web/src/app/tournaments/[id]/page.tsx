@@ -9,6 +9,7 @@ import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { TeamShield } from '@/components/ui/TeamShield';
 import {
   Trophy,
   Users,
@@ -257,12 +258,7 @@ export default function TournamentDetailPage() {
                   className="p-5 rounded-2xl border border-admin-border bg-gray-50/50 hover:bg-white hover:shadow-subtle transition-all duration-200 flex flex-col justify-between"
                 >
                   <div className="flex items-center gap-3">
-                    <div
-                      className="w-11 h-11 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs shrink-0"
-                      style={{ backgroundColor: team.color }}
-                    >
-                      {team.abbreviation}
-                    </div>
+                    <TeamShield abbreviation={team.abbreviation} color={team.color} size="sm" />
                     <div className="truncate">
                       <h4 className="font-black text-sm text-admin-text truncate">{team.name}</h4>
                       <p className="text-[10px] text-gray-400 font-mono">

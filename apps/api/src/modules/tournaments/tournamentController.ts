@@ -12,6 +12,7 @@ export class TournamentController {
         where: organizationId ? { organizationId: String(organizationId) } : {},
         include: {
           organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          auctions: { select: { id: true, name: true, status: true }, take: 1 },
           _count: {
             select: { teams: true, players: true, auctions: true }
           }

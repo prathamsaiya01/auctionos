@@ -1,22 +1,31 @@
 import { Router } from 'express';
 import { AuctionController } from './auctionController';
-import { authenticate } from '../../middleware/auth';
+import { authenticate, authorizeRoles } from '../../middleware/auth';
+import { UserRole } from '@auctionos/shared';
 
 const router = Router();
+
+const hostControls = authorizeRoles(
+  UserRole.SUPER_ADMIN,
+  UserRole.ORG_ADMIN,
+  UserRole.TOURNAMENT_ADMIN,
+  UserRole.AUCTIONEER,
+  UserRole.ASSISTANT_AUCTIONEER
+);
 
 // Public Read-Only Snapshot for Guests & Spectators
 router.get('/:id/public', AuctionController.getSnapshot);
 
 // Authenticated Routes
 router.get('/:id/snapshot', authenticate, AuctionController.getSnapshot);
-router.post('/', authenticate, AuctionController.create);
-router.post('/:id/start', authenticate, AuctionController.start);
-router.post('/:id/pause', authenticate, AuctionController.pause);
-router.post('/:id/resume', authenticate, AuctionController.resume);
-router.post('/:id/next-player', authenticate, AuctionController.nextPlayer);
+router.post('/', authenticate, hostControls, AuctionController.create);
+router.post('/:id/start', authenticate, hostControls, AuctionController.start);
+router.post('/:id/pause', authenticate, hostControls, AuctionController.pause);
+router.post('/:id/resume', authenticate, hostControls, AuctionController.resume);
+router.post('/:id/next-player', authenticate, hostControls, AuctionController.nextPlayer);
 router.post('/:id/bids', authenticate, AuctionController.placeBid);
-router.post('/:id/sold', authenticate, AuctionController.markSold);
-router.post('/:id/unsold', authenticate, AuctionController.markUnsold);
-router.post('/:id/reverse-action', authenticate, AuctionController.reverseAction);
+router.post('/:id/sold', authenticate, hostControls, AuctionController.markSold);
+router.post('/:id/unsold', authenticate, hostControls, AuctionController.markUnsold);
+router.post('/:id/reverse-action', authenticate, hostControls, AuctionController.reverseAction);
 
 export default router;

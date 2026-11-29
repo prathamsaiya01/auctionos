@@ -94,13 +94,49 @@ export class AuctionController {
       const { id } = req.params;
       const data = placeBidSchema.parse({ ...req.body, auctionId: id });
 
-      // Verify that if online owner, they have permission to bid for this team
-      if (data.bidSource === BidSource.ONLINE_OWNER) {
-        const hasAccess = await verifyTeamAccess(req.user!.id, data.teamId, req.user!.role);
-        if (!hasAccess) {
+      // Verify that if online owner, they have approved permission to bid for this team
+      const isHostRole =
+        req.user!.role === UserRole.SUPER_ADMIN ||
+        req.user!.role === UserRole.ORG_ADMIN ||
+        req.user!.role === UserRole.TOURNAMENT_ADMIN ||
+        req.user!.role === UserRole.AUCTIONEER ||
+        req.user!.role === UserRole.ASSISTANT_AUCTIONEER;
+
+      if (!isHostRole) {
+        if (data.bidSource !== BidSource.ONLINE_OWNER) {
           res.status(403).json({
             success: false,
-            message: 'You are not authorized to place bids on behalf of this team.'
+            message: 'Franchise owners cannot submit host-controlled manual bids.'
+          });
+          return;
+        }
+
+        const membership = await prisma.teamMembership.findUnique({
+          where: {
+            teamId_userId: {
+              teamId: data.teamId,
+              userId: req.user!.id
+            }
+          }
+        });
+
+        if (!membership || membership.status !== 'APPROVED' || !membership.canBid) {
+          res.status(403).json({
+            success: false,
+            message: 'You are not approved to place bids on behalf of this franchise.'
+          });
+          return;
+        }
+
+        const auction = await prisma.auction.findUnique({
+          where: { id },
+          select: { mode: true }
+        });
+
+        if (auction?.mode === 'OFFLINE') {
+          res.status(403).json({
+            success: false,
+            message: 'Bidding is controlled exclusively by the Host / Auctioneer in offline mode.'
           });
           return;
         }

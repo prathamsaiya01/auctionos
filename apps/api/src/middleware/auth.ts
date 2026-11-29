@@ -113,5 +113,5 @@ export async function verifyTeamAccess(
     }
   });
 
-  return !!membership;
+  return !!membership && membership.status === 'APPROVED';
 }

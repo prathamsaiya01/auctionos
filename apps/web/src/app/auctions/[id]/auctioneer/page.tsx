@@ -55,6 +55,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { SoldPoster } from '@/components/ui/SoldPoster';
+import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
 
 // Default sponsor configuration (can be extended dynamically)
 const SPONSORS = [
@@ -72,7 +73,7 @@ const SPONSORS = [
   }
 ];
 
-type HostTab = 'LIVE' | 'OVERVIEW' | 'PLAYERS' | 'TEAMS' | 'HISTORY' | 'POSTERS' | 'SETTINGS';
+type HostTab = 'LIVE' | 'OVERVIEW' | 'PLAYERS' | 'TEAMS' | 'OWNERS' | 'HISTORY' | 'POSTERS' | 'SETTINGS';
 
 export default function AuctioneerConsolePage() {
   const params = useParams();
@@ -638,6 +639,18 @@ export default function AuctioneerConsolePage() {
             >
               <Users className="w-3.5 h-3.5 text-sky-400" />
               <span>TEAMS ({teams.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('OWNERS')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'OWNERS'
+                  ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
+                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>OWNERS &amp; APPROVALS</span>
             </button>
 
             <button
@@ -1942,6 +1955,19 @@ export default function AuctioneerConsolePage() {
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 4B: HOST OWNER PROVISIONING & FRANCHISE APPROVALS    */}
+        {/* ======================================================== */}
+        {activeTab === 'OWNERS' && (
+          <div className="animate-fade-in my-3">
+            <HostOwnerOnboardingPanel
+              tournamentId={
+                (snapshot as any)?.tournamentId || '91a2b2c4-681a-40fe-8baf-253405f502f8'
+              }
+            />
           </div>
         )}
 

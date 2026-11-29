@@ -22,8 +22,19 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoading && !token && !isPublicRoute) {
       router.replace('/login');
+      return;
     }
-  }, [token, isLoading, isPublicRoute, router]);
+    if (
+      !isLoading &&
+      token &&
+      user?.role === 'TEAM_OWNER' &&
+      user?.mustChangePassword &&
+      pathname !== '/owner/onboarding' &&
+      !isPublicRoute
+    ) {
+      router.replace('/owner/onboarding');
+    }
+  }, [token, user, isLoading, isPublicRoute, pathname, router]);
 
   if (isLoading && !isPublicRoute) {
     return (

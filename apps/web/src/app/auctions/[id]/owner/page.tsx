@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -33,7 +34,10 @@ import {
   Lightbulb,
   Radio,
   Target,
-  ArrowRight
+  ArrowRight,
+  Star,
+  Trash2,
+  LogOut
 } from 'lucide-react';
 
 type OwnerTab = 'LIVE' | 'SQUAD' | 'STRATEGY' | 'POOL';
@@ -42,18 +46,128 @@ export default function TeamOwnerLivePage() {
   const params = useParams();
   const auctionId = params?.id as string;
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
-  const { user, token } = useAuthStore();
+  const { user, token, logout } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<OwnerTab>('LIVE');
   const [submitting, setSubmitting] = useState(false);
   const [bidError, setBidError] = useState<string | null>(null);
   const [hasVibrated, setHasVibrated] = useState(false);
+  const [shortlistNotes, setShortlistNotes] = useState<Record<string, string>>({});
+  const [savingShortlistId, setSavingShortlistId] = useState<string | null>(null);
 
-  // User's active team in this tournament
-  const userTeam = user?.teams?.[0];
+  // Authoritative APPROVED teams only (never allow switching to unauthorized teams via URL!)
+  const approvedTeams = useMemo(
+    () => (user?.teams || []).filter((t) => !t.status || t.status === 'APPROVED'),
+    [user?.teams]
+  );
+
+  const requestedTeamId = searchParams?.get('teamId');
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+
+  const userTeam = useMemo(() => {
+    if (approvedTeams.length === 0) return null;
+    if (selectedTeamId) {
+      const found = approvedTeams.find((t) => t.teamId === selectedTeamId);
+      if (found) return found;
+    }
+    if (requestedTeamId) {
+      const found = approvedTeams.find((t) => t.teamId === requestedTeamId);
+      if (found) return found;
+    }
+    return approvedTeams[0];
+  }, [approvedTeams, selectedTeamId, requestedTeamId]);
+
   const teamId = userTeam?.teamId;
+
+  // Enforce onboarding / approval guard for TEAM_OWNER accounts
+  useEffect(() => {
+    if (!token || !user) return;
+    if (user.role === 'TEAM_OWNER') {
+      if (user.mustChangePassword || approvedTeams.length === 0) {
+        router.replace('/owner/onboarding');
+      }
+    }
+  }, [token, user, approvedTeams.length, router]);
+
+  // Fetch isolated private Franchise Command Center data (purse, acquired roster, private shortlist)
+  const {
+    data: commandCenterData,
+    error: commandCenterError,
+    refetch: refetchCommandCenter
+  } = useQuery({
+    queryKey: ['owner-command-center', teamId],
+    queryFn: async () => {
+      const res: any = await api.get(`/owner-onboarding/command-center/${teamId}`);
+      return res.data;
+    },
+    enabled: !!teamId && !!token,
+    retry: false
+  });
+
+  // If backend revokes/denies access (403/401), redirect cleanly to onboarding
+  useEffect(() => {
+    if (commandCenterError && user?.role === 'TEAM_OWNER') {
+      router.replace('/owner/onboarding');
+    }
+  }, [commandCenterError, user?.role, router]);
+
+  const tournamentId =
+    userTeam?.tournamentId ||
+    commandCenterData?.team?.tournamentId ||
+    (snapshot as any)?.tournamentId ||
+    '91a2b2c4-681a-40fe-8baf-253405f502f8';
+
+  const { data: tournamentPlayersData } = useQuery({
+    queryKey: ['owner-upcoming-pool', tournamentId],
+    queryFn: async () => {
+      try {
+        const res: any = await api.get(`/players/tournament/${tournamentId}/public`);
+        return res.data || [];
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!tournamentId
+  });
+
+  const handleToggleShortlist = async (playerId: string, isCurrentlyShortlisted: boolean) => {
+    if (!teamId) return;
+    setSavingShortlistId(playerId);
+    try {
+      if (isCurrentlyShortlisted) {
+        await api.delete(`/owner-onboarding/command-center/${teamId}/shortlist/${playerId}`);
+      } else {
+        await api.post(`/owner-onboarding/command-center/${teamId}/shortlist`, {
+          playerId,
+          notes: shortlistNotes[playerId] || 'Priority target'
+        });
+      }
+      await refetchCommandCenter();
+    } catch (err: any) {
+      setBidError(err.message || 'Unable to update private target shortlist.');
+    } finally {
+      setSavingShortlistId(null);
+    }
+  };
+
+  const handleSaveShortlistNote = async (playerId: string) => {
+    if (!teamId) return;
+    setSavingShortlistId(playerId);
+    try {
+      await api.post(`/owner-onboarding/command-center/${teamId}/shortlist`, {
+        playerId,
+        notes: shortlistNotes[playerId] || ''
+      });
+      await refetchCommandCenter();
+    } catch (err: any) {
+      setBidError(err.message || 'Unable to save note.');
+    } finally {
+      setSavingShortlistId(null);
+    }
+  };
 
   useEffect(() => {
     if (auctionId) {
@@ -66,12 +180,18 @@ export default function TeamOwnerLivePage() {
 
   // Find my team's live purse & squad snapshot
   const myTeamSnapshot = snapshot?.teams?.find((t) => t.teamId === teamId);
+  const ccTeam = commandCenterData?.team;
+  const privateShortlists: any[] = commandCenterData?.shortlists || [];
 
   const isHighestBidder = currentLot?.highestBidderTeamId === teamId;
   const nextBidAmount = snapshot?.nextBidAmount || currentLot?.basePrice || 1000;
-  const canAfford = myTeamSnapshot ? myTeamSnapshot.remainingPurse >= nextBidAmount : false;
+  const effectiveRemainingPurse =
+    myTeamSnapshot?.remainingPurse ?? ccTeam?.remainingPurse ?? 50000;
+  const effectiveInitialPurse = ccTeam?.initialPurse ?? 50000;
+  const canAfford = effectiveRemainingPurse >= nextBidAmount;
   const isSquadFull = myTeamSnapshot ? myTeamSnapshot.squadCount >= myTeamSnapshot.maxSquadLimit : false;
   const isAuctionPaused = snapshot?.isPaused || snapshot?.status !== AuctionStatus.LIVE;
+  const canOnlineBid = (userTeam?.canBid ?? true) && (snapshot as any)?.mode !== 'OFFLINE';
 
   // Haptic feedback when outbid
   useEffect(() => {
@@ -105,33 +225,48 @@ export default function TeamOwnerLivePage() {
     }
   };
 
-  // Find players acquired by my team in this auction
+  // Find players acquired by my team in this auction (merged with authoritative Command Center purchases)
   const myAcquiredLots = useMemo(() => {
-    if (!snapshot || !teamId || !snapshot.recentSoldLots) return [];
-    return snapshot.recentSoldLots.filter((l) => l.teamId === teamId);
-  }, [snapshot, teamId]);
+    const fromSnapshot =
+      snapshot && teamId && snapshot.recentSoldLots
+        ? snapshot.recentSoldLots.filter((l) => l.teamId === teamId)
+        : [];
+    if (fromSnapshot.length > 0) return fromSnapshot;
+    return (ccTeam?.purchases || []).map((p: any) => ({
+      lotId: p.lotId || p.id,
+      teamId: p.teamId,
+      playerName: p.player?.fullName,
+      playerRole: p.player?.role,
+      soldPrice: Number(p.purchasePrice || 0)
+    }));
+  }, [snapshot, teamId, ccTeam?.purchases]);
 
   // Squad role composition
   const squadComposition = useMemo(() => {
     return {
-      batsmen: myAcquiredLots.filter((l) => l.playerRole === 'BATSMAN').length,
-      bowlers: myAcquiredLots.filter((l) => l.playerRole === 'BOWLER').length,
-      allRounders: myAcquiredLots.filter((l) => l.playerRole === 'ALL_ROUNDER').length,
-      wicketKeepers: myAcquiredLots.filter((l) => l.playerRole === 'WICKET_KEEPER').length,
+      batsmen: myAcquiredLots.filter((l: any) => l.playerRole === 'BATSMAN').length,
+      bowlers: myAcquiredLots.filter((l: any) => l.playerRole === 'BOWLER').length,
+      allRounders: myAcquiredLots.filter((l: any) => l.playerRole === 'ALL_ROUNDER').length,
+      wicketKeepers: myAcquiredLots.filter((l: any) => l.playerRole === 'WICKET_KEEPER').length,
       total: myAcquiredLots.length
     };
   }, [myAcquiredLots]);
 
-  // Bidding recommendation algorithm (advisory only, does not alter backend)
+  const maxSquad = myTeamSnapshot?.maxSquadLimit || 15;
+  const currentSquadCount = myTeamSnapshot?.squadCount ?? myAcquiredLots.length;
+  const squadPct = Math.min(100, Math.round((currentSquadCount / maxSquad) * 100));
+  const totalSpentPurse = Math.max(0, effectiveInitialPurse - effectiveRemainingPurse);
+
+  // Bidding recommendation algorithm (advisory only, strictly aligned with authoritative purse & squad state)
   const recommendation = useMemo(() => {
-    const remainingPurse = myTeamSnapshot?.remainingPurse ?? 50000;
-    const squadCount = myTeamSnapshot?.squadCount ?? 0;
-    const maxSquadLimit = myTeamSnapshot?.maxSquadLimit ?? 15;
+    const remainingPurse = effectiveRemainingPurse;
+    const squadCount = currentSquadCount;
+    const maxSquadLimit = maxSquad;
     const minRequiredSquad = 5;
 
     const remainingSlotsNeeded = Math.max(0, maxSquadLimit - squadCount - 1);
     const minReservePerSlot = 1000;
-    const safeMaxBid = Math.max(1000, remainingPurse - (remainingSlotsNeeded * minReservePerSlot));
+    const safeMaxBid = Math.max(1000, remainingPurse - remainingSlotsNeeded * minReservePerSlot);
 
     const hypotheticalPurseAfterBid = remainingPurse - nextBidAmount;
     const minPurseNeededForMinSquad = Math.max(0, (minRequiredSquad - (squadCount + 1)) * minReservePerSlot);
@@ -144,12 +279,26 @@ export default function TeamOwnerLivePage() {
       remainingSlotsNeeded,
       squadDeficit: Math.max(0, minRequiredSquad - squadCount)
     };
-  }, [myTeamSnapshot, nextBidAmount]);
+  }, [effectiveRemainingPurse, currentSquadCount, maxSquad, nextBidAmount]);
 
-  const maxSquad = myTeamSnapshot?.maxSquadLimit || 15;
-  const currentSquadCount = myTeamSnapshot?.squadCount || myAcquiredLots.length;
-  const squadPct = Math.min(100, Math.round((currentSquadCount / maxSquad) * 100));
-  const totalSpentPurse = 50000 - (myTeamSnapshot?.remainingPurse ?? 50000);
+  // Unified upcoming pool (live nextLots queue, falling back to non-sold tournament players)
+  const upcomingPoolLots = useMemo(() => {
+    if (snapshot?.nextLots && snapshot.nextLots.length > 0) {
+      return snapshot.nextLots;
+    }
+    const pool: any[] = Array.isArray(tournamentPlayersData) ? tournamentPlayersData : [];
+    return pool
+      .filter((p) => p.auctionStatus !== 'SOLD')
+      .map((p, idx) => ({
+        lotId: p.lots?.[0]?.id || p.id,
+        playerId: p.id,
+        sequenceOrder: p.lots?.[0]?.sequenceOrder || idx + 1,
+        playerName: p.fullName,
+        playerRole: p.role,
+        basePrice: Number(p.basePrice || 0),
+        auctionStatus: p.auctionStatus
+      }));
+  }, [snapshot?.nextLots, tournamentPlayersData]);
 
   return (
     <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between select-none overflow-x-hidden relative font-sans stadium-bg pb-6">
@@ -187,7 +336,22 @@ export default function TeamOwnerLivePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {approvedTeams.length > 1 && (
+              <select
+                value={teamId || ''}
+                onChange={(e) => setSelectedTeamId(e.target.value)}
+                aria-label="Switch authorized franchise"
+                className="px-3 py-1.5 rounded-xl bg-[#061638] border border-blue-500/40 text-xs font-bold text-white focus:outline-none focus:border-sky-400"
+              >
+                {approvedTeams.map((t) => (
+                  <option key={t.teamId} value={t.teamId}>
+                    {t.teamName} ({t.abbreviation})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <div className="flex items-center gap-1.5 px-3 py-1 bg-[#061638] border border-blue-500/40 rounded-full text-xs font-black">
               {connectionState === 'CONNECTED' ? (
                 <>
@@ -203,10 +367,21 @@ export default function TeamOwnerLivePage() {
             </div>
 
             <button
-              onClick={() => router.push('/dashboard')}
-              className="px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+              onClick={() => router.push('/')}
+              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-colors cursor-pointer"
             >
-              Dashboard
+              Public Hub
+            </button>
+
+            <button
+              onClick={() => {
+                logout();
+                router.replace('/owner/login');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
             </button>
           </div>
         </header>
@@ -220,10 +395,10 @@ export default function TeamOwnerLivePage() {
               REMAINING PURSE
             </span>
             <div className="text-2xl sm:text-3xl font-black text-emerald-400 tabular-nums mt-0.5">
-              ₹{(myTeamSnapshot?.remainingPurse ?? 50000).toLocaleString()}
+              ₹{effectiveRemainingPurse.toLocaleString()}
             </div>
             <p className="text-[10px] text-slate-400 mt-1 font-semibold">
-              Initial: ₹50,000
+              Initial: ₹{effectiveInitialPurse.toLocaleString()}
             </p>
           </div>
 
@@ -321,7 +496,7 @@ export default function TeamOwnerLivePage() {
               }`}
             >
               <Layers className="w-3.5 h-3.5 text-sky-400" />
-              <span>UPCOMING POOL ({snapshot?.nextLots?.length || 0})</span>
+              <span>UPCOMING POOL ({upcomingPoolLots.length})</span>
             </button>
           </div>
         </nav>
@@ -436,9 +611,11 @@ export default function TeamOwnerLivePage() {
                   <div className="space-y-2">
                     <button
                       onClick={handlePlaceBid}
-                      disabled={!currentLot || isHighestBidder || !canAfford || isSquadFull || isAuctionPaused || submitting}
+                      disabled={!canOnlineBid || !currentLot || isHighestBidder || !canAfford || isSquadFull || isAuctionPaused || submitting}
                       className={`w-full py-4 px-6 rounded-2xl font-black text-sm sm:text-base uppercase tracking-wider shadow-2xl flex items-center justify-center gap-3 transition-all select-none active:scale-[0.98] cursor-pointer ${
-                        isHighestBidder
+                        !canOnlineBid
+                          ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed shadow-none'
+                          : isHighestBidder
                           ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 cursor-not-allowed shadow-none'
                           : !canAfford
                           ? 'bg-rose-600/30 text-rose-300 border border-rose-500/40 cursor-not-allowed shadow-none'
@@ -451,7 +628,9 @@ export default function TeamOwnerLivePage() {
                     >
                       <Gavel className="w-5 h-5 shrink-0" />
                       <span>
-                        {isHighestBidder
+                        {!canOnlineBid
+                          ? 'HOST-CONTROLLED BIDDING ONLY'
+                          : isHighestBidder
                           ? 'YOU LEAD THE BIDDING'
                           : !canAfford
                           ? 'INSUFFICIENT PURSE FOR BID'
@@ -464,7 +643,7 @@ export default function TeamOwnerLivePage() {
                     </button>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 px-2 font-medium">
-                      <span>Hypothetical Purse after bid: <strong className="text-white">₹{Math.max(0, (myTeamSnapshot?.remainingPurse ?? 50000) - nextBidAmount).toLocaleString()}</strong></span>
+                      <span>Hypothetical Purse after bid: <strong className="text-white">₹{Math.max(0, effectiveRemainingPurse - nextBidAmount).toLocaleString()}</strong></span>
                       <span className="text-sky-300">Increment: +₹{Math.max(1000, nextBidAmount - (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}</span>
                     </div>
                   </div>
@@ -556,7 +735,7 @@ export default function TeamOwnerLivePage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {myAcquiredLots.map((lot, idx) => (
+                  {myAcquiredLots.map((lot: any, idx: number) => (
                     <div
                       key={lot.lotId || idx}
                       className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/30 flex items-center justify-between gap-3 shadow-md"
@@ -655,6 +834,55 @@ export default function TeamOwnerLivePage() {
                   </li>
                 </ul>
               </div>
+              {/* Private Franchise Target Shortlist (Strictly Isolated) */}
+              <div className="p-4 bg-[#051330]/90 rounded-2xl border border-blue-500/25 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase text-amber-300 flex items-center gap-1.5">
+                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                    <span>PRIVATE FRANCHISE WATCHLIST ({privateShortlists.length})</span>
+                  </h4>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    Encrypted to {userTeam?.teamName || 'your franchise'} only
+                  </span>
+                </div>
+
+                {privateShortlists.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic py-2">
+                    No players shortlisted yet. Star players in Upcoming Pool to build your private auction target plan.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {privateShortlists.map((entry: any) => (
+                      <div
+                        key={entry.id}
+                        className="p-3 bg-[#07193b] rounded-xl border border-amber-500/25 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-black text-xs text-white block truncate">
+                            {entry.player?.fullName}
+                          </span>
+                          <span className="text-[10px] text-sky-300 block">
+                            {String(entry.player?.role || '').replace(/_/g, ' ')} • Base ₹{Number(entry.player?.basePrice || 0).toLocaleString()}
+                          </span>
+                          {entry.notes && (
+                            <span className="text-[10px] text-amber-200 block mt-0.5 truncate">
+                              Note: {entry.notes}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleShortlist(entry.playerId, true)}
+                          className="p-1.5 text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 rounded-lg shrink-0 cursor-pointer"
+                          title="Remove from private watchlist"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -668,7 +896,7 @@ export default function TeamOwnerLivePage() {
               <div className="flex items-center justify-between pb-3 border-b border-blue-500/20 mb-3">
                 <h3 className="font-black text-base text-white uppercase flex items-center gap-2">
                   <Layers className="w-5 h-5 text-sky-400" />
-                  <span>UPCOMING AUCTION LOTS ({snapshot?.nextLots?.length || 0})</span>
+                  <span>UPCOMING AUCTION LOTS ({upcomingPoolLots.length})</span>
                 </h3>
                 <span className="text-xs text-slate-400 font-mono">
                   Order configured by tournament committee
@@ -676,27 +904,88 @@ export default function TeamOwnerLivePage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {snapshot?.nextLots && snapshot.nextLots.length > 0 ? (
-                  snapshot.nextLots.map((lot, idx) => (
-                    <div
-                      key={lot.lotId || idx}
-                      className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/25 flex items-center justify-between gap-3 shadow-md"
-                    >
-                      <div>
-                        <span className="text-[9px] font-mono font-bold text-sky-400">LOT #{lot.sequenceOrder || idx + 1}</span>
-                        <h4 className="font-black text-sm text-white uppercase">{lot.playerName}</h4>
-                        <span className="text-[10px] font-bold text-slate-300 block mt-0.5">
-                          {String(lot.playerRole).replace(/_/g, ' ')}
-                        </span>
+                {upcomingPoolLots.length > 0 ? (
+                  upcomingPoolLots.map((lot: any, idx: number) => {
+                    const pId = lot.playerId || lot.player?.id;
+                    const shortlisted = privateShortlists.find((s: any) => s.playerId === pId);
+                    return (
+                      <div
+                        key={lot.lotId || idx}
+                        className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/25 flex flex-col justify-between gap-2.5 shadow-md"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <span className="text-[9px] font-mono font-bold text-sky-400">
+                              LOT #{lot.sequenceOrder || idx + 1}
+                            </span>
+                            <h4 className="font-black text-sm text-white uppercase">
+                              {lot.playerName}
+                            </h4>
+                            <span className="text-[10px] font-bold text-slate-300 block mt-0.5">
+                              {String(lot.playerRole).replace(/_/g, ' ')}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[9px] uppercase font-bold text-slate-400 block">
+                              BASE PRICE
+                            </span>
+                            <span className="text-sm font-black text-white tabular-nums">
+                              ₹{lot.basePrice.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {pId && (
+                          <div className="pt-2 border-t border-blue-500/15 flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="Private max bid / note..."
+                              value={
+                                shortlistNotes[pId] !== undefined
+                                  ? shortlistNotes[pId]
+                                  : shortlisted?.notes || ''
+                              }
+                              onChange={(e) =>
+                                setShortlistNotes((prev) => ({ ...prev, [pId]: e.target.value }))
+                              }
+                              className="flex-1 px-2.5 py-1 bg-[#030d22] border border-blue-500/20 rounded-lg text-[10px] text-white placeholder-slate-500 focus:outline-none"
+                            />
+                            {shortlisted ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={savingShortlistId === pId}
+                                  onClick={() => handleSaveShortlistNote(pId)}
+                                  className="px-2 py-1 bg-blue-600/30 text-sky-200 rounded-lg text-[10px] font-bold cursor-pointer"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={savingShortlistId === pId}
+                                  onClick={() => handleToggleShortlist(pId, true)}
+                                  className="p-1 text-amber-400 cursor-pointer"
+                                  title="Remove from watchlist"
+                                >
+                                  <Star className="w-3.5 h-3.5 fill-amber-400" />
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={savingShortlistId === pId}
+                                onClick={() => handleToggleShortlist(pId, false)}
+                                className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Star className="w-3 h-3" />
+                                <span>Target</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-right">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">BASE PRICE</span>
-                        <span className="text-sm font-black text-white tabular-nums">
-                          ₹{lot.basePrice.toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <div className="col-span-3 py-12 text-center text-slate-400 italic text-xs">
                     No upcoming lots in the queue.

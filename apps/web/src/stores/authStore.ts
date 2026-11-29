@@ -6,13 +6,32 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
+  isActive?: boolean;
+  mustChangePassword?: boolean;
+  authorizedTournamentId?: string | null;
   organization?: { id: string; name: string; slug: string } | null;
   teams?: Array<{
     teamId: string;
     teamName: string;
     abbreviation: string;
     color: string;
+    logoUrl?: string | null;
     role: string;
+    status?: string;
+    canBid: boolean;
+    tournamentId?: string;
+    tournamentName?: string;
+    auctionId?: string | null;
+  }>;
+  allMemberships?: Array<{
+    membershipId?: string;
+    teamId: string;
+    teamName: string;
+    abbreviation: string;
+    color: string;
+    logoUrl?: string | null;
+    role: string;
+    status: string;
     canBid: boolean;
     tournamentId?: string;
     tournamentName?: string;

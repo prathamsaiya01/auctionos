@@ -80,18 +80,23 @@ export default function LoginPage() {
 
         // Role-Based Smart Navigation
         if (user.role === 'TEAM_OWNER') {
+          if (user.mustChangePassword) {
+            router.push('/owner/onboarding');
+            return;
+          }
+
           const authorizedTeams = user.teams || [];
 
           if (authorizedTeams.length === 0) {
-            // Owner has no teams assigned yet
-            router.push('/dashboard');
+            // Owner needs to select a franchise or await host approval
+            router.push('/owner/onboarding');
           } else if (authorizedTeams.length === 1) {
-            // Exactly 1 franchise: redirect directly to their live workspace
+            // Exactly 1 approved franchise: redirect directly to their live workspace
             const primaryTeam = authorizedTeams[0];
             const targetAuctionId = primaryTeam.auctionId || '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
             router.push(`/auctions/${targetAuctionId}/owner`);
           } else {
-            // Multiple franchises / tournaments: show selection step
+            // Multiple approved franchises: show selector
             setMultiTournamentUser({ user, token });
           }
         } else if (user.role === 'AUCTIONEER') {

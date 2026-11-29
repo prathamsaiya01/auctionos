@@ -125,17 +125,19 @@ enum NotificationStatus {
 // -------------------------------------------------------------
 
 model User {
-  id              String       @id @default(uuid())
-  email           String       @unique
-  passwordHash    String
-  fullName        String
-  phone           String?
-  avatarUrl       String?
-  role            UserRole     @default(TOURNAMENT_ADMIN)
-  isVerified      Boolean      @default(false)
-  isActive        Boolean      @default(true)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  id                     String       @id @default(uuid())
+  email                  String       @unique
+  passwordHash           String
+  fullName               String
+  phone                  String?
+  avatarUrl              String?
+  role                   UserRole     @default(TOURNAMENT_ADMIN)
+  isVerified             Boolean      @default(false)
+  isActive               Boolean      @default(true)
+  mustChangePassword     Boolean      @default(false)
+  authorizedTournamentId String?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
 
   // Relationships
   orgMemberships  OrganizationMembership[]
@@ -257,10 +259,11 @@ model Team {
   logoUrl         String?
   bannerUrl       String?
   color           String           @default("#2563EB")
-  initialPurse    BigInt           @default(50000)
-  remainingPurse  BigInt           @default(50000)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  initialPurse        BigInt           @default(50000)
+  remainingPurse      BigInt           @default(50000)
+  allowMultipleOwners Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
 
   tournament      Tournament       @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   memberships     TeamMembership[]
@@ -278,9 +281,12 @@ model TeamMembership {
   teamId          String
   userId          String
   role            String       @default("PRIMARY_OWNER") // PRIMARY_OWNER, CO_OWNER, MANAGER
+  status          String       @default("APPROVED") // PENDING_APPROVAL, APPROVED, REJECTED, REVOKED
   canBid          Boolean      @default(true)
   canManageSquad  Boolean      @default(true)
   canInvite       Boolean      @default(false)
+  reviewedAt      DateTime?
+  reviewedById    String?
   createdAt       DateTime     @default(now())
 
   team            Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)

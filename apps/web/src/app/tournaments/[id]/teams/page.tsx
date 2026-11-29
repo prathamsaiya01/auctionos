@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
 import {
   Users,
   Plus,
@@ -377,6 +378,11 @@ export default function TeamsPage() {
               })}
             </div>
           )}
+
+          {/* Host Owner Provisioning & Franchise Approvals */}
+          <div className="pt-4">
+            <HostOwnerOnboardingPanel tournamentId={tournamentId} />
+          </div>
         </div>
       </main>
 

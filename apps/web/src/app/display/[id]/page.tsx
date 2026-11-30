@@ -26,7 +26,10 @@ import {
 import { AuctionStatus } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import { TeamShield } from '@/components/ui/TeamShield';
-import { SoldPoster } from '@/components/ui/SoldPoster';
+import {
+  SoldCelebrationOverlay,
+  SoldCelebrationData
+} from '@/components/ui/SoldCelebrationOverlay';
 import { playSoldSound } from '@/lib/audioEffects';
 
 export default function PublicAuctionDisplayPage() {
@@ -36,8 +39,9 @@ export default function PublicAuctionDisplayPage() {
   const { snapshot, connectionState, initSocket } = useAuctionStore();
   const [countdown, setCountdown] = useState<number>(15);
   const [isSoundMuted, setIsSoundMuted] = useState(false);
-  const [soldCelebration, setSoldCelebration] = useState<any | null>(null);
-  const previousSoldLengthRef = useRef<number>(0);
+  const [soldCelebration, setSoldCelebration] = useState<SoldCelebrationData | null>(null);
+  const hydratedSoldBaselineRef = useRef<boolean>(false);
+  const celebratedPurchaseIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (auctionId) {
@@ -93,44 +97,84 @@ export default function PublicAuctionDisplayPage() {
     snapshot?.currentLot?.lotId
   ]);
 
-  // Detect newly sold player and trigger celebratory full-screen broadcast overlay
+  // Reset deduplication baseline if switching auctions
   useEffect(() => {
-    const currentLength = snapshot?.recentSoldLots?.length || 0;
-    if (currentLength > 0 && currentLength > previousSoldLengthRef.current) {
-      const latestSold = snapshot?.recentSoldLots?.[0];
-      if (latestSold) {
-        const winningTeam = snapshot?.teams?.find((t) => t.teamId === latestSold.teamId || t.name === latestSold.teamName);
+    hydratedSoldBaselineRef.current = false;
+    celebratedPurchaseIdsRef.current.clear();
+    setSoldCelebration(null);
+  }, [auctionId]);
 
-        setSoldCelebration({
-          playerName: latestSold.playerName,
-          playerRole: latestSold.playerRole,
-          finalPrice: latestSold.soldPrice,
-          winningTeamName: latestSold.teamName,
-          winningTeamAbbr: winningTeam?.abbreviation || 'WIN',
-          winningTeamColor: winningTeam?.color,
-          lotNumber: currentLength
-        });
+  // Detect newly confirmed backend SOLD records (deduplicated by purchaseId; never fires on initial load/reconnect)
+  useEffect(() => {
+    if (!snapshot || snapshot.auctionId !== auctionId) return;
+    const soldList = snapshot.recentSoldLots || [];
 
-        // Trigger celebratory confetti
-        confetti({
-          particleCount: 200,
-          spread: 100,
-          origin: { y: 0.5 },
-          colors: ['#FF183D', '#126BFF', '#22C55E', '#FFFFFF', '#F59E0B']
-        });
-
-        playSoldSound(isSoundMuted);
-
-        // Auto dismiss after 6 seconds so broadcast resumes smoothly
-        const timer = setTimeout(() => {
-          setSoldCelebration(null);
-        }, 6000);
-
-        return () => clearTimeout(timer);
+    if (!hydratedSoldBaselineRef.current) {
+      for (const s of soldList) {
+        celebratedPurchaseIdsRef.current.add(s.purchaseId || s.lotId);
       }
+      hydratedSoldBaselineRef.current = true;
+      return;
     }
-    previousSoldLengthRef.current = currentLength;
-  }, [snapshot?.recentSoldLots, snapshot?.teams, isSoundMuted]);
+
+    // Dismiss active celebration if Host reversed that purchase
+    if (
+      soldCelebration &&
+      !soldList.some((s) => (s.purchaseId || s.lotId) === soldCelebration.purchaseId)
+    ) {
+      setSoldCelebration(null);
+    }
+
+    const latestSold = soldList[0];
+    if (!latestSold) return;
+
+    const saleKey = latestSold.purchaseId || latestSold.lotId;
+    if (celebratedPurchaseIdsRef.current.has(saleKey)) return;
+
+    // Confirm no active identical lot bid cycle accidentally lingers; trigger celebration once per saleId
+    celebratedPurchaseIdsRef.current.add(saleKey);
+    const winningTeam = snapshot.teams?.find(
+      (t) => t.teamId === latestSold.teamId || t.name === latestSold.teamName
+    );
+
+    setSoldCelebration({
+      purchaseId: saleKey,
+      lotId: latestSold.lotId,
+      lotNumber: latestSold.lotNumber ?? null,
+      playerName: latestSold.playerName,
+      playerRole: latestSold.playerRole,
+      playerPhotoUrl: latestSold.playerPhoto || null,
+      finalPrice: latestSold.soldPrice,
+      winningTeamId: latestSold.teamId,
+      winningTeamName: latestSold.teamName,
+      winningTeamAbbr: latestSold.teamAbbr || winningTeam?.abbreviation || 'WIN',
+      winningTeamColor: latestSold.teamColor || winningTeam?.color || null,
+      soldAt: latestSold.soldAt
+    });
+
+    if (
+      typeof window !== 'undefined' &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    ) {
+      confetti({
+        particleCount: 95,
+        spread: 78,
+        origin: { y: 0.48 },
+        colors: ['#FBBF24', '#F59E0B', '#D40026', '#FFFFFF']
+      });
+    }
+
+    playSoldSound(isSoundMuted);
+  }, [snapshot, auctionId, isSoundMuted, soldCelebration]);
+
+  // Smooth auto-dismiss back to live auction state
+  useEffect(() => {
+    if (!soldCelebration) return;
+    const timer = setTimeout(() => {
+      setSoldCelebration(null);
+    }, 5200);
+    return () => clearTimeout(timer);
+  }, [soldCelebration?.purchaseId]);
 
   const currentLot = snapshot?.currentLot;
   const player = currentLot?.player;
@@ -499,36 +543,13 @@ export default function PublicAuctionDisplayPage() {
       </footer>
 
       {/* ======================================================== */}
-      {/* 4. DRAMATIC FULL-SCREEN SOLD CELEBRATION OVERLAY         */}
+      {/* 4. SIGNATURE ANIMATED SOLD CELEBRATION OVERLAY           */}
       {/* ======================================================== */}
-      <AnimatePresence>
-        {soldCelebration && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
-          >
-            <div className="max-w-md w-full">
-              <SoldPoster
-                data={{
-                  playerName: soldCelebration.playerName,
-                  playerRole: soldCelebration.playerRole,
-                  playerPhotoUrl: null,
-                  winningTeamName: soldCelebration.winningTeamName,
-                  winningTeamAbbr: soldCelebration.winningTeamAbbr,
-                  winningTeamColor: soldCelebration.winningTeamColor,
-                  finalPrice: soldCelebration.finalPrice,
-                  lotNumber: soldCelebration.lotNumber,
-                  tournamentName: 'GOKUL CUP 2027'
-                }}
-                showDownloadButton={true}
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <SoldCelebrationOverlay
+        sale={soldCelebration}
+        variant="broadcast"
+        onDismiss={() => setSoldCelebration(null)}
+      />
     </div>
   );
 }

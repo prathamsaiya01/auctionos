@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { TeamShield } from '@/components/ui/TeamShield';
@@ -40,6 +40,7 @@ const TOURNAMENT_ID = '91a2b2c4-681a-40fe-8baf-253405f502f8';
 const DEFAULT_AUCTION_ID = '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
 
 export default function HomePage() {
+  const queryClient = useQueryClient();
   const { snapshot: socketSnapshot, connectionState, initSocket } = useAuctionStore();
 
   // Navigation & Filter UI state
@@ -56,6 +57,13 @@ export default function HomePage() {
   useEffect(() => {
     initSocket(DEFAULT_AUCTION_ID);
   }, [initSocket]);
+
+  // Keep public REST rosters, player statuses & sold gallery synced on live snapshot versions
+  useEffect(() => {
+    if (!socketSnapshot?.version) return;
+    queryClient.invalidateQueries({ queryKey: ['public-teams', TOURNAMENT_ID] });
+    queryClient.invalidateQueries({ queryKey: ['public-players', TOURNAMENT_ID] });
+  }, [socketSnapshot?.version, queryClient]);
 
   // Fetch initial Public Auction Snapshot for instant REST hydration
   const { data: publicSnapshotData } = useQuery({
@@ -137,7 +145,7 @@ export default function HomePage() {
 
     // Overlay real-time snapshot purse updates onto full team roster records
     return baseTeams.map((t) => {
-      const liveTeam = snapshot.teams?.find((st: any) => st.id === t.id);
+      const liveTeam = snapshot.teams?.find((st: any) => (st.teamId || st.id) === t.id);
       if (!liveTeam) return t;
       const initialPurse = Number(t.initialPurse ?? liveTeam.initialPurse ?? 50000);
       const remainingPurse = Number(liveTeam.remainingPurse ?? t.remainingPurse ?? initialPurse);

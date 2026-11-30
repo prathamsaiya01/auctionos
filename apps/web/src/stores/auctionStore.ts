@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Socket } from 'socket.io-client';
 import { AuctionSnapshot, SOCKET_EVENTS } from '@auctionos/shared';
 import { getSocket } from '../lib/socket';
 
@@ -15,6 +16,14 @@ interface AuctionState {
   initSocket: (auctionId: string, token?: string, teamId?: string) => void;
 }
 
+let attachedSocket: Socket | null = null;
+let attachedHandlers: {
+  connect: () => void;
+  disconnect: () => void;
+  reconnect_attempt: () => void;
+  snapshot: (newSnapshot: AuctionSnapshot) => void;
+} | null = null;
+
 export const useAuctionStore = create<AuctionState>((set, get) => ({
   snapshot: null,
   connectionState: 'DISCONNECTED',
@@ -28,23 +37,60 @@ export const useAuctionStore = create<AuctionState>((set, get) => ({
   initSocket: (auctionId: string, token?: string, teamId?: string) => {
     const socket = getSocket(token, teamId);
 
-    set({ connectionState: 'SYNCING' });
+    // Detach previous listeners so route navigations never stack duplicate handlers
+    if (attachedSocket && attachedHandlers) {
+      attachedSocket.off('connect', attachedHandlers.connect);
+      attachedSocket.off('disconnect', attachedHandlers.disconnect);
+      attachedSocket.off('reconnect_attempt', attachedHandlers.reconnect_attempt);
+      attachedSocket.off(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, attachedHandlers.snapshot);
+    }
 
-    socket.on('connect', () => {
+    const onConnect = () => {
       set({ connectionState: 'CONNECTED' });
       socket.emit(SOCKET_EVENTS.AUCTION_JOIN, { auctionId, teamId });
-    });
+    };
 
-    socket.on('disconnect', () => {
+    const onDisconnect = () => {
       set({ connectionState: 'DISCONNECTED' });
-    });
+    };
 
-    socket.on('reconnect_attempt', () => {
+    const onReconnectAttempt = () => {
       set({ connectionState: 'RECONNECTING' });
-    });
+    };
 
-    socket.on(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, (newSnapshot: AuctionSnapshot) => {
+    const onSnapshot = (newSnapshot: AuctionSnapshot) => {
+      if (!newSnapshot || newSnapshot.auctionId !== auctionId) return;
+      const current = get().snapshot;
+      if (
+        current &&
+        current.auctionId === newSnapshot.auctionId &&
+        typeof current.version === 'number' &&
+        typeof newSnapshot.version === 'number' &&
+        newSnapshot.version < current.version
+      ) {
+        return;
+      }
       set({ snapshot: newSnapshot, connectionState: 'CONNECTED' });
-    });
+    };
+
+    attachedSocket = socket;
+    attachedHandlers = {
+      connect: onConnect,
+      disconnect: onDisconnect,
+      reconnect_attempt: onReconnectAttempt,
+      snapshot: onSnapshot
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('reconnect_attempt', onReconnectAttempt);
+    socket.on(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, onSnapshot);
+
+    if (socket.connected) {
+      set({ connectionState: 'CONNECTED' });
+      socket.emit(SOCKET_EVENTS.AUCTION_JOIN, { auctionId, teamId });
+    } else {
+      set({ connectionState: 'SYNCING' });
+    }
   }
 }));

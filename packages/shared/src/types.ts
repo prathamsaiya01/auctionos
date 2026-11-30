@@ -116,13 +116,17 @@ export interface AuctionSnapshot {
     photoUrl?: string | null;
   }>;
   recentSoldLots: Array<{
+    purchaseId?: string;
     lotId: string;
+    lotNumber?: number | null;
     playerName: string;
     playerPhoto?: string | null;
     playerRole: CricketRole;
     soldPrice: number;
     teamId: string;
     teamName: string;
+    teamAbbr?: string | null;
+    teamColor?: string | null;
     teamLogo?: string | null;
     soldAt: string;
   }>;

@@ -2,6 +2,7 @@ import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env';
+import { prisma } from '@auctionos/database';
 import { SOCKET_EVENTS, SOCKET_ROOMS, UserRole } from '@auctionos/shared';
 
 export interface AuthenticatedSocket extends Socket {
@@ -34,7 +35,7 @@ export function setupSocketServer(httpServer: HttpServer): Server {
   ioInstance = io;
 
   // Socket Auth Middleware
-  io.use((socket: AuthenticatedSocket, next) => {
+  io.use(async (socket: AuthenticatedSocket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
 
     if (!token || typeof token !== 'string') {
@@ -49,14 +50,28 @@ export function setupSocketServer(httpServer: HttpServer): Server {
 
     try {
       const decoded = jwt.verify(token, config.jwtSecret) as any;
+      const user = await prisma.user.findUnique({
+        where: { id: decoded.id },
+        select: { id: true, email: true, role: true, isActive: true }
+      });
+
+      if (!user || !user.isActive) {
+        socket.user = {
+          id: 'anonymous',
+          email: 'anonymous@spectator.com',
+          role: UserRole.SPECTATOR
+        };
+        return next();
+      }
+
       socket.user = {
-        id: decoded.id,
-        email: decoded.email,
-        role: decoded.role,
+        id: user.id,
+        email: user.email,
+        role: user.role as UserRole,
         teamId: socket.handshake.auth?.teamId || null
       };
       next();
-    } catch (err) {
+    } catch {
       // Allow fallback to public spectator
       socket.user = {
         id: 'anonymous',
@@ -71,40 +86,76 @@ export function setupSocketServer(httpServer: HttpServer): Server {
     console.log(`[Socket] Connected: ${socket.id} (User: ${socket.user?.email}, Role: ${socket.user?.role})`);
 
     // Handle Join Auction Room
-    socket.on(SOCKET_EVENTS.AUCTION_JOIN, (data: { auctionId: string; tournamentId?: string; teamId?: string }) => {
-      const { auctionId, tournamentId, teamId } = data;
-      if (!auctionId) return;
+    socket.on(SOCKET_EVENTS.AUCTION_JOIN, async (data: { auctionId: string; tournamentId?: string; teamId?: string }) => {
+      try {
+        const auctionId = data?.auctionId;
+        if (!auctionId || typeof auctionId !== 'string') return;
 
-      // Join generic auction room
-      socket.join(SOCKET_ROOMS.auction(auctionId));
-      socket.join(SOCKET_ROOMS.auctionPublic(auctionId));
+        const auction = await prisma.auction.findUnique({
+          where: { id: auctionId },
+          select: { id: true, tournamentId: true }
+        });
 
-      if (tournamentId) {
-        socket.join(SOCKET_ROOMS.tournament(tournamentId));
+        if (!auction) {
+          socket.emit(SOCKET_EVENTS.CONNECTION_STATUS, {
+            status: 'ERROR',
+            code: 'AUCTION_NOT_FOUND',
+            message: 'Auction room does not exist'
+          });
+          return;
+        }
+
+        // Join verified public auction & tournament rooms
+        socket.join(SOCKET_ROOMS.auction(auctionId));
+        socket.join(SOCKET_ROOMS.auctionPublic(auctionId));
+        socket.join(SOCKET_ROOMS.tournament(auction.tournamentId));
+
+        const isAdminRole =
+          socket.user?.role === UserRole.SUPER_ADMIN ||
+          socket.user?.role === UserRole.ORG_ADMIN ||
+          socket.user?.role === UserRole.TOURNAMENT_ADMIN ||
+          socket.user?.role === UserRole.AUCTIONEER ||
+          socket.user?.role === UserRole.ASSISTANT_AUCTIONEER;
+
+        if (isAdminRole) {
+          socket.join(SOCKET_ROOMS.auctionAdmins(auctionId));
+        }
+
+        // Join team room only if admin or verified APPROVED member of that team
+        const requestedTeamId = data?.teamId || socket.user?.teamId;
+        if (requestedTeamId && socket.user && socket.user.id !== 'anonymous') {
+          if (isAdminRole) {
+            socket.join(SOCKET_ROOMS.auctionTeam(auctionId, requestedTeamId));
+          } else {
+            const membership = await prisma.teamMembership.findFirst({
+              where: {
+                userId: socket.user.id,
+                teamId: requestedTeamId,
+                status: 'APPROVED'
+              },
+              select: { id: true }
+            });
+            if (membership) {
+              socket.join(SOCKET_ROOMS.auctionTeam(auctionId, requestedTeamId));
+            }
+          }
+        }
+
+        socket.emit(SOCKET_EVENTS.AUCTION_JOINED, {
+          auctionId,
+          socketId: socket.id,
+          serverTime: new Date().toISOString()
+        });
+
+        // Immediately sync authoritative auction state snapshot on join & reconnect
+        const { AuctionService } = await import('../modules/auctions/auctionService');
+        const snapshot = await AuctionService.getSnapshot(auctionId);
+        if (snapshot) {
+          socket.emit(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, snapshot);
+        }
+      } catch (err) {
+        console.error('[Socket] AUCTION_JOIN failed:', err);
       }
-
-      // If Admin/Auctioneer, join admin room
-      if (
-        socket.user?.role === UserRole.SUPER_ADMIN ||
-        socket.user?.role === UserRole.ORG_ADMIN ||
-        socket.user?.role === UserRole.TOURNAMENT_ADMIN ||
-        socket.user?.role === UserRole.AUCTIONEER ||
-        socket.user?.role === UserRole.ASSISTANT_AUCTIONEER
-      ) {
-        socket.join(SOCKET_ROOMS.auctionAdmins(auctionId));
-      }
-
-      // If team owner, join team room
-      const activeTeamId = teamId || socket.user?.teamId;
-      if (activeTeamId) {
-        socket.join(SOCKET_ROOMS.auctionTeam(auctionId, activeTeamId));
-      }
-
-      socket.emit(SOCKET_EVENTS.AUCTION_JOINED, {
-        auctionId,
-        socketId: socket.id,
-        serverTime: new Date().toISOString()
-      });
     });
 
     socket.on(SOCKET_EVENTS.AUCTION_LEAVE, (data: { auctionId: string }) => {

@@ -80,7 +80,7 @@ export default function AuctioneerConsolePage() {
   const auctionId = params?.id as string;
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<HostTab>('LIVE');
 
@@ -114,9 +114,9 @@ export default function AuctioneerConsolePage() {
   // Initialize Socket connection
   useEffect(() => {
     if (auctionId) {
-      initSocket(auctionId);
+      initSocket(auctionId, token || undefined);
     }
-  }, [auctionId, initSocket]);
+  }, [auctionId, token, initSocket]);
 
   // Query tournament teams with purchases for accurate, instant squad inspection
   const { data: tournamentTeamsData, refetch: refetchTeams } = useQuery({
@@ -2762,9 +2762,13 @@ export default function AuctioneerConsolePage() {
       >
         {lastSoldData && (
           <div className="text-center p-2 relative overflow-hidden">
-            {/* Stadium Energy Aura */}
-            <div className="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-tr from-amber-500/20 via-red-500/20 to-emerald-500/20 border-2 border-yellow-400/80 flex items-center justify-center text-yellow-300 shadow-[0_0_40px_rgba(234,179,8,0.5)] mb-3 animate-scale-up">
-              <Trophy className="w-10 h-10 text-yellow-300 fill-yellow-400/30" />
+            {/* Signature Official AuctionOS Gavel Emblem */}
+            <div className="w-28 h-28 mx-auto flex items-center justify-center mb-2 relative">
+              <img
+                src="/images/auctionos-sold-emblem.png"
+                alt="AuctionOS Official Sold Gavel"
+                className="w-28 h-28 object-contain drop-shadow-[0_0_24px_rgba(251,191,36,0.55)] animate-scale-up"
+              />
             </div>
 
             <div className="inline-block px-4 py-1 rounded-full bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white text-[11px] font-black uppercase tracking-[0.25em] shadow-[0_0_20px_rgba(255,24,61,0.7)] border border-red-300/40 mb-2">

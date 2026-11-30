@@ -250,13 +250,17 @@ export class AuctionService {
     });
 
     const recentSoldLots = purchases.map((p) => ({
+      purchaseId: p.id,
       lotId: p.lotId,
+      lotNumber: p.lot?.sequenceOrder ?? null,
       playerName: p.player.fullName,
       playerPhoto: p.player.photoUrl,
       playerRole: p.player.role as any,
       soldPrice: Number(p.purchasePrice),
       teamId: p.teamId,
       teamName: p.team.name,
+      teamAbbr: p.team.abbreviation,
+      teamColor: p.team.color,
       teamLogo: p.team.logoUrl,
       soldAt: p.soldAt.toISOString()
     }));

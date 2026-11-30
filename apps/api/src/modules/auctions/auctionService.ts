@@ -119,11 +119,11 @@ export class AuctionService {
 
     if (!auction) return null;
 
-    // Fetch tournament teams with current purse and squad counts
+    // Fetch tournament teams with current purse and active (non-reversed) squad counts
     const teams = await prisma.team.findMany({
       where: { tournamentId: auction.tournamentId },
       include: {
-        _count: { select: { purchases: true } }
+        _count: { select: { purchases: { where: { isReversed: false } } } }
       },
       orderBy: { name: 'asc' }
     });
@@ -470,14 +470,18 @@ export class AuctionService {
         }
       });
 
-      if (!lot) throw new Error('Player lot not found');
+      if (!lot || lot.auctionId !== auctionId) {
+        throw new Error('Player lot not found in this auction');
+      }
 
       const team = await tx.team.findUnique({
         where: { id: teamId },
-        include: { _count: { select: { purchases: true } } }
+        include: { _count: { select: { purchases: { where: { isReversed: false } } } } }
       });
 
-      if (!team) throw new Error('Team not found');
+      if (!team || team.tournamentId !== auction.tournamentId) {
+        throw new Error('Team not found in this auction tournament');
+      }
 
       const highestBid = lot.bids[0];
       const currentBidNum = Number(lot.currentBid);
@@ -587,8 +591,22 @@ export class AuctionService {
         }
       });
 
-      if (!lot) throw new Error('Lot not found');
+      if (!lot || lot.auctionId !== auctionId) throw new Error('Lot not found in this auction');
       if (lot.status !== LotStatus.ACTIVE) throw new Error(`Lot is not active (current status: ${lot.status})`);
+
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        select: { id: true, tournamentId: true, status: true }
+      });
+      if (!auction) throw new Error('Auction not found');
+
+      const existingPurchase = await tx.purchase.findFirst({
+        where: { playerId: lot.playerId, isReversed: false },
+        select: { id: true }
+      });
+      if (existingPurchase) {
+        throw new Error('Player has already been sold in an active purchase.');
+      }
 
       const highestBid = lot.bids[0];
       const buyerTeamId = winningTeamId || highestBid?.teamId;
@@ -599,7 +617,9 @@ export class AuctionService {
       }
 
       const team = await tx.team.findUnique({ where: { id: buyerTeamId } });
-      if (!team) throw new Error('Winning team not found');
+      if (!team || team.tournamentId !== auction.tournamentId) {
+        throw new Error('Winning team not found in this auction tournament');
+      }
 
       if (team.remainingPurse < salePrice) {
         throw new Error(`Team ${team.name} has insufficient purse to complete purchase.`);
@@ -616,13 +636,15 @@ export class AuctionService {
         }
       });
 
-      // 2. Create Purchase record
+      // 2. Create Purchase record (tracks SOLD poster idempotency state)
       const purchase = await tx.purchase.create({
         data: {
           lotId: lot.id,
           teamId: team.id,
           playerId: lot.playerId,
-          purchasePrice: salePrice
+          purchasePrice: salePrice,
+          posterStatus: 'PENDING',
+          posterTemplateRef: 'CANVA_DAHcZqenrLs'
         }
       });
 
@@ -645,13 +667,15 @@ export class AuctionService {
         }
       });
 
-      // 4. Create Notification Outbox Event for automated background delivery!
+      // 4. Create Notification & Poster Outbox Event keyed by committed purchaseId
       await tx.outboxEvent.create({
         data: {
           aggregateType: 'PURCHASE',
           aggregateId: purchase.id,
           eventType: 'PLAYER_SOLD',
           payload: {
+            purchaseId: purchase.id,
+            lotId: lot.id,
             playerId: lot.playerId,
             playerName: lot.player.fullName,
             teamId: team.id,
@@ -680,17 +704,31 @@ export class AuctionService {
    * Mark Lot as UNSOLD
    */
   static async markUnsold(auctionId: string, lotId: string) {
-    await prisma.auctionLot.update({
-      where: { id: lotId },
-      data: {
-        status: LotStatus.UNSOLD,
-        soldAt: new Date()
-      }
-    });
+    await prisma.$transaction(async (tx) => {
+      const lot = await tx.auctionLot.findUnique({
+        where: { id: lotId },
+        select: { id: true, auctionId: true, status: true }
+      });
 
-    await prisma.auction.update({
-      where: { id: auctionId },
-      data: { version: { increment: 1 } }
+      if (!lot || lot.auctionId !== auctionId) {
+        throw new Error('Lot not found in this auction');
+      }
+      if (lot.status !== LotStatus.ACTIVE) {
+        throw new Error(`Cannot mark UNSOLD: lot status is ${lot.status}`);
+      }
+
+      await tx.auctionLot.update({
+        where: { id: lot.id },
+        data: {
+          status: LotStatus.UNSOLD,
+          soldAt: new Date()
+        }
+      });
+
+      await tx.auction.update({
+        where: { id: auctionId },
+        data: { version: { increment: 1 } }
+      });
     });
 
     AuctionService.stopTimer(auctionId);
@@ -698,14 +736,18 @@ export class AuctionService {
   }
 
   /**
-   * Reversal / Undo (Safe audited reversal of last action)
+   * Reversal / Undo (Safe, idempotent, auditable reversal that preserves full transaction history)
    */
   static async reverseAction(auctionId: string, lotId: string, reason: string, userId?: string) {
     return await prisma.$transaction(async (tx) => {
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
         include: {
-          purchase: true,
+          purchases: {
+            where: { isReversed: false },
+            orderBy: { soldAt: 'desc' },
+            take: 1
+          },
           bids: {
             where: { isReversed: false },
             orderBy: { sequenceNumber: 'desc' }
@@ -713,13 +755,32 @@ export class AuctionService {
         }
       });
 
-      if (!lot) throw new Error('Lot not found');
+      if (!lot || lot.auctionId !== auctionId) {
+        throw new Error('Lot not found in this auction');
+      }
 
-      // 1. If lot was SOLD: reverse purchase and refund purse!
-      if (lot.status === LotStatus.SOLD && lot.purchase) {
-        const team = await tx.team.findUnique({ where: { id: lot.purchase.teamId } });
+      const activePurchase = lot.purchases[0];
+      let reversedType: string;
+
+      // 1. If lot was SOLD: atomically mark purchase reversed (preserving history) and refund purse
+      if (lot.status === LotStatus.SOLD && activePurchase) {
+        const revUpdate = await tx.purchase.updateMany({
+          where: { id: activePurchase.id, isReversed: false },
+          data: {
+            isReversed: true,
+            reversedAt: new Date(),
+            reversalReason: reason,
+            posterStatus: 'REVERSED'
+          }
+        });
+
+        if (revUpdate.count === 0) {
+          throw new Error('Purchase transaction has already been reversed.');
+        }
+
+        const team = await tx.team.findUnique({ where: { id: activePurchase.teamId } });
         if (team) {
-          const refundedBalance = team.remainingPurse + lot.purchase.purchasePrice;
+          const refundedBalance = team.remainingPurse + activePurchase.purchasePrice;
           await tx.team.update({
             where: { id: team.id },
             data: { remainingPurse: refundedBalance }
@@ -729,14 +790,19 @@ export class AuctionService {
             data: {
               teamId: team.id,
               entryType: 'REFUND_REVERSAL',
-              amount: lot.purchase.purchasePrice,
+              amount: activePurchase.purchasePrice,
               balanceAfter: refundedBalance,
-              description: `Auction reversal: purchase of player cancelled (${reason})`
+              description: `Auction reversal (${activePurchase.id}): purchase cancelled (${reason})`
             }
           });
         }
 
-        await tx.purchase.delete({ where: { id: lot.purchase.id } });
+        if (lot.bids.length > 0) {
+          await tx.bid.updateMany({
+            where: { lotId: lot.id, isReversed: false },
+            data: { isReversed: true, reversedAt: new Date() }
+          });
+        }
 
         await tx.auctionLot.update({
           where: { id: lot.id },
@@ -747,13 +813,30 @@ export class AuctionService {
             currentBid: BigInt(0)
           }
         });
-      } else if (lot.bids.length > 0) {
-        // 2. If reversing last bid
+
+        reversedType = 'SOLD_REVERSED';
+      } else if (lot.status === LotStatus.UNSOLD) {
+        // 2. If lot was UNSOLD: restore lot to ACTIVE stage cleanly
+        await tx.auctionLot.update({
+          where: { id: lot.id },
+          data: {
+            status: LotStatus.ACTIVE,
+            soldAt: null,
+            winningTeamId: null
+          }
+        });
+
+        reversedType = 'UNSOLD_REVERSED';
+      } else if (lot.status === LotStatus.ACTIVE && lot.bids.length > 0) {
+        // 3. If reversing last active bid on ACTIVE lot
         const lastBid = lot.bids[0];
-        await tx.bid.update({
-          where: { id: lastBid.id },
+        const bidRev = await tx.bid.updateMany({
+          where: { id: lastBid.id, isReversed: false },
           data: { isReversed: true, reversedAt: new Date() }
         });
+        if (bidRev.count === 0) {
+          throw new Error('Bid has already been reversed.');
+        }
 
         const previousBid = lot.bids[1];
         await tx.auctionLot.update({
@@ -763,21 +846,29 @@ export class AuctionService {
             winningTeamId: previousBid ? previousBid.teamId : null
           }
         });
+
+        reversedType = 'BID_REVERSED';
+      } else {
+        throw new Error('Nothing eligible to reverse on this lot (already reversed or inactive).');
       }
 
-      // Record audit log
+      // Record auditable reversal entry
       await tx.auctionAuditLog.create({
         data: {
           auctionId,
           userId: userId || null,
           action: 'REVERSE_ACTION',
-          details: { lotId, reason }
+          details: { lotId, reason, reversedType, purchaseId: activePurchase?.id || null }
         }
       });
 
       await tx.auction.update({
         where: { id: auctionId },
-        data: { version: { increment: 1 } }
+        data: {
+          currentLotId: lot.id,
+          status: AuctionStatus.LIVE,
+          version: { increment: 1 }
+        }
       });
     }).then(async () => {
       AuctionService.resetTimer(auctionId, lotId, 15);

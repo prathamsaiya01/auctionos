@@ -16,9 +16,10 @@ export class TeamController {
             include: { user: { select: { id: true, fullName: true, email: true, phone: true } } }
           },
           purchases: {
+            where: { isReversed: false },
             include: { player: true }
           },
-          _count: { select: { purchases: true, bids: true } }
+          _count: { select: { purchases: { where: { isReversed: false } }, bids: true } }
         },
         orderBy: { name: 'asc' }
       });
@@ -122,6 +123,7 @@ export class TeamController {
             include: { user: { select: { id: true, fullName: true, email: true, phone: true, avatarUrl: true } } }
           },
           purchases: {
+            where: { isReversed: false },
             include: {
               player: {
                 include: { stats: true }

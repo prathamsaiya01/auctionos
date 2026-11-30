@@ -26,6 +26,7 @@ import {
 import { AuctionStatus } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import {
   SoldCelebrationOverlay,
   SoldCelebrationData
@@ -230,8 +231,9 @@ export default function PublicAuctionDisplayPage() {
           </span>
         </div>
 
-        {/* Right: Live Feed Indicator & Sound Toggle */}
+        {/* Right: Platform Identity, Live Feed Indicator & Sound Toggle */}
         <div className="flex items-center gap-3">
+          <AuctionOSLogo variant="color" size="xs" className="hidden sm:block" />
           <div className="flex items-center gap-2 px-3.5 py-1.5 bg-[#061638] border border-blue-500/40 rounded-full shadow-lg">
             {connectionState === 'CONNECTED' ? (
               <>

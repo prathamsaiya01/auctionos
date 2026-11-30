@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { AuctionStatus } from '@auctionos/shared';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import {
   SoldCelebrationOverlay,
   SoldCelebrationData
@@ -436,6 +437,8 @@ export default function TeamOwnerLivePage() {
                 ))}
               </select>
             )}
+
+            <AuctionOSLogo variant="color" size="xs" className="hidden md:block mr-1 opacity-95" />
 
             <div className="flex items-center gap-1.5 px-3 py-1 bg-[#061638] border border-blue-500/40 rounded-full text-xs font-black">
               {connectionState === 'CONNECTED' ? (

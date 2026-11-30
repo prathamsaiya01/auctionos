@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import {
   Shield,
   ShieldCheck,
@@ -184,12 +185,10 @@ export default function OwnerOnboardingPage() {
       <header className="relative z-10 border-b border-blue-500/20 bg-[#06152F]/90 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#1677FF] to-blue-400 flex items-center justify-center shadow-md shadow-[#1677FF]/30">
-              <Shield className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="font-black text-base tracking-tight text-white block leading-none">
-                AUCTION<span className="text-[#1677FF]">OS</span> • OWNER PORTAL
+            <AuctionOSLogo variant="color" size="sm" />
+            <div className="border-l border-blue-500/25 pl-3">
+              <span className="font-black text-xs tracking-wider uppercase text-sky-300 block leading-none">
+                OWNER PORTAL
               </span>
               <span className="text-[10px] font-bold text-[#AFC4E4] uppercase tracking-wider">
                 {statusData?.user?.fullName || user?.fullName} ({statusData?.user?.email || user?.email})

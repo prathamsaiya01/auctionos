@@ -11,6 +11,7 @@ export interface AuthenticatedRequest extends Request {
     role: UserRole;
     fullName: string;
     organizationId?: string | null;
+    authorizedTournamentId?: string | null;
   };
 }
 
@@ -44,6 +45,7 @@ export async function authenticate(
         fullName: true,
         role: true,
         isActive: true,
+        authorizedTournamentId: true,
         orgMemberships: {
           select: { organizationId: true, role: true },
           take: 1
@@ -61,7 +63,8 @@ export async function authenticate(
       email: user.email,
       role: user.role as UserRole,
       fullName: user.fullName,
-      organizationId: user.orgMemberships[0]?.organizationId || null
+      organizationId: user.orgMemberships[0]?.organizationId || null,
+      authorizedTournamentId: user.authorizedTournamentId || null
     };
 
     next();

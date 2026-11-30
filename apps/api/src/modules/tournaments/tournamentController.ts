@@ -40,7 +40,7 @@ export class TournamentController {
               memberships: {
                 include: { user: { select: { id: true, fullName: true, email: true, phone: true } } }
               },
-              _count: { select: { purchases: true } }
+              _count: { select: { purchases: { where: { isReversed: false } } } }
             }
           },
           auctions: true,

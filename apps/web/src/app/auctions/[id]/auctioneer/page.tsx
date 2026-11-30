@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { api } from '@/lib/api';
 import { BidSource, LotStatus, AuctionStatus } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
@@ -576,6 +577,7 @@ export default function AuctioneerConsolePage() {
           {/* RIGHT: AUCTIONEER CONSOLE & LIVE BADGE */}
           <div className="text-right flex flex-col items-end">
             <div className="flex items-center gap-2.5">
+              <AuctionOSLogo variant="color" size="xs" className="hidden lg:block" />
               <span className="text-base sm:text-lg font-black italic uppercase tracking-wider text-white">
                 AUCTIONEER CONSOLE
               </span>

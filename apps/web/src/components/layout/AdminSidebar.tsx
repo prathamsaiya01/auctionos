@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { disconnectSocket } from '@/lib/socket';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface SidebarProps {
@@ -101,27 +102,19 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
         }`}
       >
         <div>
-          {/* Brand Header */}
+          {/* Brand Header (Light Background -> Black Monochrome Primary Logo) */}
           <div className="p-4 border-b border-admin-border flex items-center justify-between">
             {!collapsed ? (
-              <Link href="/dashboard" className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-500 to-indigo-600 flex items-center justify-center text-white font-black text-lg shadow-md shadow-brand-500/20 shrink-0">
-                  A
-                </div>
-                <div>
-                  <div className="flex items-center gap-1">
-                    <span className="font-black text-lg tracking-tight text-admin-text">AUCTION</span>
-                    <span className="font-black text-lg tracking-tight text-brand-500">OS</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-gray-400 block -mt-1 tracking-wide">
-                    {user?.organization?.name || 'Sports SaaS'}
-                  </span>
-                </div>
+              <Link href="/dashboard" className="flex flex-col items-start min-w-0">
+                <AuctionOSLogo variant="mono" size="sm" />
+                <span className="text-[10px] font-bold text-gray-500 block mt-1 tracking-wide truncate max-w-[165px]">
+                  {user?.organization?.name || 'Official Auction Platform'}
+                </span>
               </Link>
             ) : (
-              <div className="w-9 h-9 mx-auto rounded-xl bg-brand-500 flex items-center justify-center text-white font-black text-base shadow-sm">
-                A
-              </div>
+              <Link href="/dashboard" className="mx-auto">
+                <AuctionOSLogo variant="mark" size="sm" />
+              </Link>
             )}
 
             <button

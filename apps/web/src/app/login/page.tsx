@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRouter, usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useAuthStore, User } from '@/stores/authStore';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import {
   Shield,
   ShieldCheck,
@@ -169,21 +170,10 @@ export default function LoginPage() {
           <div className="lg:col-span-7 space-y-6 lg:space-y-8 text-left">
             {/* Header Identity Row */}
             <div className="flex flex-wrap items-center gap-4">
-              {/* AuctionOS Wordmark Crest */}
-              <div className="flex items-center gap-3 bg-[#0B2144]/80 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-blue-500/20 shadow-lg">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#1677FF] to-blue-400 flex items-center justify-center text-white font-black text-lg shadow-md shadow-[#1677FF]/30">
-                  <Shield className="w-5 h-5 text-white fill-white/20" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-1 leading-none">
-                    <span className="font-black text-lg tracking-tight text-white">AUCTION</span>
-                    <span className="font-black text-lg tracking-tight text-[#1677FF]">OS</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-[#AFC4E4] uppercase tracking-wider block mt-0.5">
-                    Cricket Franchise Platform
-                  </span>
-                </div>
-              </div>
+              {/* Official Full-Color AuctionOS Logo Crest */}
+              <Link href="/" className="inline-flex items-center hover:opacity-95 transition-opacity">
+                <AuctionOSLogo variant="color" size="lg" />
+              </Link>
 
               {/* Tournament Badge */}
               <div className="inline-flex items-center gap-2 bg-[#0B2144]/60 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-[#F5C65A]/30 text-xs font-bold text-[#F5C65A]">

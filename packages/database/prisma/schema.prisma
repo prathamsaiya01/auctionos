@@ -447,7 +447,7 @@ model AuctionLot {
   auction         Auction      @relation(fields: [auctionId], references: [id], onDelete: Cascade)
   player          Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
   bids            Bid[]
-  purchase        Purchase?
+  purchases       Purchase[]
 
   @@index([auctionId, sequenceOrder])
   @@index([status])
@@ -476,21 +476,27 @@ model Bid {
 }
 
 model Purchase {
-  id              String       @id @default(uuid())
-  lotId           String       @unique
-  teamId          String
-  playerId        String
-  purchasePrice   BigInt
-  soldAt          DateTime     @default(now())
-  isReversed      Boolean      @default(false)
-  reversedAt      DateTime?
-  reversalReason  String?
+  id                String       @id @default(uuid())
+  lotId             String
+  teamId            String
+  playerId          String
+  purchasePrice     BigInt
+  soldAt            DateTime     @default(now())
+  isReversed        Boolean      @default(false)
+  reversedAt        DateTime?
+  reversalReason    String?
+  posterStatus      String?      // PENDING, READY, FAILED, REVERSED
+  posterUrl         String?
+  posterTemplateRef String?
+  posterGeneratedAt DateTime?
+  posterError       String?
 
   lot             AuctionLot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
   team            Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
   player          Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
   purseLedger     PurseLedger?
 
+  @@index([lotId])
   @@index([teamId])
   @@index([playerId])
 }

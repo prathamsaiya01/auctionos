@@ -26,6 +26,7 @@ export class PlayerController {
         include: {
           stats: true,
           purchases: {
+            where: { isReversed: false },
             include: { team: { select: { id: true, name: true, abbreviation: true, color: true } } }
           }
         },
@@ -153,6 +154,7 @@ export class PlayerController {
           stats: true,
           consents: true,
           purchases: {
+            where: { isReversed: false },
             include: { team: true }
           },
           lots: {

@@ -1134,7 +1134,9 @@ export class OwnerOnboardingController {
                 city: true
               }
             },
-            purchase: {
+            purchases: {
+              where: { isReversed: false },
+              take: 1,
               select: {
                 id: true,
                 purchasePrice: true,
@@ -1256,8 +1258,7 @@ export class OwnerOnboardingController {
       }
 
       const poolFromLots = lotsRaw.map((lot) => {
-        const activePurchase =
-          lot.purchase && !lot.purchase.isReversed ? lot.purchase : null;
+        const activePurchase = lot.purchases?.[0] || null;
         let auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED' = 'AVAILABLE';
         if (activePurchase || lot.status === 'SOLD') {
           auctionStatus = 'SOLD';

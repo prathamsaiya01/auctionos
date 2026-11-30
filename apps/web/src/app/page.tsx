@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { SoldPosterData } from '@/components/ui/SoldPoster';
 import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
 import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparison';
@@ -341,18 +342,7 @@ export default function HomePage() {
           {/* Brand Logo & Tournament Pill */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-[#1677FF] to-blue-400 flex items-center justify-center text-white font-black text-xl shadow-md shadow-[#1677FF]/30 group-hover:scale-105 transition-transform">
-                <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-white fill-white/20" />
-              </div>
-              <div>
-                <div className="flex items-center gap-1 leading-none">
-                  <span className="font-black text-lg sm:text-xl tracking-tight text-white">AUCTION</span>
-                  <span className="font-black text-lg sm:text-xl tracking-tight text-[#1677FF]">OS</span>
-                </div>
-                <span className="hidden sm:block text-[10px] font-bold text-[#AFC4E4] uppercase tracking-wider mt-0.5">
-                  Cricket Broadcast Platform
-                </span>
-              </div>
+              <AuctionOSLogo variant="color" size="md" className="group-hover:scale-[1.03] transition-transform" />
             </Link>
 
             <div className="hidden xl:inline-flex items-center gap-2 bg-[#0B2144]/80 px-3 py-1.5 rounded-full border border-[#F5C65A]/30 text-xs font-bold text-[#F5C65A]">
@@ -1330,11 +1320,9 @@ export default function HomePage() {
       <footer className="relative z-10 py-8 px-6 border-t border-blue-500/15 bg-[#030B18] text-xs text-[#AFC4E4]">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-[#1677FF] to-blue-400 flex items-center justify-center text-white font-black text-sm">
-              <Shield className="w-4 h-4 text-white fill-white/20" />
-            </div>
+            <AuctionOSLogo variant="color" size="sm" />
             <div>
-              <span className="font-bold text-white">AUCTIONOS</span> • Gokul Cup 2027 Season 2
+              <span className="font-bold text-white">Official Platform</span> • Gokul Cup 2027 Season 2
             </div>
           </div>
 

@@ -33,6 +33,7 @@ export class PublicController {
           initialPurse: true,
           remainingPurse: true,
           purchases: {
+            where: { isReversed: false },
             select: {
               id: true,
               purchasePrice: true,

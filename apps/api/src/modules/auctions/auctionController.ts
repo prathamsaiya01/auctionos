@@ -94,7 +94,7 @@ export class AuctionController {
       const { id } = req.params;
       const data = placeBidSchema.parse({ ...req.body, auctionId: id });
 
-      // Verify that if online owner, they have approved permission to bid for this team
+      // Locked Auction Permission Rule: Only authorized host/auctioneer roles can place or record bids
       const isHostRole =
         req.user!.role === UserRole.SUPER_ADMIN ||
         req.user!.role === UserRole.ORG_ADMIN ||
@@ -103,43 +103,11 @@ export class AuctionController {
         req.user!.role === UserRole.ASSISTANT_AUCTIONEER;
 
       if (!isHostRole) {
-        if (data.bidSource !== BidSource.ONLINE_OWNER) {
-          res.status(403).json({
-            success: false,
-            message: 'Franchise owners cannot submit host-controlled manual bids.'
-          });
-          return;
-        }
-
-        const membership = await prisma.teamMembership.findUnique({
-          where: {
-            teamId_userId: {
-              teamId: data.teamId,
-              userId: req.user!.id
-            }
-          }
+        res.status(403).json({
+          success: false,
+          message: 'Auction bidding is controlled exclusively by the authorized auctioneer. Franchise owners have read-only access.'
         });
-
-        if (!membership || membership.status !== 'APPROVED' || !membership.canBid) {
-          res.status(403).json({
-            success: false,
-            message: 'You are not approved to place bids on behalf of this franchise.'
-          });
-          return;
-        }
-
-        const auction = await prisma.auction.findUnique({
-          where: { id },
-          select: { mode: true }
-        });
-
-        if (auction?.mode === 'OFFLINE') {
-          res.status(403).json({
-            success: false,
-            message: 'Bidding is controlled exclusively by the Host / Auctioneer in offline mode.'
-          });
-          return;
-        }
+        return;
       }
 
       const bid = await AuctionService.placeBid({

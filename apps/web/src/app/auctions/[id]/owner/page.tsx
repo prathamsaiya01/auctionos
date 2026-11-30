@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
-import { BidSource, AuctionStatus } from '@auctionos/shared';
+import { AuctionStatus } from '@auctionos/shared';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import {
@@ -74,8 +74,7 @@ export default function TeamOwnerLivePage() {
   const { user, token, logout } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<OwnerTab>('LIVE');
-  const [submitting, setSubmitting] = useState(false);
-  const [bidError, setBidError] = useState<string | null>(null);
+  const [shortlistError, setShortlistError] = useState<string | null>(null);
   const [hasVibrated, setHasVibrated] = useState(false);
   const [shortlistNotes, setShortlistNotes] = useState<Record<string, string>>({});
   const [savingShortlistId, setSavingShortlistId] = useState<string | null>(null);
@@ -193,9 +192,10 @@ export default function TeamOwnerLivePage() {
           notes: shortlistNotes[playerId] || 'Priority target'
         });
       }
+      setShortlistError(null);
       await refetchCommandCenter();
     } catch (err: any) {
-      setBidError(err.message || 'Unable to update private target shortlist.');
+      setShortlistError(err.message || 'Unable to update private target shortlist.');
     } finally {
       setSavingShortlistId(null);
     }
@@ -209,9 +209,10 @@ export default function TeamOwnerLivePage() {
         playerId,
         notes: shortlistNotes[playerId] || ''
       });
+      setShortlistError(null);
       await refetchCommandCenter();
     } catch (err: any) {
-      setBidError(err.message || 'Unable to save note.');
+      setShortlistError(err.message || 'Unable to save note.');
     } finally {
       setSavingShortlistId(null);
     }
@@ -309,41 +310,21 @@ export default function TeamOwnerLivePage() {
     myTeamSnapshot?.remainingPurse ?? ccTeam?.remainingPurse ?? 50000;
   const effectiveInitialPurse = ccTeam?.initialPurse ?? 50000;
   const canAfford = effectiveRemainingPurse >= nextBidAmount;
-  const isSquadFull = myTeamSnapshot ? myTeamSnapshot.squadCount >= myTeamSnapshot.maxSquadLimit : false;
   const isAuctionPaused = snapshot?.isPaused || snapshot?.status !== AuctionStatus.LIVE;
-  const canOnlineBid = (userTeam?.canBid ?? true) && (snapshot as any)?.mode !== 'OFFLINE';
 
-  // Haptic feedback when outbid
+  // Haptic feedback when outbid (only after user activation so browser blocks never trigger)
   useEffect(() => {
-    if (currentLot && !isHighestBidder && currentLot.highestBidderTeamId && typeof window !== 'undefined' && window.navigator?.vibrate) {
+    if (
+      currentLot &&
+      !isHighestBidder &&
+      currentLot.highestBidderTeamId &&
+      typeof window !== 'undefined' &&
+      (window.navigator as any)?.userActivation?.isActive &&
+      window.navigator?.vibrate
+    ) {
       window.navigator.vibrate(100);
     }
   }, [isHighestBidder, currentLot?.highestBidderTeamId]);
-
-  const handlePlaceBid = async () => {
-    if (!currentLot || !teamId || isHighestBidder || !canAfford || isAuctionPaused || submitting) return;
-
-    setSubmitting(true);
-    setBidError(null);
-
-    try {
-      await api.post(`/auctions/${auctionId}/bids`, {
-        lotId: currentLot.lotId,
-        teamId,
-        bidAmount: nextBidAmount,
-        bidSource: BidSource.ONLINE_OWNER,
-        idempotencyKey: `bid_${Date.now()}_${Math.random().toString(36).substring(7)}`
-      });
-
-      if (typeof window !== 'undefined' && window.navigator?.vibrate) {
-        window.navigator.vibrate([40, 60, 40]);
-      }
-    } catch (err: any) {
-      setBidError(err.message || 'Bid rejected by server');
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   // Find players acquired by my team in this auction (merged with authoritative Command Center purchases)
   const myAcquiredLots = useMemo(() => {
@@ -783,51 +764,55 @@ export default function TeamOwnerLivePage() {
                       </span>
                     )}
 
-                    {bidError && (
+                    {shortlistError && (
                       <div className="mt-2 p-2 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 text-xs font-bold">
-                        {bidError}
+                        {shortlistError}
                       </div>
                     )}
                   </div>
 
-                  {/* Tactile Big Paddle Bid Button */}
-                  <div className="space-y-2">
-                    <button
-                      onClick={handlePlaceBid}
-                      disabled={!canOnlineBid || !currentLot || isHighestBidder || !canAfford || isSquadFull || isAuctionPaused || submitting}
-                      className={`w-full py-4 px-6 rounded-2xl font-black text-sm sm:text-base uppercase tracking-wider shadow-2xl flex items-center justify-center gap-3 transition-all select-none active:scale-[0.98] cursor-pointer ${
-                        !canOnlineBid
-                          ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed shadow-none'
-                          : isHighestBidder
-                          ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 cursor-not-allowed shadow-none'
-                          : !canAfford
-                          ? 'bg-rose-600/30 text-rose-300 border border-rose-500/40 cursor-not-allowed shadow-none'
-                          : isSquadFull
-                          ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed shadow-none'
-                          : isAuctionPaused
-                          ? 'bg-amber-600/30 text-amber-300 border border-amber-500/40 cursor-not-allowed shadow-none'
-                          : 'btn-neon-red text-white'
-                      }`}
-                    >
-                      <Gavel className="w-5 h-5 shrink-0" />
-                      <span>
-                        {!canOnlineBid
-                          ? 'HOST-CONTROLLED BIDDING ONLY'
-                          : isHighestBidder
-                          ? 'YOU LEAD THE BIDDING'
-                          : !canAfford
-                          ? 'INSUFFICIENT PURSE FOR BID'
-                          : isSquadFull
-                          ? 'SQUAD FULL (LIMIT REACHED)'
-                          : isAuctionPaused
-                          ? 'AUCTION PAUSED BY HOST'
-                          : `RAISE BID TO ₹${nextBidAmount.toLocaleString()} >>`}
-                      </span>
-                    </button>
+                  {/* Strictly Read-Only Live Floor Status & Private AI Guidance */}
+                  <div className="space-y-2.5">
+                    <div className="w-full py-3.5 px-4 rounded-2xl bg-[#051330]/95 border border-blue-400/35 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shadow-inner">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center text-sky-300 shrink-0">
+                          <Gavel className="w-4 h-4" />
+                        </div>
+                        <div className="text-left">
+                          <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-sky-300">
+                            Read-Only Live Monitor
+                          </span>
+                          <span className="block text-xs text-slate-300 font-medium">
+                            {isAuctionPaused
+                              ? 'Auction currently paused by Auctioneer'
+                              : 'Bidding conducted physically on the floor & recorded by Auctioneer'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 sm:text-right">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            recommendation.safeMaxBid >= nextBidAmount && canAfford
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
+                          }`}
+                        >
+                          AI Safe Max: ₹{recommendation.safeMaxBid.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400 px-2 font-medium">
-                      <span>Hypothetical Purse after bid: <strong className="text-white">₹{Math.max(0, effectiveRemainingPurse - nextBidAmount).toLocaleString()}</strong></span>
-                      <span className="text-sky-300">Increment: +₹{Math.max(1000, nextBidAmount - (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}</span>
+                      <span>
+                        Projected purse at next tier:{' '}
+                        <strong className="text-white">
+                          ₹{Math.max(0, effectiveRemainingPurse - nextBidAmount).toLocaleString()}
+                        </strong>
+                      </span>
+                      <span className="text-sky-300">
+                        Next Bid Tier: ₹{nextBidAmount.toLocaleString()}
+                      </span>
                     </div>
                   </div>
 
@@ -864,7 +849,7 @@ export default function TeamOwnerLivePage() {
                 <Trophy className="w-16 h-16 mx-auto text-yellow-400/50 mb-3" />
                 <h3 className="text-xl font-black text-white">Live Stage on Standby</h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  The auctioneer will announce the next cricketer shortly. Keep this screen open to participate in live multiplayer bidding.
+                  The auctioneer will announce the next cricketer shortly. Keep this screen open for synchronized real-time floor updates.
                 </p>
               </div>
             )}
@@ -977,7 +962,7 @@ export default function TeamOwnerLivePage() {
                     ₹{Math.max(0, recommendation.hypotheticalPurseAfterBid).toLocaleString()}
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1">
-                    If you place the next valid bid of ₹{nextBidAmount.toLocaleString()}
+                    Estimated purse if current tier closes at ₹{nextBidAmount.toLocaleString()}
                   </p>
                 </div>
 

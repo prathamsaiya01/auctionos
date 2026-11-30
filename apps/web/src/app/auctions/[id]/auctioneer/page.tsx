@@ -297,13 +297,22 @@ export default function AuctioneerConsolePage() {
     setIsSubmittingSold(true);
     try {
       const winningTeam = snapshot.teams.find((t) => t.teamId === buyerTeamId);
-      const salePrice = snapshot.currentLot.currentBid > 0 ? snapshot.currentLot.currentBid : snapshot.currentLot.basePrice;
+      const customFinal = customBidAmount ? Number(customBidAmount) : 0;
+      const salePrice =
+        customFinal > 0
+          ? customFinal
+          : snapshot.currentLot.currentBid > 0
+            ? snapshot.currentLot.currentBid
+            : snapshot.currentLot.basePrice;
 
       await api.post(`/auctions/${auctionId}/sold`, {
         lotId: snapshot.currentLot.lotId,
         teamId: buyerTeamId,
         finalPrice: salePrice
       });
+
+      setCustomBidAmount('');
+      setShowCustomInput(false);
 
       setLastSoldData({
         playerName: snapshot.currentLot.player.fullName,
@@ -2679,7 +2688,9 @@ export default function AuctioneerConsolePage() {
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-black text-slate-400 block">HAMMER PRICE</span>
                   <span className="text-2xl font-black text-emerald-400 tabular-nums">
-                    ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
+                    ₹{(customBidAmount && Number(customBidAmount) > 0
+                      ? Number(customBidAmount)
+                      : (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}
                   </span>
                 </div>
               </div>
@@ -2702,7 +2713,13 @@ export default function AuctioneerConsolePage() {
               <div className="flex items-center justify-between text-xs text-slate-300">
                 <span>Purse After Deduction:</span>
                 <span className="font-mono font-bold text-white">
-                  ₹{Math.max(0, (targetBuyerTeam?.remainingPurse || 0) - (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}
+                  ₹{Math.max(
+                    0,
+                    (targetBuyerTeam?.remainingPurse || 0) -
+                      (customBidAmount && Number(customBidAmount) > 0
+                        ? Number(customBidAmount)
+                        : (currentLot.currentBid || currentLot.basePrice))
+                  ).toLocaleString()}
                 </span>
               </div>
             </div>
@@ -2710,9 +2727,11 @@ export default function AuctioneerConsolePage() {
             <div className="p-3 rounded-xl bg-[#030d22] border border-blue-500/20 text-xs text-slate-300 flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                {currentLot.bidsCount > 0
-                  ? `Selling to highest competitive bidder at ₹${(currentLot.currentBid || currentLot.basePrice).toLocaleString()}.`
-                  : `No competitive bids placed. Selling to selected team ${targetBuyerTeam?.name} at opening base price of ₹${currentLot.basePrice.toLocaleString()}.`}
+                {customBidAmount && Number(customBidAmount) > 0
+                  ? `Recording confirmed floor sale to ${targetBuyerTeam?.name} at ₹${Number(customBidAmount).toLocaleString()}.`
+                  : currentLot.bidsCount > 0
+                    ? `Selling to highest competitive bidder at ₹${(currentLot.currentBid || currentLot.basePrice).toLocaleString()}.`
+                    : `No competitive bids placed. Selling to selected team ${targetBuyerTeam?.name} at opening base price of ₹${currentLot.basePrice.toLocaleString()}.`}
               </p>
             </div>
 

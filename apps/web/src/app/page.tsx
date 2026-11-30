@@ -247,6 +247,7 @@ export default function HomePage() {
     const fromPlayers = players
       .filter((p: any) => p.auctionStatus === 'SOLD' || p.isSold)
       .map((p: any) => ({
+        purchaseId: p.purchases?.[0]?.id,
         lotId: p.lots?.[0]?.id || p.id,
         lotNumber: p.lots?.[0]?.sequenceOrder,
         playerName: p.fullName,
@@ -262,12 +263,13 @@ export default function HomePage() {
     if (fromPlayers.length > 0) return fromPlayers;
 
     return (snapshot?.recentSoldLots || []).map((l: any) => ({
+      purchaseId: l.purchaseId,
       lotId: l.lotId || l.id,
-      lotNumber: l.sequenceOrder,
+      lotNumber: l.lotNumber || l.sequenceOrder,
       playerName: l.playerName,
       playerRole: l.playerRole || 'ALL_ROUNDER',
       playerCategory: l.playerCategory || 'Regular',
-      photoUrl: l.photoUrl,
+      photoUrl: l.playerPhoto || l.photoUrl,
       soldPrice: Number(l.soldPrice || 0),
       teamName: l.teamName || 'Franchise',
       teamAbbr: l.teamAbbr || 'FRN',
@@ -1165,7 +1167,7 @@ export default function HomePage() {
               Official SOLD Gallery
             </h2>
             <p className="text-xs sm:text-sm text-[#AFC4E4]">
-              Preview and download official 1080×1350 acquisition posters for completed Gokul Cup 2027 player sales.
+              Preview and download official 1199×1312 acquisition posters for completed Gokul Cup 2027 player sales.
             </p>
           </div>
 
@@ -1173,6 +1175,7 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {soldRecords.map((lot: any, idx: number) => {
                 const posterPayload: SoldPosterData = {
+                  purchaseId: lot.purchaseId,
                   playerName: lot.playerName,
                   playerRole: lot.playerRole || 'ALL_ROUNDER',
                   playerPhotoUrl: lot.photoUrl,

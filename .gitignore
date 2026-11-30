@@ -33,3 +33,6 @@ Thumbs.db
 
 # Prisma generated
 generated/
+
+# Runtime generated media (SOLD posters)
+apps/api/storage/

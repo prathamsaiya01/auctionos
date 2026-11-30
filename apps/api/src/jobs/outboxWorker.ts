@@ -1,6 +1,7 @@
 import { prisma } from '@auctionos/database';
 import { NotificationDispatcher } from '@auctionos/notifications';
 import { NotificationChannel, NotificationType, NotificationStatus } from '@auctionos/shared';
+import { PosterService } from '../modules/posters/posterService';
 
 let isRunning = false;
 
@@ -18,6 +19,7 @@ export async function processOutboxEvents() {
     for (const event of pendingEvents) {
       if (event.eventType === 'PLAYER_SOLD') {
         const payload = event.payload as {
+          purchaseId?: string;
           playerId: string;
           playerName: string;
           teamId: string;
@@ -25,6 +27,12 @@ export async function processOutboxEvents() {
           purchasePrice: number;
           auctionId: string;
         };
+
+        // Asynchronous non-blocking SOLD poster generation strictly keyed to committed purchaseId
+        const committedPurchaseId = payload.purchaseId || event.aggregateId;
+        if (committedPurchaseId) {
+          void PosterService.generatePosterForPurchase(committedPurchaseId);
+        }
 
         const player = await prisma.player.findUnique({
           where: { id: payload.playerId },

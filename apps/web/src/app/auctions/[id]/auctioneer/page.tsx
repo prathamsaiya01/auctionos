@@ -119,6 +119,30 @@ export default function AuctioneerConsolePage() {
     }
   }, [auctionId, token, initSocket]);
 
+  // Query all active sales & official SOLD poster generation statuses for POSTERS tab
+  const { data: auctionPosters = [], refetch: refetchPosters } = useQuery({
+    queryKey: ['auction-posters', auctionId, snapshot?.version],
+    queryFn: async () => {
+      if (!auctionId) return [];
+      const res: any = await api.get(`/posters/auction/${auctionId}`);
+      return res.data || [];
+    },
+    enabled: !!auctionId && activeTab === 'POSTERS'
+  });
+
+  const [retryingPosterId, setRetryingPosterId] = useState<string | null>(null);
+  const handleRetryPoster = async (purchaseId: string) => {
+    setRetryingPosterId(purchaseId);
+    try {
+      await api.post(`/posters/${purchaseId}/retry`);
+      await refetchPosters();
+    } catch (err: any) {
+      alert(err.message || 'Poster regeneration failed');
+    } finally {
+      setRetryingPosterId(null);
+    }
+  };
+
   // Query tournament teams with purchases for accurate, instant squad inspection
   const { data: tournamentTeamsData, refetch: refetchTeams } = useQuery({
     queryKey: ['tournament-teams', snapshot?.tournamentId],
@@ -2082,26 +2106,80 @@ export default function AuctioneerConsolePage() {
                 </p>
               </div>
               <span className="px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                {soldCount} Posters Generated
+                {auctionPosters.filter((p: any) => p.posterStatus === 'READY').length} / {auctionPosters.length} Posters Ready
               </span>
             </div>
 
-            {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
+            {auctionPosters.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {auctionPosters.map((p: any) => (
+                  <div key={p.purchaseId} className="space-y-2">
+                    <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-[#061638] border border-blue-500/30 text-[11px]">
+                      <span className="font-bold text-slate-300">
+                        {p.posterStatus === 'READY'
+                          ? 'Official PNG Ready'
+                          : p.posterStatus === 'FAILED'
+                            ? 'Generation Failed'
+                            : 'Queued in Outbox'}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            p.posterStatus === 'READY'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                              : p.posterStatus === 'FAILED'
+                                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          }`}
+                        >
+                          {p.posterStatus}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRetryPoster(p.purchaseId)}
+                          disabled={retryingPosterId === p.purchaseId}
+                          className="px-2 py-0.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/40 text-sky-300 font-bold text-[10px] cursor-pointer disabled:opacity-50"
+                        >
+                          {retryingPosterId === p.purchaseId ? 'Rendering...' : 'Render / Retry'}
+                        </button>
+                      </div>
+                    </div>
+                    <SoldPoster
+                      data={{
+                        purchaseId: p.purchaseId,
+                        playerName: p.playerName,
+                        playerRole: p.playerRole,
+                        playerCategory: p.playerCategory,
+                        playerPhotoUrl: p.playerPhotoUrl,
+                        winningTeamName: p.winningTeamName,
+                        winningTeamAbbr: p.winningTeamAbbr,
+                        winningTeamColor: p.winningTeamColor,
+                        finalPrice: p.finalPrice,
+                        lotNumber: p.lotNumber,
+                        posterUrl: p.posterUrl,
+                        tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {snapshot.recentSoldLots.map((s, idx) => {
                   const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
                   return (
                     <SoldPoster
-                      key={s.lotId || idx}
+                      key={s.purchaseId || s.lotId || idx}
                       data={{
+                        purchaseId: s.purchaseId,
                         playerName: s.playerName,
                         playerRole: s.playerRole,
-                        playerPhotoUrl: null,
+                        playerPhotoUrl: s.playerPhoto,
                         winningTeamName: s.teamName,
-                        winningTeamAbbr: tMatch?.abbreviation || 'WIN',
-                        winningTeamColor: tMatch?.color,
+                        winningTeamAbbr: s.teamAbbr || tMatch?.abbreviation || 'WIN',
+                        winningTeamColor: s.teamColor || tMatch?.color,
                         finalPrice: s.soldPrice,
-                        lotNumber: idx + 1,
+                        lotNumber: s.lotNumber || idx + 1,
                         tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
                       }}
                     />

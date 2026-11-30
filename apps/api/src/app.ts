@@ -13,6 +13,7 @@ import auctionRoutes from './modules/auctions/auctionRoutes';
 import notificationRoutes from './modules/notifications/notificationRoutes';
 import publicRoutes from './modules/public/publicRoutes';
 import ownerOnboardingRoutes from './modules/ownerOnboarding/ownerOnboardingRoutes';
+import posterRoutes from './modules/posters/posterRoutes';
 import { errorHandler } from './middleware/errorHandler';
 
 export function createApp(): express.Application {
@@ -49,6 +50,7 @@ export function createApp(): express.Application {
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/public', publicRoutes);
   app.use('/api/v1/owner-onboarding', ownerOnboardingRoutes);
+  app.use('/api/v1/posters', posterRoutes);
 
   // Central Error Handler
   app.use(errorHandler);

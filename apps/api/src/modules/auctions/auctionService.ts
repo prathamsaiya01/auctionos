@@ -870,7 +870,15 @@ export class AuctionService {
           version: { increment: 1 }
         }
       });
-    }).then(async () => {
+
+      return {
+        reversedPurchaseId: reversedType === 'SOLD_REVERSED' ? activePurchase?.id || null : null
+      };
+    }).then(async (res) => {
+      if (res?.reversedPurchaseId) {
+        const { PosterService } = await import('../posters/posterService');
+        await PosterService.invalidateReversedPoster(res.reversedPurchaseId);
+      }
       AuctionService.resetTimer(auctionId, lotId, 15);
       return await AuctionService.broadcastSnapshot(auctionId);
     });

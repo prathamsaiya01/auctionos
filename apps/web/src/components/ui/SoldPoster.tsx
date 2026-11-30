@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { Trophy, Download, Check, Sparkles, ExternalLink } from 'lucide-react';
+import React, { useState } from 'react';
+import { Download, Check } from 'lucide-react';
 import { TeamShield } from './TeamShield';
 
 export interface SoldPosterData {
+  purchaseId?: string;
   playerName: string;
   playerRole: string;
   playerPhotoUrl?: string | null;
@@ -15,6 +16,7 @@ export interface SoldPosterData {
   finalPrice: number;
   lotNumber?: number | string;
   tournamentName?: string;
+  posterUrl?: string | null;
 }
 
 interface SoldPosterProps {
@@ -23,269 +25,365 @@ interface SoldPosterProps {
   className?: string;
 }
 
+function formatInr(val: number): string {
+  const num = Math.round(Number(val) || 0);
+  try {
+    return `₹${num.toLocaleString('en-IN')}`;
+  } catch {
+    return `₹${num.toLocaleString()}`;
+  }
+}
+
 export function SoldPoster({
   data,
   showDownloadButton = true,
   className = ''
 }: SoldPosterProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
 
-  const handleDownload = () => {
+  const apiBase =
+    process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '') || 'http://localhost:4000';
+  const serverPosterUrl = data.posterUrl
+    ? `${apiBase}${data.posterUrl.startsWith('/') ? '' : '/'}${data.posterUrl}`
+    : data.purchaseId
+      ? `${apiBase}/api/v1/posters/${data.purchaseId}.png`
+      : null;
+
+  const handleDownload = async () => {
     setIsDownloading(true);
-
     try {
-      // Create off-screen canvas with 1200x1500 resolution for crystal clear print/social quality
-      const canvas = document.createElement('canvas');
-      canvas.width = 1080;
-      canvas.height = 1350;
-      const ctx = canvas.getContext('2d');
+      // 1. Prefer server-generated official 1199x1312 PNG when available for this committed purchaseId
+      if (serverPosterUrl) {
+        const res = await fetch(serverPosterUrl);
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.download = `${data.playerName.replace(/\s+/g, '_')}_SOLD_${data.winningTeamAbbr}.png`;
+          link.href = url;
+          link.click();
+          URL.revokeObjectURL(url);
+          setDownloadSuccess(true);
+          setTimeout(() => setDownloadSuccess(false), 3000);
+          setIsDownloading(false);
+          return;
+        }
+      }
 
+      // 2. Fallback: render identical 1199x1312 canvas using approved Canva base plate + photo
+      const canvas = document.createElement('canvas');
+      canvas.width = 1199;
+      canvas.height = 1312;
+      const ctx = canvas.getContext('2d');
       if (!ctx) {
         setIsDownloading(false);
         return;
       }
 
-      // 1. Deep Stadium Navy Gradient Background
-      const bgGrad = ctx.createRadialGradient(540, 400, 50, 540, 675, 800);
-      bgGrad.addColorStop(0, '#092557');
-      bgGrad.addColorStop(0.5, '#051638');
-      bgGrad.addColorStop(1, '#020b1f');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, 1080, 1350);
+      ctx.fillStyle = '#F4EDDE';
+      ctx.fillRect(0, 0, 1199, 1312);
 
-      // 2. Stadium Floodlight Flares
-      const flareLeft = ctx.createRadialGradient(100, 100, 0, 100, 100, 500);
-      flareLeft.addColorStop(0, 'rgba(56, 189, 248, 0.4)');
-      flareLeft.addColorStop(1, 'transparent');
-      ctx.fillStyle = flareLeft;
-      ctx.fillRect(0, 0, 1080, 1350);
+      const loadImg = (src: string, crossOrigin?: string) =>
+        new Promise<HTMLImageElement | null>((resolve) => {
+          const img = new Image();
+          if (crossOrigin) img.crossOrigin = crossOrigin;
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = src;
+        });
 
-      const flareRight = ctx.createRadialGradient(980, 100, 0, 980, 100, 500);
-      flareRight.addColorStop(0, 'rgba(255, 24, 61, 0.3)');
-      flareRight.addColorStop(1, 'transparent');
-      ctx.fillStyle = flareRight;
-      ctx.fillRect(0, 0, 1080, 1350);
+      // Draw tilted player portrait behind Polaroid cutout window (preserving original background!)
+      if (data.playerPhotoUrl) {
+        const portrait = await loadImg(data.playerPhotoUrl, 'anonymous');
+        if (portrait) {
+          ctx.save();
+          ctx.translate(310, 748);
+          ctx.rotate((-5.4 * Math.PI) / 180);
+          const bw = 435;
+          const bh = 550;
+          const scale = Math.max(bw / portrait.width, bh / portrait.height);
+          const dw = portrait.width * scale;
+          const dh = portrait.height * scale;
+          ctx.beginPath();
+          ctx.rect(-bw / 2, -bh / 2, bw, bh);
+          ctx.clip();
+          ctx.drawImage(portrait, -dw / 2, -bh / 2, dw, dh);
+          ctx.restore();
+        }
+      }
 
-      // 3. Golden Outer Border
-      ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 14;
-      ctx.strokeRect(30, 30, 1020, 1290);
+      const baseImg = await loadImg('/images/posters/canva-sold-master-base.png');
+      if (baseImg) {
+        ctx.drawImage(baseImg, 0, 0, 1199, 1312);
+      }
 
-      ctx.strokeStyle = '#126BFF';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(45, 45, 990, 1260);
+      // Category on gold brush dab
+      if (data.playerCategory) {
+        ctx.save();
+        ctx.translate(786, 512);
+        ctx.rotate((-4.5 * Math.PI) / 180);
+        ctx.fillStyle = '#540D0D';
+        ctx.font = 'bold 26px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(data.playerCategory.toUpperCase(), 0, 0);
+        ctx.restore();
+      }
 
-      // 4. Header Branding
+      // Player Name
+      ctx.save();
+      ctx.translate(820, 656);
+      ctx.rotate((-4.92 * Math.PI) / 180);
+      ctx.fillStyle = '#F9E9B8';
+      ctx.font = 'bold 84px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('SHREE GOREGAON KVO JAIN PRAGATI MANDAL • GKUG', 540, 95);
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(40,6,6,0.65)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 4;
+      const words = data.playerName.toUpperCase().split(/\s+/).filter(Boolean);
+      if (words.length <= 1) {
+        ctx.fillText(words[0] || 'PLAYER', 0, 0, 440);
+      } else {
+        const mid = Math.ceil(words.length / 2);
+        ctx.fillText(words.slice(0, mid).join(' '), 0, -46, 440);
+        ctx.fillText(words.slice(mid).join(' '), 0, 46, 440);
+      }
+      ctx.restore();
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 italic 52px sans-serif';
-      ctx.fillText(data.tournamentName || 'GOKUL CUP 2027', 540, 155);
-
-      // Red Season 2 Badge
-      ctx.fillStyle = '#FF183D';
+      // Winning Team Shield Crest
+      ctx.save();
+      ctx.translate(682, 938);
+      ctx.fillStyle = data.winningTeamColor || '#2563EB';
+      ctx.strokeStyle = '#F9E9B8';
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.roundRect(420, 175, 240, 38, 19);
+      ctx.moveTo(0, -64);
+      ctx.lineTo(50, -46);
+      ctx.lineTo(48, 12);
+      ctx.lineTo(22, 50);
+      ctx.lineTo(0, 66);
+      ctx.lineTo(-22, 50);
+      ctx.lineTo(-48, 12);
+      ctx.lineTo(-50, -46);
+      ctx.closePath();
       ctx.fill();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 italic 20px sans-serif';
-      ctx.fillText('SEASON 2 AUCTION', 540, 201);
-
-      // 5. Giant "SOLD" Banner
-      const soldGrad = ctx.createLinearGradient(140, 0, 940, 0);
-      soldGrad.addColorStop(0, '#B91C1C');
-      soldGrad.addColorStop(0.5, '#FF183D');
-      soldGrad.addColorStop(1, '#B91C1C');
-      ctx.fillStyle = soldGrad;
-      ctx.beginPath();
-      ctx.roundRect(140, 240, 800, 90, 20);
-      ctx.fill();
-
-      ctx.strokeStyle = '#FDE047';
-      ctx.lineWidth = 4;
       ctx.stroke();
-
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 italic 64px sans-serif';
-      ctx.fillText('⚡ OFFICIALLY SOLD ⚡', 540, 308);
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((data.winningTeamAbbr || 'WIN').toUpperCase(), 0, 4);
+      ctx.restore();
 
-      // 6. Player Name & Role
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 56px sans-serif';
-      ctx.fillText(data.playerName.toUpperCase(), 540, 780);
+      // Winning Team Name
+      ctx.save();
+      ctx.translate(900, 936);
+      ctx.rotate((-2.29 * Math.PI) / 180);
+      ctx.fillStyle = '#F6F2E4';
+      ctx.font = 'italic 900 42px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tWords = data.winningTeamName.toUpperCase().split(/\s+/).filter(Boolean);
+      if (tWords.length <= 1) {
+        ctx.fillText(tWords[0] || 'FRANCHISE', 0, 0, 265);
+      } else {
+        const tMid = Math.ceil(tWords.length / 2);
+        ctx.fillText(tWords.slice(0, tMid).join(' '), 0, -24, 265);
+        ctx.fillText(tWords.slice(tMid).join(' '), 0, 24, 265);
+      }
+      ctx.restore();
 
-      ctx.fillStyle = '#38BDF8';
-      ctx.font = 'bold 28px sans-serif';
-      ctx.fillText(
-        `${data.playerRole.replace(/_/g, ' ')} • LOT #${data.lotNumber || '07'}`,
-        540,
-        825
-      );
+      // Final Sale Price
+      ctx.fillStyle = '#F9E9B8';
+      ctx.font = 'bold 92px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(formatInr(data.finalPrice), 580, 1182, 500);
 
-      // 7. Winning Franchise Box
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.beginPath();
-      ctx.roundRect(140, 870, 800, 200, 24);
-      ctx.fill();
-      ctx.strokeStyle = '#3B82F6';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('ACQUIRED BY FRANCHISE', 540, 915);
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 48px sans-serif';
-      ctx.fillText(data.winningTeamName.toUpperCase(), 540, 975);
-
-      // 8. Winning Price Box
-      ctx.fillStyle = '#FFC928';
-      ctx.font = '900 72px sans-serif';
-      ctx.fillText(`₹${data.finalPrice.toLocaleString()}`, 540, 1170);
-
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText('FINAL WINNING HAMMER PRICE', 540, 1215);
-
-      // 9. Watermark Footer
-      ctx.fillStyle = '#64748B';
-      ctx.font = 'bold 18px sans-serif';
-      ctx.fillText('OFFICIAL TOURNAMENT LEDGER • VERIFIED BY AUCTIONOS REAL-TIME ENGINE', 540, 1285);
-
-      // Download triggered via data URL
+      const dataUrl = canvas.toDataURL('image/png', 1.0);
       const link = document.createElement('a');
-      link.download = `SOLD_${data.playerName.replace(/\s+/g, '_')}_${data.winningTeamAbbr}.png`;
-      link.href = canvas.toDataURL('image/png');
+      link.download = `${data.playerName.replace(/\s+/g, '_')}_SOLD_${data.winningTeamAbbr}.png`;
+      link.href = dataUrl;
       link.click();
 
       setDownloadSuccess(true);
       setTimeout(() => setDownloadSuccess(false), 3000);
     } catch (err) {
-      console.error('Error generating canvas poster:', err);
+      console.error('Poster download failed:', err);
     } finally {
       setIsDownloading(false);
     }
   };
 
   return (
-    <div
-      ref={cardRef}
-      className={`relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#071d47] via-[#04122d] to-[#020b1f] border-2 border-yellow-400/80 shadow-2xl p-6 text-center select-none ${className}`}
-    >
-      {/* Stadium Ambient Flares */}
-      <div className="absolute top-0 left-0 w-48 h-48 bg-sky-500/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-0 right-0 w-48 h-48 bg-red-500/20 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header Banner */}
-      <div className="relative z-10 pb-3 border-b border-blue-500/30">
-        <p className="text-[10px] uppercase font-black tracking-widest text-slate-300">
-          SHREE GOREGAON KVO JAIN PRAGATI MANDAL
-        </p>
-        <h3 className="text-xl sm:text-2xl font-black italic tracking-tight text-white mt-0.5">
-          {data.tournamentName || 'GOKUL CUP 2027'}
-        </h3>
-        <span className="inline-block px-3 py-0.5 bg-[#FF183D] text-white text-[9px] font-black italic tracking-wider rounded-full shadow-[0_0_10px_rgba(255,24,61,0.6)] mt-1">
-          SEASON 2 AUCTION
-        </span>
-      </div>
-
-      {/* SOLD Ribbon Banner */}
-      <div className="relative z-10 my-4 py-2.5 bg-gradient-to-r from-[#B91C1C] via-[#FF183D] to-[#B91C1C] rounded-2xl border border-yellow-300/80 shadow-[0_0_25px_rgba(255,24,61,0.7)] flex items-center justify-center gap-2">
-        <Trophy className="w-5 h-5 text-yellow-300 fill-yellow-300" />
-        <span className="text-xl sm:text-2xl font-black italic tracking-wider text-white drop-shadow-md">
-          OFFICIALLY SOLD
-        </span>
-        <Trophy className="w-5 h-5 text-yellow-300 fill-yellow-300" />
-      </div>
-
-      {/* Player Showcase */}
-      <div className="relative z-10 my-4 flex flex-col items-center">
-        <div className="w-32 h-36 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#020b1f] to-[#0a2352] border-2 border-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.4)] flex items-center justify-center mb-3">
-          {data.playerPhotoUrl ? (
+    <div className={`space-y-3 select-none ${className}`}>
+      {/* Faithful 1199x1312 Canva Template Card */}
+      <div
+        className="relative w-full aspect-[1199/1312] rounded-2xl overflow-hidden bg-[#F4EDDE] shadow-2xl border border-amber-400/50"
+        style={{ containerType: 'inline-size' } as React.CSSProperties}
+      >
+        {/* 1. Player Original Photo (background preserved intact inside tilted Polaroid window) */}
+        <div
+          className="absolute overflow-hidden bg-[#1c263a] flex items-center justify-center"
+          style={{
+            left: '9.2%',
+            top: '37.2%',
+            width: '34.2%',
+            height: '40.2%',
+            transform: 'rotate(-5.4deg)'
+          }}
+        >
+          {data.playerPhotoUrl && !photoError ? (
             <img
               src={data.playerPhotoUrl}
               alt={data.playerName}
-              className="w-full h-full object-cover"
+              onError={() => setPhotoError(true)}
+              className="w-full h-full object-cover object-top"
             />
           ) : (
-            <div className="text-5xl font-black text-sky-400">
-              {data.playerName.charAt(0)}
-            </div>
+            <span className="text-4xl font-serif font-bold text-[#F9E9B8]">
+              {data.playerName?.slice(0, 2).toUpperCase() || 'CR'}
+            </span>
           )}
         </div>
 
-        <h4 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-tight leading-tight">
-          {data.playerName}
-        </h4>
-        <div className="flex items-center gap-2 mt-1">
-          <span className="px-2.5 py-0.5 bg-[#126BFF] text-white text-[10px] font-black uppercase rounded-full">
-            {data.playerRole.replace(/_/g, ' ')}
-          </span>
-          <span className="text-xs font-mono font-bold text-slate-300">
-            LOT #{data.lotNumber || '07'}
+        {/* 2. Official Canva Reference Artwork Layer (borders, GKUG + AuctionOS, SOLD, frame, wreaths, Gateway) */}
+        <img
+          src="/images/posters/canva-sold-master-base.png"
+          alt="Official Gokul Cup & AuctionOS SOLD Template"
+          className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-10"
+          draggable={false}
+        />
+
+        {/* 3. Auction Category on Gold Dab */}
+        {data.playerCategory && (
+          <div
+            className="absolute z-20 flex items-center justify-center pointer-events-none"
+            style={{
+              left: '55.2%',
+              top: '37.2%',
+              width: '21.5%',
+              height: '4.2%',
+              transform: 'rotate(-4.5deg)'
+            }}
+          >
+            <span className="font-black uppercase tracking-wider text-[#540D0D] text-[clamp(8px,2.2cqi,15px)] leading-none truncate">
+              {data.playerCategory}
+            </span>
+          </div>
+        )}
+
+        {/* 4. Player Name on Crimson Brush */}
+        <div
+          className="absolute z-20 flex items-center justify-center text-center pointer-events-none px-1"
+          style={{
+            left: '48.2%',
+            top: '41.4%',
+            width: '40.8%',
+            height: '18.0%',
+            transform: 'rotate(-4.92deg)'
+          }}
+        >
+          <span
+            className="font-serif font-black uppercase text-[#F9E9B8] leading-[0.95] drop-shadow-[0_3px_4px_rgba(40,6,6,0.75)] break-words max-w-full"
+            style={{
+              fontSize:
+                (data.playerName?.length || 0) > 18
+                  ? 'clamp(10px, 4.3cqi, 28px)'
+                  : (data.playerName?.length || 0) > 13
+                    ? 'clamp(12px, 5.1cqi, 34px)'
+                    : 'clamp(14px, 6.2cqi, 42px)'
+            }}
+          >
+            {data.playerName}
           </span>
         </div>
-      </div>
 
-      {/* Acquiring Team & Hammer Price Strip */}
-      <div className="relative z-10 bg-[#06183e]/90 rounded-2xl border border-blue-500/40 p-4 my-4 flex items-center justify-between">
-        <div className="flex items-center gap-3 text-left">
+        {/* 5. Winning Team Shield Logo inside Laurel Wreaths */}
+        <div
+          className="absolute z-20 flex items-center justify-center pointer-events-none"
+          style={{
+            left: '51.8%',
+            top: '65.8%',
+            width: '10.6%',
+            height: '11.4%'
+          }}
+        >
           <TeamShield
             abbreviation={data.winningTeamAbbr}
             name={data.winningTeamName}
             color={data.winningTeamColor}
-            size="lg"
-            className="shrink-0"
+            size="md"
+            className="w-full h-full"
           />
-          <div>
-            <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
-              ACQUIRED BY
-            </span>
-            <span className="text-base sm:text-lg font-black text-white leading-tight uppercase">
-              {data.winningTeamName}
-            </span>
-          </div>
         </div>
 
-        <div className="text-right">
-          <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
-            WINNING BID
+        {/* 6. Winning Team Name on Teal Banner */}
+        <div
+          className="absolute z-20 flex items-center justify-center text-center pointer-events-none px-1"
+          style={{
+            left: '63.0%',
+            top: '66.2%',
+            width: '24.6%',
+            height: '10.6%',
+            transform: 'rotate(-2.29deg)'
+          }}
+        >
+          <span
+            className="font-black italic uppercase text-[#F6F2E4] leading-[0.98] drop-shadow-[0_2px_3px_rgba(5,20,35,0.8)] break-words max-w-full"
+            style={{
+              fontSize:
+                (data.winningTeamName?.length || 0) > 13
+                  ? 'clamp(8px, 2.55cqi, 17px)'
+                  : 'clamp(10px, 3.2cqi, 21px)'
+            }}
+          >
+            {data.winningTeamName}
           </span>
-          <span className="text-2xl sm:text-3xl font-black text-emerald-400 tabular-nums drop-shadow-[0_0_10px_rgba(52,211,153,0.5)]">
-            ₹{data.finalPrice.toLocaleString()}
+        </div>
+
+        {/* 7. Final Hammer Price in Bottom Crimson Medallion */}
+        <div
+          className="absolute z-20 flex items-center justify-center text-center pointer-events-none"
+          style={{
+            left: '26%',
+            top: '85.2%',
+            width: '45%',
+            height: '9.8%'
+          }}
+        >
+          <span
+            className="font-serif font-black text-[#F9E9B8] tabular-nums leading-none drop-shadow-[0_3px_5px_rgba(45,6,6,0.8)]"
+            style={{ fontSize: 'clamp(16px, 6.8cqi, 48px)' }}
+          >
+            {formatInr(data.finalPrice)}
           </span>
         </div>
       </div>
 
-      {/* Download Action Button */}
+      {/* Manual Download Action Button ONLY (never auto-downloads) */}
       {showDownloadButton && (
-        <div className="relative z-10 pt-2 flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={handleDownload}
-            disabled={isDownloading}
-            className="w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_0_20px_rgba(16,185,129,0.5)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
-          >
-            {downloadSuccess ? (
-              <>
-                <Check className="w-4 h-4 text-white" />
-                <span>POSTER DOWNLOADED!</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 text-white" />
-                <span>{isDownloading ? 'GENERATING POSTER...' : 'DOWNLOAD POSTER (PNG)'}</span>
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={isDownloading}
+          className="w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_0_20px_rgba(16,185,129,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+        >
+          {downloadSuccess ? (
+            <>
+              <Check className="w-4 h-4 text-white" />
+              <span>OFFICIAL POSTER DOWNLOADED!</span>
+            </>
+          ) : (
+            <>
+              <Download className="w-4 h-4 text-white" />
+              <span>{isDownloading ? 'PREPARING POSTER...' : 'DOWNLOAD OFFICIAL POSTER (PNG)'}</span>
+            </>
+          )}
+        </button>
       )}
     </div>
   );

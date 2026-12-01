@@ -367,8 +367,15 @@ export default function HomePage() {
             ))}
           </nav>
 
-          {/* Access Portals (Owner & Host Login) */}
+          {/* Access Portals (Public Directory, Owner & Host Login) */}
           <div className="hidden sm:flex items-center gap-2.5">
+            <Link href="/leagues">
+              <button className="px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 hover:text-white border border-amber-400/30 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                <span>All Tournaments</span>
+              </button>
+            </Link>
+
             <Link href="/owner/login">
               <button className="px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white border border-blue-500/30 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-[#1677FF]" />

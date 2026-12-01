@@ -3,7 +3,9 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest, verifyTeamAccess } from '../../middleware/auth';
+import { requireHostTournamentAccess } from '../../middleware/tournamentAccess';
 import { UserRole } from '@auctionos/shared';
+import { TournamentService } from '../tournaments/tournamentService';
 
 const createOwnerSchema = z.object({
   email: z.string().email('Valid franchise email address is required'),
@@ -52,6 +54,8 @@ export class OwnerOnboardingController {
   ): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId);
+      if (!access) return;
 
       const [tournament, teams, owners] = await Promise.all([
         prisma.tournament.findUnique({
@@ -176,7 +180,21 @@ export class OwnerOnboardingController {
     next: NextFunction
   ): Promise<void> {
     try {
-      const data = createOwnerSchema.parse(req.body);
+      const data = z
+        .object({
+          email: z.string().email('Valid franchise email address is required'),
+          fullName: z.string().min(2).optional(),
+          temporaryPassword: z.string().min(8).optional(),
+          tournamentId: z.string().uuid('Valid tournament ID is required'),
+          phone: z.string().optional(),
+          preAssignTeamId: z.string().uuid().optional().or(z.literal('')),
+          assignExistingIfExists: z.boolean().default(true)
+        })
+        .parse(req.body);
+
+      const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canManageOwners');
+      if (!access) return;
+
       const email = data.email.trim().toLowerCase();
 
       const tournament = await prisma.tournament.findUnique({
@@ -191,9 +209,24 @@ export class OwnerOnboardingController {
 
       const existing = await prisma.user.findUnique({ where: { email } });
       if (existing) {
-        res.status(409).json({
+        if (!data.assignExistingIfExists || existing.role !== UserRole.TEAM_OWNER) {
+          res.status(409).json({
+            success: false,
+            message: 'An account with this email address already exists.'
+          });
+          return;
+        }
+        if (!data.preAssignTeamId) {
+          res.status(409).json({
+            success: false,
+            message: 'This owner email already has an existing AuctionOS account. Select a franchise to assign it without creating a duplicate account.'
+          });
+          return;
+        }
+      } else if (!data.fullName || !data.temporaryPassword) {
+        res.status(400).json({
           success: false,
-          message: 'An account with this email address already exists.'
+          message: 'Owner full name and temporary password (>= 8 characters) are required for a new owner account.'
         });
         return;
       }
@@ -231,36 +264,45 @@ export class OwnerOnboardingController {
         preAssignTeam = team;
       }
 
-      const passwordHash = await bcrypt.hash(data.temporaryPassword, 10);
-
-      const created = await prisma.$transaction(async (tx) => {
-        const owner = await tx.user.create({
-          data: {
-            email,
-            fullName: data.fullName.trim(),
-            phone: data.phone || null,
-            passwordHash,
-            role: UserRole.TEAM_OWNER,
-            isVerified: true,
-            isActive: true,
-            mustChangePassword: true,
-            authorizedTournamentId: data.tournamentId
-          },
-          select: {
-            id: true,
-            email: true,
-            fullName: true,
-            role: true,
-            isActive: true,
-            mustChangePassword: true,
-            authorizedTournamentId: true,
-            createdAt: true
-          }
-        });
+      const resultOwner = await prisma.$transaction(async (tx) => {
+        const owner = existing
+          ? existing
+          : await tx.user.create({
+              data: {
+                email,
+                fullName: data.fullName!.trim(),
+                phone: data.phone || null,
+                passwordHash: await bcrypt.hash(data.temporaryPassword!, 10),
+                role: UserRole.TEAM_OWNER,
+                isVerified: true,
+                isActive: true,
+                mustChangePassword: true,
+                authorizedTournamentId: data.tournamentId
+              },
+              select: {
+                id: true,
+                email: true,
+                fullName: true,
+                role: true,
+                isActive: true,
+                mustChangePassword: true,
+                authorizedTournamentId: true,
+                createdAt: true
+              }
+            });
 
         if (preAssignTeam) {
-          await tx.teamMembership.create({
-            data: {
+          await tx.teamMembership.upsert({
+            where: { teamId_userId: { teamId: preAssignTeam.id, userId: owner.id } },
+            update: {
+              status: 'APPROVED',
+              role: 'PRIMARY_OWNER',
+              canBid: true,
+              canManageSquad: true,
+              reviewedAt: new Date(),
+              reviewedById: req.user!.id
+            },
+            create: {
               teamId: preAssignTeam.id,
               userId: owner.id,
               role: 'PRIMARY_OWNER',
@@ -273,13 +315,38 @@ export class OwnerOnboardingController {
           });
         }
 
-        return owner;
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: data.tournamentId,
+            actorId: req.user!.id,
+            action: existing ? 'EXISTING_OWNER_ASSIGNED' : 'OWNER_ACCOUNT_CREATED',
+            details: {
+              ownerUserId: owner.id,
+              ownerEmail: owner.email,
+              teamId: preAssignTeam?.id || null
+            }
+          }
+        });
+
+        return {
+          id: owner.id,
+          email: owner.email,
+          fullName: owner.fullName,
+          role: owner.role,
+          isActive: owner.isActive,
+          mustChangePassword: owner.mustChangePassword,
+          authorizedTournamentId: owner.authorizedTournamentId,
+          createdAt: owner.createdAt,
+          reusedExistingAccount: Boolean(existing)
+        };
       });
 
       res.status(201).json({
         success: true,
-        message: 'Franchise owner account created. Provide the email and temporary password directly to the owner.',
-        data: created
+        message: existing
+          ? 'Existing owner account assigned to franchise cleanly (no duplicate account created).'
+          : 'Franchise owner account created. Provide the email and temporary password directly to the owner.',
+        data: resultOwner
       });
     } catch (err) {
       next(err);
@@ -297,12 +364,24 @@ export class OwnerOnboardingController {
 
       const targetUser = await prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, role: true }
+        select: {
+          id: true,
+          role: true,
+          authorizedTournamentId: true,
+          teamMemberships: { select: { team: { select: { tournamentId: true } } }, take: 1 }
+        }
       });
 
       if (!targetUser || targetUser.role !== UserRole.TEAM_OWNER) {
         res.status(404).json({ success: false, message: 'Franchise owner account not found.' });
         return;
+      }
+
+      const ownerTournamentId =
+        targetUser.authorizedTournamentId || targetUser.teamMemberships[0]?.team?.tournamentId;
+      if (ownerTournamentId) {
+        const access = await requireHostTournamentAccess(req, res, ownerTournamentId, 'canManageOwners');
+        if (!access) return;
       }
 
       const updateData: any = {};
@@ -347,6 +426,17 @@ export class OwnerOnboardingController {
         .object({ allowMultipleOwners: z.boolean() })
         .parse(req.body);
 
+      const existingTeam = await prisma.team.findUnique({
+        where: { id: teamId },
+        select: { tournamentId: true }
+      });
+      if (!existingTeam) {
+        res.status(404).json({ success: false, message: 'Franchise not found.' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, existingTeam.tournamentId, 'canManageOwners');
+      if (!access) return;
+
       const updated = await prisma.team.update({
         where: { id: teamId },
         data: { allowMultipleOwners },
@@ -380,6 +470,7 @@ export class OwnerOnboardingController {
             select: {
               id: true,
               name: true,
+              tournamentId: true,
               allowMultipleOwners: true,
               memberships: {
                 where: { status: 'APPROVED' },
@@ -394,6 +485,9 @@ export class OwnerOnboardingController {
         res.status(404).json({ success: false, message: 'Franchise selection request not found.' });
         return;
       }
+
+      const access = await requireHostTournamentAccess(req, res, membership.team.tournamentId, 'canManageOwners');
+      if (!access) return;
 
       if (action === 'APPROVE') {
         if (!membership.user.isActive) {
@@ -479,6 +573,9 @@ export class OwnerOnboardingController {
         return;
       }
 
+      const access = await requireHostTournamentAccess(req, res, team.tournamentId, 'canManageOwners');
+      if (!access) return;
+
       const otherApproved = team.memberships.filter((m) => m.userId !== owner.id);
       if (!team.allowMultipleOwners && otherApproved.length > 0 && !data.replaceExistingTeamOwner) {
         res.status(409).json({
@@ -520,9 +617,13 @@ export class OwnerOnboardingController {
           });
         }
 
-        await tx.user.update({
-          where: { id: owner.id },
-          data: { authorizedTournamentId: team.tournamentId }
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: team.tournamentId,
+            actorId: req.user!.id,
+            action: 'OWNER_ASSIGNED_TO_FRANCHISE',
+            details: { ownerId: owner.id, teamId: team.id, teamName: team.name }
+          }
         });
 
         return tx.teamMembership.upsert({

@@ -1,6 +1,11 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest, verifyTeamAccess } from '../../middleware/auth';
+import {
+  verifyHostTournamentAccess,
+  requireHostTournamentAccess,
+  resolvePublicOrMemberTournament
+} from '../../middleware/tournamentAccess';
 import { AuctionService } from './auctionService';
 import { createAuctionSchema, placeBidSchema, BidSource, UserRole } from '@auctionos/shared';
 
@@ -9,9 +14,6 @@ async function ensureHostTournamentAccess(
   res: Response,
   auctionId: string
 ): Promise<boolean> {
-  if (!req.user?.authorizedTournamentId || req.user.role === UserRole.SUPER_ADMIN) {
-    return true;
-  }
   const auction = await prisma.auction.findUnique({
     where: { id: auctionId },
     select: { tournamentId: true }
@@ -20,11 +22,9 @@ async function ensureHostTournamentAccess(
     res.status(404).json({ success: false, message: 'Auction not found.' });
     return false;
   }
-  if (auction.tournamentId !== req.user.authorizedTournamentId) {
-    res.status(403).json({
-      success: false,
-      message: 'Forbidden: Host account is restricted to a different tournament.'
-    });
+  const result = await verifyHostTournamentAccess(req.user, auction.tournamentId, 'canRunAuction');
+  if (!result.ok) {
+    res.status(result.status).json({ success: false, message: result.message });
     return false;
   }
   return true;
@@ -34,6 +34,23 @@ export class AuctionController {
   static async getSnapshot(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const auctionMeta = await prisma.auction.findUnique({
+        where: { id },
+        select: { tournamentId: true }
+      });
+      if (!auctionMeta) {
+        res.status(404).json({ success: false, message: 'Auction not found' });
+        return;
+      }
+
+      if (!req.user) {
+        const publicAccess = await resolvePublicOrMemberTournament(req, auctionMeta.tournamentId);
+        if (!publicAccess.ok) {
+          res.status(publicAccess.status).json({ success: false, message: publicAccess.message });
+          return;
+        }
+      }
+
       const snapshot = await AuctionService.getSnapshot(id);
 
       if (!snapshot) {
@@ -50,6 +67,8 @@ export class AuctionController {
   static async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = createAuctionSchema.parse(req.body);
+      const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canConfigure');
+      if (!access) return;
 
       const auction = await prisma.auction.create({
         data: {

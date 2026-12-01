@@ -28,6 +28,10 @@ function formatMembership(m: any) {
     canBid: m.canBid,
     tournamentId: m.team.tournamentId,
     tournamentName: m.team.tournament?.name,
+    tournamentLogoUrl: m.team.tournament?.logoUrl || null,
+    tournamentSeason: m.team.tournament?.season || null,
+    tournamentSport: m.team.tournament?.sport || 'Cricket',
+    tournamentStatus: m.team.tournament?.status || null,
     auctionId: m.team.tournament?.auctions?.[0]?.id || null
   };
 }
@@ -56,6 +60,25 @@ export class AuthController {
           orgMemberships: {
             include: { organization: true }
           },
+          tournamentMemberships: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              role: true,
+              permissionsJson: true,
+              tournament: {
+                select: {
+                  id: true,
+                  name: true,
+                  logoUrl: true,
+                  season: true,
+                  sport: true,
+                  status: true,
+                  auctions: { select: { id: true, name: true, status: true }, take: 1 }
+                }
+              }
+            }
+          },
           teamMemberships: {
             include: {
               team: {
@@ -64,6 +87,9 @@ export class AuthController {
                     select: {
                       id: true,
                       name: true,
+                      logoUrl: true,
+                      season: true,
+                      sport: true,
                       status: true,
                       auctions: {
                         select: { id: true, name: true, status: true },
@@ -117,6 +143,7 @@ export class AuthController {
             mustChangePassword: user.mustChangePassword,
             authorizedTournamentId: user.authorizedTournamentId,
             organization: user.orgMemberships[0]?.organization || null,
+            tournamentMemberships: user.tournamentMemberships,
             teams: approvedTeams,
             allMemberships
           }
@@ -189,6 +216,25 @@ export class AuthController {
           orgMemberships: {
             include: { organization: true }
           },
+          tournamentMemberships: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              role: true,
+              permissionsJson: true,
+              tournament: {
+                select: {
+                  id: true,
+                  name: true,
+                  logoUrl: true,
+                  season: true,
+                  sport: true,
+                  status: true,
+                  auctions: { select: { id: true, name: true, status: true }, take: 1 }
+                }
+              }
+            }
+          },
           teamMemberships: {
             include: {
               team: {
@@ -197,6 +243,9 @@ export class AuthController {
                     select: {
                       id: true,
                       name: true,
+                      logoUrl: true,
+                      season: true,
+                      sport: true,
                       status: true,
                       auctions: {
                         select: { id: true, name: true, status: true },

@@ -10,6 +10,7 @@ import {
 } from '@auctionos/shared';
 import { validateBid, calculateNextBid } from '@auctionos/auction-engine';
 import { getIO } from '../../sockets/socketServer';
+import { formatPlayerStatistics } from '../players/playerSerializer';
 
 interface AuctionTimerState {
   auctionId: string;
@@ -95,7 +96,16 @@ export class AuctionService {
       where: { id: auctionId },
       include: {
         tournament: {
-          select: { id: true, name: true, currency: true }
+          select: {
+            id: true,
+            name: true,
+            currency: true,
+            logoUrl: true,
+            bannerUrl: true,
+            organizerName: true,
+            themeJson: true,
+            settings: { select: { showcaseConfigJson: true } }
+          }
         },
         rules: true,
         lots: {
@@ -193,17 +203,10 @@ export class AuctionService {
           age: activeLot.player.age,
           battingStyle: activeLot.player.battingStyle as any,
           bowlingStyle: activeLot.player.bowlingStyle as any,
-          stats: activeLot.player.stats ? {
-            matches: activeLot.player.stats.matches,
-            runs: activeLot.player.stats.runs,
-            battingAverage: Number(activeLot.player.stats.battingAverage),
-            strikeRate: Number(activeLot.player.stats.strikeRate),
-            highestScore: activeLot.player.stats.highestScore,
-            wickets: activeLot.player.stats.wickets,
-            bowlingAverage: Number(activeLot.player.stats.bowlingAverage),
-            economy: Number(activeLot.player.stats.economy),
-            catches: activeLot.player.stats.catches
-          } : null
+          previousTeam: activeLot.player.previousTeam || null,
+          notes: activeLot.player.notes || null,
+          customFieldsJson: (activeLot.player.customFieldsJson as any) || null,
+          stats: formatPlayerStatistics(activeLot.player.stats)
         },
         bidHistory: activeLot.bids.map((b) => ({
           id: b.id,
@@ -290,6 +293,13 @@ export class AuctionService {
       auctionId: auction.id,
       tournamentId: auction.tournamentId,
       tournamentName: auction.tournament.name,
+      tournamentBranding: {
+        logoUrl: auction.tournament.logoUrl,
+        bannerUrl: auction.tournament.bannerUrl,
+        organizerName: auction.tournament.organizerName,
+        themeJson: (auction.tournament.themeJson as any) || null,
+        showcaseConfigJson: (auction.tournament.settings?.showcaseConfigJson as any) || null
+      },
       name: auction.name,
       mode: auction.mode as any,
       status: auction.status as any,

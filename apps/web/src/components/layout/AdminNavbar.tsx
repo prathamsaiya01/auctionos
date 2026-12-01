@@ -41,7 +41,7 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-admin-border px-6 md:px-8 flex items-center justify-between sticky top-0 z-20 shadow-xs">
+      <header className="min-h-16 bg-white border-b border-admin-border px-4 sm:px-6 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-xs">
         {/* Left: Title & Breadcrumbs */}
         <div className="flex flex-col justify-center min-w-0">
           {breadcrumbs && breadcrumbs.length > 0 && (

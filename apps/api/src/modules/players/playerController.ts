@@ -1,12 +1,20 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest } from '../../middleware/auth';
+import {
+  requireHostTournamentAccess,
+  resolvePublicOrMemberTournament
+} from '../../middleware/tournamentAccess';
 import { createPlayerSchema } from '@auctionos/shared';
+import { formatPlayerStatistics, toNullableInt, toNullableNumber } from './playerSerializer';
 
 export class PlayerController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId);
+      if (!access) return;
+
       const { role, category, search, isVerified } = req.query;
 
       const where: any = { tournamentId };
@@ -35,6 +43,7 @@ export class PlayerController {
 
       const formatted = players.map((p) => ({
         ...p,
+        stats: formatPlayerStatistics(p.stats),
         basePrice: Number(p.basePrice),
         purchases: p.purchases.map((pur) => ({
           ...pur,
@@ -51,9 +60,15 @@ export class PlayerController {
   static async publicListByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const access = await resolvePublicOrMemberTournament(req, tournamentId);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
+
       const { role, category, search, isVerified } = req.query;
 
-      const where: any = { tournamentId };
+      const where: any = { tournamentId: access.tournament.id };
 
       if (role) where.role = String(role);
       if (category) where.playerCategory = String(category);
@@ -79,6 +94,9 @@ export class PlayerController {
           role: true,
           battingStyle: true,
           bowlingStyle: true,
+          previousTeam: true,
+          notes: true,
+          customFieldsJson: true,
           playerCategory: true,
           basePrice: true,
           isVerified: true,
@@ -123,6 +141,7 @@ export class PlayerController {
 
         return {
           ...p,
+          stats: formatPlayerStatistics(p.stats),
           basePrice: Number(p.basePrice),
           auctionStatus,
           soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
@@ -202,6 +221,40 @@ export class PlayerController {
   static async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = createPlayerSchema.parse(req.body);
+      const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canManagePlayers');
+      if (!access) return;
+
+      const s = data.stats || {};
+      const statsCreateData = {
+        matches: toNullableInt(s.matches),
+        innings: toNullableInt(s.innings),
+        runs: toNullableInt(s.runs),
+        highestScore: toNullableInt(s.highestScore),
+        battingAverage: toNullableNumber(s.battingAverage),
+        strikeRate: toNullableNumber(s.strikeRate),
+        centuries: toNullableInt(s.centuries),
+        fifties: toNullableInt(s.fifties),
+        fours: toNullableInt(s.fours),
+        sixes: toNullableInt(s.sixes),
+        wickets: toNullableInt(s.wickets),
+        overs: toNullableNumber(s.overs),
+        runsConceded: toNullableInt(s.runsConceded),
+        bowlingAverage: toNullableNumber(s.bowlingAverage),
+        economy: toNullableNumber(s.economy),
+        bestBowling: s.bestBowling ? String(s.bestBowling) : null,
+        fiveWicketHauls: toNullableInt(s.fiveWicketHauls),
+        catches: toNullableInt(s.catches),
+        stumpings: toNullableInt(s.stumpings),
+        dismissals: toNullableInt(s.dismissals),
+        wicketkeepingExperience: s.wicketkeepingExperience ? String(s.wicketkeepingExperience) : null,
+        fieldingAchievements: s.fieldingAchievements ? String(s.fieldingAchievements) : null,
+        achievements: s.achievements ? String(s.achievements) : null,
+        playerIntro: s.playerIntro ? String(s.playerIntro) : null,
+        strengths: s.strengths ? String(s.strengths) : null,
+        experience: s.experience ? String(s.experience) : null,
+        captaincyExperience: s.captaincyExperience ? String(s.captaincyExperience) : null,
+        auctioneerNotes: s.auctioneerNotes ? String(s.auctioneerNotes) : null
+      };
 
       const player = await prisma.player.create({
         data: {
@@ -220,10 +273,13 @@ export class PlayerController {
           battingStyle: data.battingStyle as any,
           bowlingStyle: data.bowlingStyle as any,
           playerCategory: data.playerCategory,
+          previousTeam: data.previousTeam || null,
+          notes: data.notes || null,
+          customFieldsJson: data.customFieldsJson ?? undefined,
           basePrice: BigInt(data.basePrice),
           isVerified: true,
           stats: {
-            create: {}
+            create: statsCreateData
           },
           consents: {
             create: {
@@ -236,11 +292,35 @@ export class PlayerController {
         include: { stats: true }
       });
 
+      // Automatically queue in primary tournament auction if present and not already queued
+      const primaryAuction = await prisma.auction.findFirst({
+        where: { tournamentId: data.tournamentId },
+        orderBy: { createdAt: 'asc' }
+      });
+      if (primaryAuction) {
+        const lastLot = await prisma.auctionLot.findFirst({
+          where: { auctionId: primaryAuction.id },
+          orderBy: { sequenceOrder: 'desc' },
+          select: { sequenceOrder: true }
+        });
+        await prisma.auctionLot.create({
+          data: {
+            auctionId: primaryAuction.id,
+            playerId: player.id,
+            sequenceOrder: (lastLot?.sequenceOrder || 0) + 1,
+            basePrice: player.basePrice,
+            currentBid: BigInt(0),
+            status: 'QUEUED'
+          }
+        });
+      }
+
       res.status(201).json({
         success: true,
         message: 'Player created successfully',
         data: {
           ...player,
+          stats: formatPlayerStatistics(player.stats),
           basePrice: Number(player.basePrice)
         }
       });
@@ -252,6 +332,13 @@ export class PlayerController {
   static async verify(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const existing = await prisma.player.findUnique({ where: { id }, select: { tournamentId: true } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Player not found.' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
+      if (!access) return;
 
       const player = await prisma.player.update({
         where: { id },

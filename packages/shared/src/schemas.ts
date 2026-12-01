@@ -34,15 +34,33 @@ export const createTournamentSchema = z.object({
   organizationId: z.string().uuid(),
   name: z.string().min(3, 'Tournament name must be at least 3 characters'),
   description: z.string().optional(),
+  organizerName: z.string().optional(),
+  logoUrl: z.string().url().optional().or(z.literal('')),
+  bannerUrl: z.string().url().optional().or(z.literal('')),
   sport: z.string().default('Cricket'),
   season: z.string().default('2027'),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   location: z.string().optional(),
   currency: z.string().default('INR'),
+  isPublic: z.boolean().default(true),
+  isTemplate: z.boolean().optional(),
+  templateName: z.string().optional(),
+  themeJson: z.any().optional(),
   initialPurse: z.number().positive().default(50000),
+  purseMode: z.enum(['UNIVERSAL', 'INDIVIDUAL', 'IMPORTED']).default('UNIVERSAL'),
   minSquadSize: z.number().int().min(1).default(11),
-  maxSquadSize: z.number().int().min(1).default(15)
+  maxSquadSize: z.number().int().min(1).default(15),
+  categoriesConfig: z.array(z.any()).optional(),
+  bidIncrementRules: z.any().optional(),
+  basePriceRules: z.any().optional(),
+  playerOrderMode: z.string().optional(),
+  allowUnsoldRound: z.boolean().optional(),
+  showcaseConfig: z.any().optional(),
+  auctionFormat: z.nativeEnum(AuctionMode).optional(),
+  countdownSeconds: z.number().int().min(5).max(120).optional(),
+  bidExtensionSeconds: z.number().int().min(0).max(30).optional(),
+  extensionThresholdSeconds: z.number().int().min(1).max(20).optional()
 });
 
 export const createTeamSchema = z.object({
@@ -50,8 +68,12 @@ export const createTeamSchema = z.object({
   name: z.string().min(2, 'Team name required'),
   abbreviation: z.string().min(2).max(5, '2 to 5 characters for abbreviation'),
   logoUrl: z.string().url().optional().or(z.literal('')),
+  bannerUrl: z.string().url().optional().or(z.literal('')),
+  description: z.string().optional(),
   color: z.string().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i, 'Invalid hex color').default('#2563EB'),
-  initialPurse: z.number().positive().optional()
+  initialPurse: z.number().positive().optional(),
+  minSquadSize: z.number().int().min(1).optional(),
+  maxSquadSize: z.number().int().min(1).optional()
 });
 
 export const inviteTeamOwnerSchema = z.object({
@@ -78,6 +100,10 @@ export const createPlayerSchema = z.object({
   battingStyle: z.nativeEnum(BattingStyle).optional(),
   bowlingStyle: z.nativeEnum(BowlingStyle).optional(),
   playerCategory: z.string().default('Regular'),
+  previousTeam: z.string().optional(),
+  notes: z.string().optional(),
+  customFieldsJson: z.record(z.any()).optional(),
+  stats: z.record(z.any()).optional(),
   basePrice: z.number().int().nonnegative().default(1000)
 });
 

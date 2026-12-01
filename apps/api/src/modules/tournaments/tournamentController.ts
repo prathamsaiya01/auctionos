@@ -1,26 +1,277 @@
 import { Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest } from '../../middleware/auth';
-import { createTournamentSchema } from '@auctionos/shared';
+import {
+  requireHostTournamentAccess,
+  resolvePublicOrMemberTournament
+} from '../../middleware/tournamentAccess';
+import {
+  createTournamentSchema,
+  TournamentStatus,
+  AuctionMode,
+  AuctionStatus,
+  UserRole
+} from '@auctionos/shared';
+import {
+  TournamentService,
+  DEFAULT_CRICKET_CATEGORIES,
+  DEFAULT_SHOWCASE_CONFIG,
+  normalizeLifecycleStage
+} from './tournamentService';
+
+const updateTournamentSchema = z.object({
+  name: z.string().min(3).optional(),
+  description: z.string().optional().nullable(),
+  organizerName: z.string().optional().nullable(),
+  logoUrl: z.string().url().optional().or(z.literal('')).nullable(),
+  bannerUrl: z.string().url().optional().or(z.literal('')).nullable(),
+  sport: z.string().optional(),
+  season: z.string().optional(),
+  startDate: z.string().optional().nullable(),
+  endDate: z.string().optional().nullable(),
+  location: z.string().optional().nullable(),
+  currency: z.string().optional(),
+  isPublic: z.boolean().optional(),
+  isTemplate: z.boolean().optional(),
+  templateName: z.string().optional().nullable(),
+  themeJson: z.any().optional(),
+  initialPurse: z.number().positive().optional(),
+  purseMode: z.enum(['UNIVERSAL', 'INDIVIDUAL', 'IMPORTED']).optional(),
+  minSquadSize: z.number().int().min(1).optional(),
+  maxSquadSize: z.number().int().min(1).optional(),
+  categoriesConfig: z.array(z.any()).optional(),
+  bidIncrementRules: z.any().optional(),
+  basePriceRules: z.any().optional(),
+  playerOrderMode: z.string().optional(),
+  allowUnsoldRound: z.boolean().optional(),
+  showcaseConfig: z.any().optional(),
+  auctionFormat: z.nativeEnum(AuctionMode).optional(),
+  countdownSeconds: z.number().int().min(5).max(120).optional(),
+  bidExtensionSeconds: z.number().int().min(0).max(30).optional(),
+  extensionThresholdSeconds: z.number().int().min(1).max(20).optional(),
+  reason: z.string().optional()
+});
+
+const lifecycleSchema = z.object({
+  targetStatus: z.nativeEnum(TournamentStatus),
+  reason: z.string().optional()
+});
+
+const universalPurseSchema = z.object({
+  initialPurse: z.number().positive('Initial purse must be positive'),
+  reason: z.string().optional()
+});
+
+const bulkPurseSchema = z.object({
+  adjustmentAmount: z.number().refine((v) => v !== 0, 'Adjustment amount must be non-zero'),
+  reason: z.string().optional()
+});
+
+const duplicateSchema = z.object({
+  name: z.string().min(3).optional(),
+  season: z.string().optional(),
+  isTemplate: z.boolean().optional(),
+  templateName: z.string().optional(),
+  copyTeams: z.boolean().optional(),
+  copyPlayers: z.boolean().optional(),
+  copyCustomFields: z.boolean().optional()
+});
+
+const customFieldSchema = z.object({
+  fieldKey: z.string().min(2).regex(/^[a-z0-9_]+$/i, 'Field key must be alphanumeric/underscores').optional(),
+  label: z.string().min(1),
+  fieldType: z.enum(['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'DATE', 'BOOLEAN', 'SINGLE_SELECT', 'MULTI_SELECT']).default('SHORT_TEXT'),
+  isRequired: z.boolean().default(false),
+  displayOrder: z.number().int().default(0),
+  isVisible: z.boolean().default(true),
+  applicableCategory: z.string().optional().nullable(),
+  applicableRole: z.string().optional().nullable(),
+  showInShowcase: z.boolean().default(true),
+  showInLiveAuction: z.boolean().default(false),
+  importFromExcel: z.boolean().default(true),
+  options: z.array(z.string()).optional().nullable()
+});
+
+const addMemberSchema = z.object({
+  email: z.string().email(),
+  fullName: z.string().min(2).optional(),
+  temporaryPassword: z.string().min(8).optional(),
+  role: z.enum(['CO_HOST', 'AUCTIONEER', 'ASSISTANT_AUCTIONEER', 'OPERATOR']).default('OPERATOR'),
+  permissions: z.record(z.boolean()).optional()
+});
+
+function formatSettings(settings: any) {
+  if (!settings) return null;
+  return {
+    ...settings,
+    initialPurse: Number(settings.initialPurse)
+  };
+}
+
+async function formatTournamentListItem(t: any) {
+  const auction = t.auctions?.[0] || null;
+  const totalLots = auction?._count?.lots || 0;
+  const soldLots = auction
+    ? await prisma.auctionLot.count({ where: { auctionId: auction.id, status: 'SOLD' } })
+    : 0;
+  const categories = TournamentService.getCategoriesFromSettings(t.settings).filter(
+    (c) => c.enabled !== false
+  );
+
+  return {
+    ...t,
+    lifecycleStage: normalizeLifecycleStage(t.status),
+    settings: formatSettings(t.settings),
+    categoriesCount: categories.length,
+    auctionProgress: {
+      totalLots,
+      soldLots,
+      percent: totalLots > 0 ? Math.round((soldLots / totalLots) * 100) : 0
+    }
+  };
+}
 
 export class TournamentController {
-  static async list(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+  static async publicList(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { organizationId } = req.query;
+      const { statusGroup, search } = req.query;
 
-      const tournaments = await prisma.tournament.findMany({
-        where: organizationId ? { organizationId: String(organizationId) } : {},
+      const where: any = {
+        isPublic: true,
+        isTemplate: false,
+        status: { notIn: [TournamentStatus.DRAFT, TournamentStatus.ARCHIVED] }
+      };
+
+      if (search) {
+        where.OR = [
+          { name: { contains: String(search), mode: 'insensitive' } },
+          { sport: { contains: String(search), mode: 'insensitive' } },
+          { season: { contains: String(search), mode: 'insensitive' } }
+        ];
+      }
+
+      const raw = await prisma.tournament.findMany({
+        where,
         include: {
           organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
-          auctions: { select: { id: true, name: true, status: true }, take: 1 },
-          _count: {
-            select: { teams: true, players: true, auctions: true }
-          }
+          settings: true,
+          auctions: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              _count: { select: { lots: true } }
+            },
+            take: 1
+          },
+          _count: { select: { teams: true, players: true, auctions: true } }
         },
         orderBy: { createdAt: 'desc' }
       });
 
-      res.json({ success: true, data: tournaments });
+      const formatted = await Promise.all(raw.map(formatTournamentListItem));
+      const filtered = statusGroup
+        ? formatted.filter((t) => t.lifecycleStage === String(statusGroup).toUpperCase())
+        : formatted;
+
+      res.json({ success: true, data: filtered });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async publicGetById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await resolvePublicOrMemberTournament(req, id);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
+
+      const t = access.tournament;
+      res.json({
+        success: true,
+        data: {
+          ...t,
+          lifecycleStage: normalizeLifecycleStage(t.status),
+          settings: formatSettings(t.settings)
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async list(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { organizationId, stage, templatesOnly } = req.query;
+      const user = req.user!;
+
+      const where: any = {};
+      if (organizationId) where.organizationId = String(organizationId);
+      if (templatesOnly === 'true') where.isTemplate = true;
+
+      if (user.role !== UserRole.SUPER_ADMIN) {
+        if (user.authorizedTournamentId) {
+          where.OR = [
+            { id: user.authorizedTournamentId },
+            { createdById: user.id },
+            { members: { some: { userId: user.id, isActive: true } } }
+          ];
+        } else if (user.role === UserRole.TEAM_OWNER || user.role === UserRole.TEAM_MANAGER) {
+          where.teams = {
+            some: {
+              memberships: {
+                some: { userId: user.id, status: 'APPROVED' }
+              }
+            }
+          };
+        } else if (user.organizationId) {
+          where.OR = [
+            { organizationId: user.organizationId },
+            { createdById: user.id },
+            { members: { some: { userId: user.id, isActive: true } } }
+          ];
+        }
+      }
+
+      const raw = await prisma.tournament.findMany({
+        where,
+        include: {
+          organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          settings: true,
+          members: {
+            where: { userId: user.id, isActive: true },
+            select: { role: true, permissionsJson: true }
+          },
+          auctions: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              mode: true,
+              _count: { select: { lots: true } }
+            },
+            take: 1
+          },
+          _count: { select: { teams: true, players: true, auctions: true } }
+        },
+        orderBy: { updatedAt: 'desc' }
+      });
+
+      const formatted = await Promise.all(raw.map(formatTournamentListItem));
+      const filtered =
+        stage && String(stage).toUpperCase() !== 'ALL'
+          ? formatted.filter((t) => {
+              const s = String(stage).toUpperCase();
+              if (s === 'ACTIVE') return t.lifecycleStage === 'LIVE' || t.lifecycleStage === 'PAUSED' || t.lifecycleStage === 'UPCOMING';
+              return t.lifecycleStage === s;
+            })
+          : formatted.filter((t) => (templatesOnly === 'true' ? true : !t.isTemplate));
+
+      res.json({ success: true, data: filtered });
     } catch (err) {
       next(err);
     }
@@ -29,24 +280,33 @@ export class TournamentController {
   static async getById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id);
+      if (!access) return;
 
       const tournament = await prisma.tournament.findUnique({
         where: { id },
         include: {
           organization: true,
           settings: true,
+          customFields: { orderBy: { displayOrder: 'asc' } },
+          members: {
+            where: { isActive: true },
+            include: {
+              user: { select: { id: true, email: true, fullName: true, role: true, isActive: true } }
+            },
+            orderBy: { createdAt: 'asc' }
+          },
           teams: {
             include: {
               memberships: {
                 include: { user: { select: { id: true, fullName: true, email: true, phone: true } } }
               },
               _count: { select: { purchases: { where: { isReversed: false } } } }
-            }
+            },
+            orderBy: { name: 'asc' }
           },
-          auctions: true,
-          _count: {
-            select: { players: true, teams: true }
-          }
+          auctions: { include: { rules: true }, orderBy: { createdAt: 'asc' } },
+          _count: { select: { players: true, teams: true } }
         }
       });
 
@@ -55,24 +315,29 @@ export class TournamentController {
         return;
       }
 
-      // Format BigInt fields for JSON serialization
+      const validation = await TournamentService.computeValidationSummary(id);
+
       const formattedTeams = tournament.teams.map((t) => ({
         ...t,
         initialPurse: Number(t.initialPurse),
-        remainingPurse: Number(t.remainingPurse)
+        remainingPurse: Number(t.remainingPurse),
+        spentPurse: Number(t.initialPurse) - Number(t.remainingPurse)
       }));
-
-      const formattedSettings = tournament.settings ? {
-        ...tournament.settings,
-        initialPurse: Number(tournament.settings.initialPurse)
-      } : null;
 
       res.json({
         success: true,
         data: {
           ...tournament,
+          lifecycleStage: normalizeLifecycleStage(tournament.status),
+          isCreator: access.isCreator,
+          memberRole: access.memberRole,
           teams: formattedTeams,
-          settings: formattedSettings
+          settings: formatSettings(tournament.settings),
+          auctions: tournament.auctions.map((a) => ({
+            ...a,
+            rules: a.rules ? { ...a.rules, fixedIncrement: Number(a.rules.fixedIncrement) } : null
+          })),
+          validation
         }
       });
     } catch (err) {
@@ -83,30 +348,122 @@ export class TournamentController {
   static async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = createTournamentSchema.parse(req.body);
-      const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+      const user = req.user!;
 
-      const tournament = await prisma.tournament.create({
-        data: {
-          organizationId: data.organizationId,
-          createdById: req.user!.id,
-          name: data.name,
-          slug: `${slug}-${Date.now().toString().slice(-4)}`,
-          description: data.description,
-          sport: data.sport,
-          season: data.season,
-          startDate: data.startDate ? new Date(data.startDate) : null,
-          endDate: data.endDate ? new Date(data.endDate) : null,
-          location: data.location,
-          currency: data.currency,
-          settings: {
-            create: {
-              initialPurse: BigInt(data.initialPurse),
-              minSquadLimit: data.minSquadSize,
-              maxSquadLimit: data.maxSquadSize
+      if (
+        user.role === UserRole.TEAM_OWNER ||
+        user.role === UserRole.TEAM_MANAGER ||
+        user.role === UserRole.PLAYER ||
+        user.role === UserRole.SPECTATOR
+      ) {
+        res.status(403).json({ success: false, message: 'Only hosts/admins may create tournaments.' });
+        return;
+      }
+
+      const baseSlug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+      const slug = `${baseSlug || 'tournament'}-${Date.now().toString().slice(-5)}`;
+      const categories =
+        Array.isArray(data.categoriesConfig) && data.categoriesConfig.length > 0
+          ? data.categoriesConfig
+          : data.sport === 'Cricket'
+            ? DEFAULT_CRICKET_CATEGORIES
+            : [{ key: 'OPEN', label: 'Open Pool', enabled: true, order: 1 }];
+
+      const tournament = await prisma.$transaction(async (tx) => {
+        const t = await tx.tournament.create({
+          data: {
+            organizationId: data.organizationId,
+            createdById: user.id,
+            name: data.name,
+            slug,
+            logoUrl: data.logoUrl || null,
+            bannerUrl: data.bannerUrl || null,
+            description: data.description,
+            organizerName: data.organizerName || null,
+            sport: data.sport,
+            season: data.season,
+            startDate: data.startDate ? new Date(data.startDate) : null,
+            endDate: data.endDate ? new Date(data.endDate) : null,
+            location: data.location,
+            currency: data.currency,
+            isPublic: data.isPublic,
+            isTemplate: Boolean(data.isTemplate),
+            templateName: data.templateName || null,
+            themeJson: data.themeJson ?? undefined,
+            status: TournamentStatus.DRAFT,
+            settings: {
+              create: {
+                initialPurse: BigInt(Math.round(data.initialPurse)),
+                purseMode: data.purseMode,
+                minSquadLimit: data.minSquadSize,
+                maxSquadLimit: data.maxSquadSize,
+                categoriesConfigJson: categories as any,
+                bidIncrementRulesJson: data.bidIncrementRules ?? undefined,
+                basePriceRulesJson: data.basePriceRules ?? undefined,
+                playerOrderMode: data.playerOrderMode || 'CATEGORY_SEQUENCE',
+                allowUnsoldRound: data.allowUnsoldRound ?? true,
+                showcaseConfigJson: data.showcaseConfig ?? (DEFAULT_SHOWCASE_CONFIG as any)
+              }
+            },
+            members: {
+              create: {
+                userId: user.id,
+                role: 'CREATOR',
+                invitedById: user.id,
+                permissionsJson: {
+                  canConfigure: true,
+                  canManageTeams: true,
+                  canManagePlayers: true,
+                  canRunAuction: true,
+                  canAdjustPurse: true,
+                  canManageOwners: true
+                }
+              }
+            }
+          },
+          include: { settings: true }
+        });
+
+        // Auto-create ready primary Auction room so wizard steps & live desk work seamlessly
+        await tx.auction.create({
+          data: {
+            tournamentId: t.id,
+            name: `${data.name} Auction`,
+            mode: (data.auctionFormat as any) || AuctionMode.HYBRID,
+            status: AuctionStatus.DRAFT,
+            currency: data.currency,
+            countdownSeconds: data.countdownSeconds || 30,
+            bidExtensionSeconds: data.bidExtensionSeconds || 10,
+            extensionThresholdSeconds: data.extensionThresholdSeconds || 5,
+            rules: {
+              create: {
+                incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
+                fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                tiersJson: data.bidIncrementRules?.tiers ?? undefined,
+                minSquadLimit: data.minSquadSize,
+                maxSquadLimit: data.maxSquadSize
+              }
             }
           }
-        },
-        include: { settings: true }
+        });
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: t.id,
+            actorId: user.id,
+            action: 'TOURNAMENT_CREATED',
+            details: {
+              name: t.name,
+              sport: t.sport,
+              season: t.season,
+              initialPurse: data.initialPurse,
+              purseMode: data.purseMode,
+              isPublic: data.isPublic
+            }
+          }
+        });
+
+        return t;
       });
 
       res.status(201).json({
@@ -114,12 +471,510 @@ export class TournamentController {
         message: 'Tournament created successfully',
         data: {
           ...tournament,
-          settings: {
-            ...tournament.settings,
-            initialPurse: Number(tournament.settings?.initialPurse)
-          }
+          lifecycleStage: 'DRAFT',
+          settings: formatSettings(tournament.settings)
         }
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async update(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const data = updateTournamentSchema.parse(req.body);
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const t = await tx.tournament.update({
+          where: { id },
+          data: {
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.description !== undefined ? { description: data.description } : {}),
+            ...(data.organizerName !== undefined ? { organizerName: data.organizerName } : {}),
+            ...(data.logoUrl !== undefined ? { logoUrl: data.logoUrl || null } : {}),
+            ...(data.bannerUrl !== undefined ? { bannerUrl: data.bannerUrl || null } : {}),
+            ...(data.sport !== undefined ? { sport: data.sport } : {}),
+            ...(data.season !== undefined ? { season: data.season } : {}),
+            ...(data.startDate !== undefined ? { startDate: data.startDate ? new Date(data.startDate) : null } : {}),
+            ...(data.endDate !== undefined ? { endDate: data.endDate ? new Date(data.endDate) : null } : {}),
+            ...(data.location !== undefined ? { location: data.location } : {}),
+            ...(data.currency !== undefined ? { currency: data.currency } : {}),
+            ...(data.isPublic !== undefined ? { isPublic: data.isPublic } : {}),
+            ...(data.isTemplate !== undefined ? { isTemplate: data.isTemplate } : {}),
+            ...(data.templateName !== undefined ? { templateName: data.templateName } : {}),
+            ...(data.themeJson !== undefined ? { themeJson: data.themeJson } : {})
+          }
+        });
+
+        const settingsUpdate: any = {};
+        if (data.initialPurse !== undefined) settingsUpdate.initialPurse = BigInt(Math.round(data.initialPurse));
+        if (data.purseMode !== undefined) settingsUpdate.purseMode = data.purseMode;
+        if (data.minSquadSize !== undefined) settingsUpdate.minSquadLimit = data.minSquadSize;
+        if (data.maxSquadSize !== undefined) settingsUpdate.maxSquadLimit = data.maxSquadSize;
+        if (data.categoriesConfig !== undefined) settingsUpdate.categoriesConfigJson = data.categoriesConfig;
+        if (data.bidIncrementRules !== undefined) settingsUpdate.bidIncrementRulesJson = data.bidIncrementRules;
+        if (data.basePriceRules !== undefined) settingsUpdate.basePriceRulesJson = data.basePriceRules;
+        if (data.playerOrderMode !== undefined) settingsUpdate.playerOrderMode = data.playerOrderMode;
+        if (data.allowUnsoldRound !== undefined) settingsUpdate.allowUnsoldRound = data.allowUnsoldRound;
+        if (data.showcaseConfig !== undefined) settingsUpdate.showcaseConfigJson = data.showcaseConfig;
+
+        if (Object.keys(settingsUpdate).length > 0) {
+          await tx.tournamentSettings.upsert({
+            where: { tournamentId: id },
+            update: settingsUpdate,
+            create: { tournamentId: id, ...settingsUpdate }
+          });
+        }
+
+        if (
+          data.auctionFormat !== undefined ||
+          data.countdownSeconds !== undefined ||
+          data.bidExtensionSeconds !== undefined ||
+          data.extensionThresholdSeconds !== undefined ||
+          data.bidIncrementRules !== undefined ||
+          data.minSquadSize !== undefined ||
+          data.maxSquadSize !== undefined
+        ) {
+          const primaryAuction = await tx.auction.findFirst({ where: { tournamentId: id } });
+          if (primaryAuction) {
+            await tx.auction.update({
+              where: { id: primaryAuction.id },
+              data: {
+                ...(data.auctionFormat ? { mode: data.auctionFormat as any } : {}),
+                ...(data.countdownSeconds ? { countdownSeconds: data.countdownSeconds } : {}),
+                ...(data.bidExtensionSeconds !== undefined ? { bidExtensionSeconds: data.bidExtensionSeconds } : {}),
+                ...(data.extensionThresholdSeconds ? { extensionThresholdSeconds: data.extensionThresholdSeconds } : {})
+              }
+            });
+            await tx.auctionRule.upsert({
+              where: { auctionId: primaryAuction.id },
+              update: {
+                ...(data.bidIncrementRules?.incrementType ? { incrementType: data.bidIncrementRules.incrementType } : {}),
+                ...(data.bidIncrementRules?.fixedIncrement ? { fixedIncrement: BigInt(data.bidIncrementRules.fixedIncrement) } : {}),
+                ...(data.bidIncrementRules?.tiers ? { tiersJson: data.bidIncrementRules.tiers } : {}),
+                ...(data.minSquadSize !== undefined ? { minSquadLimit: data.minSquadSize } : {}),
+                ...(data.maxSquadSize !== undefined ? { maxSquadLimit: data.maxSquadSize } : {})
+              },
+              create: {
+                auctionId: primaryAuction.id,
+                incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
+                fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                tiersJson: data.bidIncrementRules?.tiers ?? undefined,
+                minSquadLimit: data.minSquadSize ?? 11,
+                maxSquadLimit: data.maxSquadSize ?? 15
+              }
+            });
+          }
+        }
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: id,
+            actorId: req.user!.id,
+            action: 'TOURNAMENT_UPDATED',
+            details: { updatedFields: Object.keys(data) },
+            reason: data.reason || null
+          }
+        });
+
+        return t;
+      });
+
+      res.json({ success: true, message: 'Tournament configuration updated.', data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async transitionLifecycle(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const data = lifecycleSchema.parse(req.body);
+      const updated = await TournamentService.transitionLifecycle(
+        id,
+        req.user!.id,
+        data.targetStatus,
+        data.reason
+      );
+
+      res.json({
+        success: true,
+        message: `Tournament status updated to ${updated.status}`,
+        data: { ...updated, lifecycleStage: normalizeLifecycleStage(updated.status) }
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async validateReadiness(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id);
+      if (!access) return;
+
+      const summary = await TournamentService.computeValidationSummary(id);
+      res.json({ success: true, data: summary });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async applyUniversalPurse(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canAdjustPurse');
+      if (!access) return;
+
+      const data = universalPurseSchema.parse(req.body);
+      const result = await TournamentService.applyUniversalPurse(
+        id,
+        req.user!.id,
+        data.initialPurse,
+        data.reason
+      );
+
+      res.json({
+        success: true,
+        message: `Universal initial purse ₹${data.initialPurse.toLocaleString()} applied to ${result.affectedFranchises} franchises.`,
+        data: result
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async previewBulkPurse(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canAdjustPurse');
+      if (!access) return;
+
+      const data = bulkPurseSchema.parse(req.body);
+      const preview = await TournamentService.previewBulkPurseAdjustment(id, data.adjustmentAmount);
+      res.json({ success: true, data: preview });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async applyBulkPurse(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canAdjustPurse');
+      if (!access) return;
+
+      const data = bulkPurseSchema.parse(req.body);
+      const result = await TournamentService.applyBulkPurseAdjustment(
+        id,
+        req.user!.id,
+        data.adjustmentAmount,
+        data.reason
+      );
+
+      res.json({
+        success: true,
+        message: `Purse adjustment (${data.adjustmentAmount > 0 ? '+' : ''}₹${data.adjustmentAmount.toLocaleString()}) applied across ${result.affectedFranchises} franchises.`,
+        data: result
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async adjustTeamPurse(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, teamId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canAdjustPurse');
+      if (!access) return;
+
+      const team = await prisma.team.findUnique({ where: { id: teamId }, select: { tournamentId: true } });
+      if (!team || team.tournamentId !== id) {
+        res.status(404).json({ success: false, message: 'Franchise does not belong to this tournament.' });
+        return;
+      }
+
+      const data = bulkPurseSchema.parse(req.body);
+      const updated = await TournamentService.adjustIndividualTeamPurse(
+        teamId,
+        req.user!.id,
+        data.adjustmentAmount,
+        data.reason
+      );
+
+      res.json({
+        success: true,
+        message: `Purse updated for ${updated.name}.`,
+        data: updated
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async duplicate(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id);
+      if (!access) return;
+
+      const data = duplicateSchema.parse(req.body || {});
+      const created = await TournamentService.duplicateTournament(id, req.user!.id, data);
+      res.status(201).json({
+        success: true,
+        message: data.isTemplate ? 'Tournament template saved.' : 'Tournament duplicated successfully.',
+        data: {
+          ...created,
+          settings: formatSettings(created.settings)
+        }
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async listCustomFields(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await resolvePublicOrMemberTournament(req, id);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
+
+      const fields = await prisma.tournamentCustomField.findMany({
+        where: { tournamentId: access.tournament.id },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }]
+      });
+      res.json({ success: true, data: fields });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async createCustomField(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const data = customFieldSchema.parse(req.body);
+      const fieldKey = (
+        data.fieldKey ||
+        data.label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_|_$)/g, '')
+      ).slice(0, 48);
+
+      const field = await prisma.tournamentCustomField.create({
+        data: {
+          tournamentId: id,
+          fieldKey,
+          label: data.label,
+          fieldType: data.fieldType,
+          isRequired: data.isRequired,
+          displayOrder: data.displayOrder,
+          isVisible: data.isVisible,
+          applicableCategory: data.applicableCategory || null,
+          applicableRole: data.applicableRole || null,
+          showInShowcase: data.showInShowcase,
+          showInLiveAuction: data.showInLiveAuction,
+          importFromExcel: data.importFromExcel,
+          optionsJson: data.options ?? undefined
+        }
+      });
+
+      await TournamentService.recordAudit(id, req.user!.id, 'CUSTOM_FIELD_CREATED', {
+        fieldKey: field.fieldKey,
+        label: field.label,
+        fieldType: field.fieldType
+      });
+
+      res.status(201).json({ success: true, data: field });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        res.status(409).json({ success: false, message: 'A custom field with this key already exists in this tournament.' });
+        return;
+      }
+      next(err);
+    }
+  }
+
+  static async updateCustomField(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, fieldId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const existing = await prisma.tournamentCustomField.findUnique({ where: { id: fieldId } });
+      if (!existing || existing.tournamentId !== id) {
+        res.status(404).json({ success: false, message: 'Custom field not found in this tournament.' });
+        return;
+      }
+
+      const data = customFieldSchema.partial().parse(req.body);
+      const updated = await prisma.tournamentCustomField.update({
+        where: { id: fieldId },
+        data: {
+          ...(data.label !== undefined ? { label: data.label } : {}),
+          ...(data.fieldType !== undefined ? { fieldType: data.fieldType } : {}),
+          ...(data.isRequired !== undefined ? { isRequired: data.isRequired } : {}),
+          ...(data.displayOrder !== undefined ? { displayOrder: data.displayOrder } : {}),
+          ...(data.isVisible !== undefined ? { isVisible: data.isVisible } : {}),
+          ...(data.applicableCategory !== undefined ? { applicableCategory: data.applicableCategory } : {}),
+          ...(data.applicableRole !== undefined ? { applicableRole: data.applicableRole } : {}),
+          ...(data.showInShowcase !== undefined ? { showInShowcase: data.showInShowcase } : {}),
+          ...(data.showInLiveAuction !== undefined ? { showInLiveAuction: data.showInLiveAuction } : {}),
+          ...(data.importFromExcel !== undefined ? { importFromExcel: data.importFromExcel } : {}),
+          ...(data.options !== undefined ? { optionsJson: data.options ?? undefined } : {})
+        }
+      });
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async deleteCustomField(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, fieldId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const existing = await prisma.tournamentCustomField.findUnique({ where: { id: fieldId } });
+      if (!existing || existing.tournamentId !== id) {
+        res.status(404).json({ success: false, message: 'Custom field not found in this tournament.' });
+        return;
+      }
+
+      await prisma.tournamentCustomField.delete({ where: { id: fieldId } });
+      await TournamentService.recordAudit(id, req.user!.id, 'CUSTOM_FIELD_DELETED', {
+        fieldKey: existing.fieldKey,
+        label: existing.label
+      });
+
+      res.json({ success: true, message: 'Custom field removed.' });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async listMembers(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id);
+      if (!access) return;
+
+      const members = await prisma.tournamentMember.findMany({
+        where: { tournamentId: id },
+        include: {
+          user: { select: { id: true, email: true, fullName: true, role: true, isActive: true } }
+        },
+        orderBy: { createdAt: 'asc' }
+      });
+
+      res.json({ success: true, data: members });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async addMember(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      if (!access.isCreator && access.memberRole !== 'SUPER_ADMIN' && access.memberRole !== 'CO_HOST') {
+        res.status(403).json({
+          success: false,
+          message: 'Only the tournament creator or co-host may invite additional operators or auctioneers.'
+        });
+        return;
+      }
+
+      const data = addMemberSchema.parse(req.body);
+      const member = await TournamentService.addOrInviteMember(id, req.user!.id, data);
+      res.status(201).json({ success: true, data: member });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async updateMember(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id, memberId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      if (!access.isCreator && access.memberRole !== 'SUPER_ADMIN') {
+        res.status(403).json({
+          success: false,
+          message: 'Tournament creator retains final authority over member roles and permissions.'
+        });
+        return;
+      }
+
+      const target = await prisma.tournamentMember.findUnique({ where: { id: memberId } });
+      if (!target || target.tournamentId !== id) {
+        res.status(404).json({ success: false, message: 'Tournament member not found.' });
+        return;
+      }
+
+      if (target.role === 'CREATOR') {
+        res.status(400).json({ success: false, message: 'Creator permissions cannot be revoked.' });
+        return;
+      }
+
+      const { role, permissionsJson, isActive } = req.body;
+      const updated = await prisma.tournamentMember.update({
+        where: { id: memberId },
+        data: {
+          ...(role !== undefined ? { role } : {}),
+          ...(permissionsJson !== undefined ? { permissionsJson } : {}),
+          ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {})
+        },
+        include: {
+          user: { select: { id: true, email: true, fullName: true, role: true, isActive: true } }
+        }
+      });
+
+      await TournamentService.recordAudit(id, req.user!.id, 'OPERATOR_PERMISSIONS_UPDATED', {
+        memberId,
+        targetUserId: updated.userId,
+        role: updated.role,
+        isActive: updated.isActive,
+        permissions: updated.permissionsJson
+      });
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async listAuditLogs(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id);
+      if (!access) return;
+
+      const logs = await prisma.tournamentAuditLog.findMany({
+        where: { tournamentId: id },
+        include: {
+          actor: { select: { id: true, email: true, fullName: true, role: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 150
+      });
+
+      res.json({ success: true, data: logs });
     } catch (err) {
       next(err);
     }

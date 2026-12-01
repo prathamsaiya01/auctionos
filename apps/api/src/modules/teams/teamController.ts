@@ -1,6 +1,10 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest } from '../../middleware/auth';
+import {
+  requireHostTournamentAccess,
+  resolvePublicOrMemberTournament
+} from '../../middleware/tournamentAccess';
 import { createTeamSchema, inviteTeamOwnerSchema } from '@auctionos/shared';
 import crypto from 'crypto';
 
@@ -8,6 +12,8 @@ export class TeamController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId);
+      if (!access) return;
 
       const teams = await prisma.team.findMany({
         where: { tournamentId },
@@ -48,9 +54,14 @@ export class TeamController {
   static async publicListByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const access = await resolvePublicOrMemberTournament(req, tournamentId);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
 
       const teams = await prisma.team.findMany({
-        where: { tournamentId },
+        where: { tournamentId: access.tournament.id },
         select: {
           id: true,
           tournamentId: true,
@@ -175,6 +186,8 @@ export class TeamController {
   static async create(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = createTeamSchema.parse(req.body);
+      const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canManageTeams');
+      if (!access) return;
 
       const tournament = await prisma.tournament.findUnique({
         where: { id: data.tournamentId },
@@ -194,11 +207,16 @@ export class TeamController {
           name: data.name,
           abbreviation: data.abbreviation.toUpperCase(),
           logoUrl: data.logoUrl || null,
+          bannerUrl: data.bannerUrl || null,
+          description: data.description || null,
           color: data.color,
           initialPurse,
           remainingPurse: initialPurse,
+          minSquadSize: data.minSquadSize || null,
+          maxSquadSize: data.maxSquadSize || null,
           purseLedgers: {
             create: {
+              actorId: req.user!.id,
               entryType: 'INITIAL',
               amount: initialPurse,
               balanceAfter: initialPurse,
@@ -225,6 +243,14 @@ export class TeamController {
   static async inviteOwner(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
+      const targetTeam = await prisma.team.findUnique({ where: { id }, select: { tournamentId: true } });
+      if (!targetTeam) {
+        res.status(404).json({ success: false, message: 'Franchise not found' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, targetTeam.tournamentId, 'canManageOwners');
+      if (!access) return;
+
       const data = inviteTeamOwnerSchema.parse({ ...req.body, teamId: id });
 
       const token = crypto.randomBytes(32).toString('hex');

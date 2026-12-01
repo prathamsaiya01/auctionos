@@ -5,6 +5,8 @@ import { Badge } from './Badge';
 import { ShieldCheck, UserCheck, Eye, Trophy } from 'lucide-react';
 import { CricketRole } from '@auctionos/shared';
 
+import { getVisiblePlayerStats } from '@/components/players/PlayerShowcaseModal';
+
 export interface TradingCardProps {
   player: {
     id: string;
@@ -93,21 +95,30 @@ export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProp
             {player.fullName}
           </h3>
 
-          {/* Cricket Stats Grid */}
-          <div className="grid grid-cols-3 gap-2 mt-3 p-2.5 bg-gray-50/80 rounded-2xl border border-gray-100 text-center">
-            <div>
-              <span className="text-[9px] uppercase font-bold text-gray-400 block">Matches</span>
-              <span className="text-xs font-black text-gray-900">{player.stats?.matches ?? '—'}</span>
-            </div>
-            <div>
-              <span className="text-[9px] uppercase font-bold text-gray-400 block">Runs</span>
-              <span className="text-xs font-black text-gray-900">{player.stats?.runs ?? '—'}</span>
-            </div>
-            <div>
-              <span className="text-[9px] uppercase font-bold text-gray-400 block">Wickets</span>
-              <span className="text-xs font-black text-gray-900">{player.stats?.wickets ?? '—'}</span>
-            </div>
-          </div>
+          {/* Role-Specific Available Cricket Stats (Never renders missing/null stats as 0) */}
+          {(() => {
+            const availStats = getVisiblePlayerStats(player).slice(0, 3);
+            if (availStats.length === 0) {
+              return (
+                <div className="mt-3 p-2.5 bg-gray-50/80 rounded-2xl border border-gray-100 text-center text-[11px] text-gray-500 font-medium">
+                  Core Auction Profile • {roleName}
+                </div>
+              );
+            }
+            return (
+              <div
+                className="grid gap-2 mt-3 p-2.5 bg-gray-50/80 rounded-2xl border border-gray-100 text-center"
+                style={{ gridTemplateColumns: `repeat(${availStats.length}, minmax(0, 1fr))` }}
+              >
+                {availStats.map((st) => (
+                  <div key={st.key}>
+                    <span className="text-[9px] uppercase font-bold text-gray-400 block truncate">{st.label}</span>
+                    <span className="text-xs font-black text-gray-900">{String(st.value)}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Base Price & Action Footer */}

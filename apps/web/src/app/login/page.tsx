@@ -100,10 +100,17 @@ export default function LoginPage() {
             // Multiple approved franchises: show selector
             setMultiTournamentUser({ user, token });
           }
-        } else if (user.role === 'AUCTIONEER') {
-          router.push('/auctions/91cb7a6d-7f5f-43b5-827e-7862ccb5735e/auctioneer');
+        } else if (user.role === 'AUCTIONEER' || user.role === 'ASSISTANT_AUCTIONEER') {
+          const memberships = user.tournamentMemberships || [];
+          const singleAuctionId =
+            memberships.length === 1 ? memberships[0]?.tournament?.auctions?.[0]?.id : null;
+          if (singleAuctionId) {
+            router.push(`/auctions/${singleAuctionId}/auctioneer`);
+          } else {
+            router.push('/dashboard');
+          }
         } else {
-          // Admin / Organizer
+          // Admin / Host / Multi-tournament Organizer
           router.push('/dashboard');
         }
       }
@@ -298,7 +305,8 @@ export default function LoginPage() {
                               {team.teamName}
                             </h4>
                             <p className="text-[11px] text-[#AFC4E4]">
-                              {team.tournamentName || 'Gokul Cup 2027'} • {team.role.replace(/_/g, ' ')}
+                              {team.tournamentName || 'Tournament Workspace'}
+                              {team.tournamentSeason ? ` • ${team.tournamentSeason}` : ''} • {team.role.replace(/_/g, ' ')}
                             </p>
                           </div>
                         </div>

@@ -10,6 +10,20 @@ export interface User {
   mustChangePassword?: boolean;
   authorizedTournamentId?: string | null;
   organization?: { id: string; name: string; slug: string } | null;
+  tournamentMemberships?: Array<{
+    id: string;
+    role: string;
+    permissionsJson?: Record<string, boolean> | null;
+    tournament?: {
+      id: string;
+      name: string;
+      logoUrl?: string | null;
+      season?: string;
+      sport?: string;
+      status?: string;
+      auctions?: Array<{ id: string; name: string; status: string }>;
+    };
+  }>;
   teams?: Array<{
     teamId: string;
     teamName: string;
@@ -21,6 +35,9 @@ export interface User {
     canBid: boolean;
     tournamentId?: string;
     tournamentName?: string;
+    tournamentLogoUrl?: string | null;
+    tournamentSeason?: string | null;
+    tournamentSport?: string | null;
     auctionId?: string | null;
   }>;
   allMemberships?: Array<{

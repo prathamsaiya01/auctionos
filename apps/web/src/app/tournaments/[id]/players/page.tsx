@@ -8,6 +8,10 @@ import { api } from '@/lib/api';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { TradingCard } from '@/components/ui/TradingCard';
+import {
+  getVisiblePlayerStats,
+  getVisibleCustomStatements
+} from '@/components/players/PlayerShowcaseModal';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -64,6 +68,15 @@ export default function PlayersPage() {
   const [mobileNumber, setMobileNumber] = useState('');
   const [battingStyle, setBattingStyle] = useState('RIGHT_HAND');
   const [bowlingStyle, setBowlingStyle] = useState('RIGHT_ARM_MEDIUM');
+
+  const { data: tournamentInfo } = useQuery({
+    queryKey: ['tournament', tournamentId],
+    queryFn: async () => {
+      const res: any = await api.get(`/tournaments/${tournamentId}`);
+      return res.data;
+    },
+    enabled: !!tournamentId
+  });
 
   const { data: playersData, isLoading, refetch } = useQuery({
     queryKey: ['players', tournamentId, roleFilter, categoryFilter, search],
@@ -571,52 +584,54 @@ export default function PlayersPage() {
               </div>
             </div>
 
-            {/* Cricket Career Statistics Matrix */}
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-admin-muted mb-3 flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-brand-600" />
-                <span>Cricket Performance Statistics</span>
-              </h4>
+            {/* Role-Specific Performance Statistics & Custom Fields (Missing stats hidden, never shown as 0) */}
+            {(() => {
+              const visibleStats = getVisiblePlayerStats(
+                selectedPlayer,
+                tournamentInfo?.settings?.showcaseConfigJson
+              );
+              const visibleStatements = getVisibleCustomStatements(
+                selectedPlayer,
+                tournamentInfo?.customFields || [],
+                'SHOWCASE'
+              );
+              return (
+                <>
+                  {visibleStats.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-admin-muted mb-3 flex items-center gap-1.5">
+                        <Activity className="w-4 h-4 text-brand-600" />
+                        <span>Performance Statistics ({String(selectedPlayer.role).replace('_', ' ')})</span>
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                        {visibleStats.map((st) => (
+                          <div key={st.key} className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
+                            <span className="text-[10px] font-bold text-admin-muted uppercase block">{st.label}</span>
+                            <span className="text-base font-black text-admin-text tabular-nums">{String(st.value)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 text-center">
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">Matches</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.matches ?? '0'}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">Runs</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.runs ?? '0'}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">High Score</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.highestScore ?? '—'}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">Bat Avg</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.battingAverage ?? '—'}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">Strike Rate</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.strikeRate ?? '—'}
-                  </span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl border border-admin-border/80">
-                  <span className="text-[10px] font-bold text-admin-muted uppercase block">Wickets</span>
-                  <span className="text-base font-black text-admin-text tabular-nums">
-                    {selectedPlayer.stats?.wickets ?? '0'}
-                  </span>
-                </div>
-              </div>
-            </div>
+                  {visibleStatements.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-black uppercase tracking-wider text-admin-muted mb-2.5">
+                        Custom Statements &amp; Player Notes
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {visibleStatements.map((stmt) => (
+                          <div key={stmt.key} className="p-3 bg-blue-50/60 border border-blue-100 rounded-xl">
+                            <span className="text-[10px] font-black uppercase text-blue-700 block">{stmt.label}</span>
+                            <span className="text-xs font-medium text-slate-700">{stmt.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Auction Acquisition Status */}
             <div>

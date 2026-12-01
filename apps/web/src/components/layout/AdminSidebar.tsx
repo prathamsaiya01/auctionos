@@ -97,7 +97,7 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
   return (
     <>
       <aside
-        className={`bg-white border-r border-admin-border flex flex-col justify-between h-screen sticky top-0 shrink-0 transition-all duration-300 z-30 ${
+        className={`hidden md:flex bg-white border-r border-admin-border flex-col justify-between h-screen sticky top-0 shrink-0 transition-all duration-300 z-30 ${
           collapsed ? 'w-20' : 'w-64'
         }`}
       >

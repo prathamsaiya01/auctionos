@@ -2,7 +2,11 @@ import { Router, Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import { prisma } from '@auctionos/database';
 import { UserRole } from '@auctionos/shared';
-import { authenticate, authorizeRoles } from '../../middleware/auth';
+import { authenticate, authorizeRoles, AuthenticatedRequest } from '../../middleware/auth';
+import {
+  requireHostTournamentAccess,
+  resolvePublicOrMemberTournament
+} from '../../middleware/tournamentAccess';
 import { PosterService } from './posterService';
 
 const router = Router();
@@ -19,6 +23,19 @@ const hostControls = authorizeRoles(
 router.get('/auction/:auctionId', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { auctionId } = req.params;
+    const auctionMeta = await prisma.auction.findUnique({
+      where: { id: auctionId },
+      select: { tournamentId: true }
+    });
+    if (!auctionMeta) {
+      res.status(404).json({ success: false, message: 'Auction not found.' });
+      return;
+    }
+    const pubAccess = await resolvePublicOrMemberTournament(req as AuthenticatedRequest, auctionMeta.tournamentId);
+    if (!pubAccess.ok) {
+      res.status(pubAccess.status).json({ success: false, message: pubAccess.message });
+      return;
+    }
     const purchases = await prisma.purchase.findMany({
       where: { lot: { auctionId }, isReversed: false },
       include: {
@@ -62,11 +79,22 @@ router.get('/:purchaseId.png', async (req: Request, res: Response, next: NextFun
     const { purchaseId } = req.params;
     const purchase = await prisma.purchase.findUnique({
       where: { id: purchaseId },
-      select: { id: true, isReversed: true, posterStatus: true }
+      select: {
+        id: true,
+        isReversed: true,
+        posterStatus: true,
+        team: { select: { tournamentId: true } }
+      }
     });
 
     if (!purchase || purchase.isReversed) {
       res.status(404).json({ success: false, message: 'Poster unavailable (sale missing or reversed).' });
+      return;
+    }
+
+    const pubAccess = await resolvePublicOrMemberTournament(req as AuthenticatedRequest, purchase.team.tournamentId);
+    if (!pubAccess.ok) {
+      res.status(pubAccess.status).json({ success: false, message: pubAccess.message });
       return;
     }
 
@@ -90,13 +118,16 @@ router.post('/:purchaseId/retry', authenticate, hostControls, async (req: Reques
     const { purchaseId } = req.params;
     const purchase = await prisma.purchase.findUnique({
       where: { id: purchaseId },
-      select: { id: true, isReversed: true }
+      select: { id: true, isReversed: true, team: { select: { tournamentId: true } } }
     });
 
     if (!purchase || purchase.isReversed) {
       res.status(404).json({ success: false, message: 'Cannot generate poster for missing or reversed sale.' });
       return;
     }
+
+    const access = await requireHostTournamentAccess(req as AuthenticatedRequest, res, purchase.team.tournamentId, 'canRunAuction');
+    if (!access) return;
 
     const outputPath = await PosterService.generatePosterForPurchase(purchase.id, true);
     if (!outputPath) {

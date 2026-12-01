@@ -12,6 +12,12 @@ import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
 import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparison';
 import { PublicAuctionResults } from '@/components/public/PublicAuctionResults';
 import { PublicPosterPreviewModal } from '@/components/public/PublicPosterPreviewModal';
+import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import {
+  GuestJoinModal,
+  GuestChatSession,
+  loadStoredGuestSession
+} from '@/components/chat/GuestJoinModal';
 import {
   Shield,
   Trophy,
@@ -53,6 +59,13 @@ export default function HomePage() {
   const [showAllPlayers, setShowAllPlayers] = useState(false);
   const [selectedTeamForModal, setSelectedTeamForModal] = useState<any | null>(null);
   const [selectedPosterData, setSelectedPosterData] = useState<SoldPosterData | null>(null);
+  const [showGuestModal, setShowGuestModal] = useState(false);
+  const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
+
+  // Restore saved guest session on reload
+  useEffect(() => {
+    setGuestSession(loadStoredGuestSession(TOURNAMENT_ID));
+  }, []);
 
   // Initialize Socket.IO connection for live public updates
   useEffect(() => {
@@ -507,11 +520,18 @@ export default function HomePage() {
           {/* PRIMARY CTAS: CONTINUE AS GUEST & DIRECT LOGINS */}
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-xl mx-auto">
             <button
-              onClick={() => scrollToSection('live-arena')}
-              className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#1677FF] via-blue-500 to-[#1677FF] hover:from-blue-600 hover:to-blue-500 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#1677FF]/40 hover:shadow-[#1677FF]/60 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 border border-blue-400/30 group"
+              type="button"
+              onClick={() => {
+                if (!guestSession) {
+                  setShowGuestModal(true);
+                } else {
+                  scrollToSection('live-arena');
+                }
+              }}
+              className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#1677FF] via-blue-500 to-[#1677FF] hover:from-blue-600 hover:to-blue-500 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#1677FF]/40 hover:shadow-[#1677FF]/60 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 border border-blue-400/30 group cursor-pointer"
             >
               <Zap className="w-4 h-4 text-yellow-300 fill-yellow-300" />
-              <span>CONTINUE AS GUEST</span>
+              <span>{guestSession ? `LIVE ARENA (${guestSession.displayName})` : 'CONTINUE AS GUEST'}</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </button>
 
@@ -822,6 +842,18 @@ export default function HomePage() {
               )}
             </div>
           </div>
+
+          {/* Shared Live Tournament Chat Room (Host + Owners + Named Audience) */}
+          <SharedLiveChat
+            tournamentId={TOURNAMENT_ID}
+            tournamentName={tournament.name}
+            auctionId={DEFAULT_AUCTION_ID}
+            mode="AUDIENCE"
+            collapsible={true}
+            defaultExpanded={true}
+            guestSessionOverride={guestSession}
+            onGuestSessionUpdated={(s) => setGuestSession(s)}
+          />
         </div>
       </section>
 
@@ -1378,6 +1410,19 @@ export default function HomePage() {
           onClose={() => setSelectedPosterData(null)}
         />
       )}
+
+      <GuestJoinModal
+        isOpen={showGuestModal}
+        tournamentId={TOURNAMENT_ID}
+        tournamentName={tournament.name}
+        existingSession={guestSession}
+        onClose={() => setShowGuestModal(false)}
+        onJoined={(session) => {
+          setGuestSession(session);
+          setShowGuestModal(false);
+          scrollToSection('live-arena');
+        }}
+      />
     </div>
   );
 }

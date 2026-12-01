@@ -16,6 +16,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     pathname === '/owner/login' ||
     pathname === '/host/login' ||
     pathname === '/register' ||
+    pathname === '/leagues' ||
+    pathname.startsWith('/leagues/') ||
     pathname.startsWith('/invite/') ||
     pathname.startsWith('/display/') ||
     pathname.startsWith('/overlay/');

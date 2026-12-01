@@ -979,4 +979,21 @@ export class TournamentController {
       next(err);
     }
   }
+
+  static async startLiveAuction(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canRunAuction');
+      if (!access) return;
+
+      const result = await TournamentService.startLiveAuction(id, req.user!.id);
+      res.json({
+        success: true,
+        message: result.alreadyLive ? 'Auction is already live.' : 'Live auction started successfully!',
+        data: result
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Unable to start live auction.' });
+    }
+  }
 }

@@ -23,6 +23,7 @@ import { LeagueSquadsSection } from '@/components/owner/LeagueSquadsSection';
 import { CompletePlayerPoolSection } from '@/components/owner/CompletePlayerPoolSection';
 import { LeagueActivitySection } from '@/components/owner/LeagueActivitySection';
 import { OwnerOverviewSection } from '@/components/owner/OwnerOverviewSection';
+import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import {
   Gavel,
   ShieldCheck,
@@ -1110,6 +1111,20 @@ export default function TeamOwnerLivePage() {
             teams={leagueTeams}
             progress={leagueProgress}
           />
+        )}
+
+        {/* Persistent Shared Tournament Chat (Single shared room across Host, Owners & Audience) */}
+        {snapshot?.tournamentId && (
+          <section className="my-4">
+            <SharedLiveChat
+              tournamentId={snapshot.tournamentId}
+              tournamentName={snapshot.tournamentName}
+              auctionId={auctionId}
+              mode="OWNER"
+              collapsible={true}
+              defaultExpanded={true}
+            />
+          </section>
         )}
       </div>
 

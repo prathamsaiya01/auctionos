@@ -16,6 +16,7 @@ router.get('/:id', authenticate, TournamentController.getById);
 router.patch('/:id', authenticate, TournamentController.update);
 router.get('/:id/validation', authenticate, TournamentController.validateReadiness);
 router.post('/:id/lifecycle', authenticate, TournamentController.transitionLifecycle);
+router.post('/:id/start-live', authenticate, TournamentController.startLiveAuction);
 router.post('/:id/duplicate', authenticate, TournamentController.duplicate);
 
 // Universal, Bulk & Individual Purse Controls

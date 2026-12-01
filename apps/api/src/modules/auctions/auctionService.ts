@@ -11,6 +11,7 @@ import {
 import { validateBid, calculateNextBid } from '@auctionos/auction-engine';
 import { getIO } from '../../sockets/socketServer';
 import { formatPlayerStatistics } from '../players/playerSerializer';
+import { ChatService } from '../chat/chatService';
 
 interface AuctionTimerState {
   auctionId: string;
@@ -330,57 +331,173 @@ export class AuctionService {
   }
 
   /**
-   * Start Auction
+   * Start Auction (Validated, synchronized across Tournament & Auction, idempotent)
    */
-  static async startAuction(auctionId: string) {
+  static async startAuction(auctionId: string, actorId?: string) {
     const auction = await prisma.auction.findUnique({
       where: { id: auctionId },
       include: {
-        lots: { orderBy: { sequenceOrder: 'asc' } }
+        tournament: { select: { id: true, name: true, status: true } },
+        lots: {
+          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          orderBy: { sequenceOrder: 'asc' }
+        }
       }
     });
 
     if (!auction) throw new Error('Auction not found');
-
-    // If no active lot, activate first queued lot
-    let activeLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
-    if (!activeLot) {
-      const firstQueued = auction.lots.find((l) => l.status === LotStatus.QUEUED);
-      if (firstQueued) {
-        await prisma.auctionLot.update({
-          where: { id: firstQueued.id },
-          data: { status: LotStatus.ACTIVE, startedAt: new Date() }
-        });
-        activeLot = firstQueued;
-      }
+    if (auction.tournament.status === 'ARCHIVED') {
+      throw new Error('Cannot start an archived tournament auction. Restore the tournament first.');
+    }
+    if (auction.status === AuctionStatus.COMPLETED || auction.status === AuctionStatus.CANCELLED) {
+      throw new Error('This auction is already completed or cancelled.');
     }
 
-    await prisma.auction.update({
-      where: { id: auctionId },
-      data: {
-        status: AuctionStatus.LIVE,
-        isPaused: false,
-        startedAt: auction.startedAt || new Date(),
-        currentLotId: activeLot?.id || null,
-        version: { increment: 1 }
+    // Validate tournament prerequisites consistently
+    const { TournamentService } = await import('../tournaments/tournamentService');
+    const validation = await TournamentService.computeValidationSummary(auction.tournamentId);
+    if (!validation.isReadyToPublish) {
+      const failed = validation.checks.filter((c) => c.required && !c.passed).map((c) => c.label);
+      throw new Error(`Tournament prerequisites incomplete: ${failed.join('; ')}`);
+    }
+
+    // Idempotent check: already LIVE, active, and synchronized
+    const existingActiveLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
+    if (
+      auction.status === AuctionStatus.LIVE &&
+      !auction.isPaused &&
+      auction.tournament.status === 'LIVE' &&
+      existingActiveLot
+    ) {
+      AuctionService.getOrCreateTimer(auctionId, existingActiveLot.id, auction.countdownSeconds || 15);
+      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+      return snapshot ? { ...snapshot, alreadyLive: true } : snapshot;
+    }
+
+    let activeLot = existingActiveLot;
+    let newlyActivatedLot = false;
+    if (!activeLot) {
+      const firstQueued = auction.lots.find((l) => l.status === LotStatus.QUEUED);
+      if (!firstQueued) {
+        throw new Error('No queued player lots remain in this tournament to start live bidding.');
       }
+      activeLot = firstQueued;
+      newlyActivatedLot = true;
+    }
+
+    const updatedAuction = await prisma.$transaction(async (tx) => {
+      if (newlyActivatedLot && activeLot) {
+        await tx.auctionLot.update({
+          where: { id: activeLot.id },
+          data: { status: LotStatus.ACTIVE, startedAt: new Date() }
+        });
+      }
+
+      const savedAuction = await tx.auction.update({
+        where: { id: auctionId },
+        data: {
+          status: AuctionStatus.LIVE,
+          isPaused: false,
+          startedAt: auction.startedAt || new Date(),
+          currentLotId: activeLot?.id || null,
+          version: { increment: 1 }
+        }
+      });
+
+      await tx.tournament.update({
+        where: { id: auction.tournamentId },
+        data: { status: 'LIVE' }
+      });
+
+      await tx.auctionAuditLog.create({
+        data: {
+          auctionId,
+          userId: actorId || null,
+          action: auction.isPaused ? 'AUCTION_RESUMED' : 'AUCTION_STARTED',
+          details: { tournamentId: auction.tournamentId, activeLotId: activeLot?.id || null }
+        }
+      });
+
+      await tx.tournamentAuditLog.create({
+        data: {
+          tournamentId: auction.tournamentId,
+          actorId: actorId || null,
+          action: 'LIVE_AUCTION_STARTED',
+          details: { auctionId, activeLotId: activeLot?.id || null, wasPaused: auction.isPaused }
+        }
+      });
+
+      return savedAuction;
     });
 
     AuctionService.resetTimer(auctionId, activeLot?.id, auction.countdownSeconds || 15);
 
-    return await AuctionService.broadcastSnapshot(auctionId);
+    const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+    try {
+      const io = getIO();
+      io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.AUCTION_STARTED, {
+        auctionId,
+        tournamentId: auction.tournamentId,
+        version: updatedAuction.version
+      });
+    } catch {
+      // Socket server may not be initialized in unit scripts
+    }
+
+    // Non-blocking idempotent chat system events
+    await ChatService.emitSystemEvent({
+      tournamentId: auction.tournamentId,
+      auctionId,
+      eventType: auction.isPaused ? 'AUCTION_RESUMED' : 'AUCTION_STARTED',
+      eventKey: auction.isPaused
+        ? `auction_resumed_${auctionId}_v${updatedAuction.version}`
+        : `auction_started_${auctionId}`,
+      message: auction.isPaused
+        ? `Auction resumed for ${auction.tournament.name}.`
+        : `LIVE AUCTION STARTED — ${auction.tournament.name} is now LIVE!`,
+      metadata: { auctionId, tournamentName: auction.tournament.name }
+    });
+
+    if (newlyActivatedLot && activeLot) {
+      await ChatService.emitSystemEvent({
+        tournamentId: auction.tournamentId,
+        auctionId,
+        eventType: 'PLAYER_NOMINATED',
+        eventKey: `lot_nominated_${activeLot.id}_v${updatedAuction.version}`,
+        message: `On Stage: ${activeLot.player.fullName} (${activeLot.player.playerCategory} · Base ₹${Number(activeLot.basePrice).toLocaleString()}).`,
+        metadata: {
+          lotId: activeLot.id,
+          playerId: activeLot.player.id,
+          playerName: activeLot.player.fullName,
+          category: activeLot.player.playerCategory
+        }
+      });
+    }
+
+    return snapshot ? { ...snapshot, alreadyLive: false } : snapshot;
   }
 
   /**
    * Pause / Resume
    */
   static async togglePause(auctionId: string, shouldPause: boolean) {
-    await prisma.auction.update({
-      where: { id: auctionId },
-      data: {
-        isPaused: shouldPause,
-        version: { increment: 1 }
-      }
+    const updatedAuction = await prisma.$transaction(async (tx) => {
+      const saved = await tx.auction.update({
+        where: { id: auctionId },
+        data: {
+          status: shouldPause ? AuctionStatus.PAUSED : AuctionStatus.LIVE,
+          isPaused: shouldPause,
+          version: { increment: 1 }
+        },
+        select: { id: true, tournamentId: true, version: true }
+      });
+
+      await tx.tournament.update({
+        where: { id: saved.tournamentId },
+        data: { status: shouldPause ? 'PAUSED' : 'LIVE' }
+      });
+
+      return saved;
     });
 
     if (shouldPause) {
@@ -389,7 +506,27 @@ export class AuctionService {
       AuctionService.resumeTimer(auctionId);
     }
 
-    return await AuctionService.broadcastSnapshot(auctionId);
+    const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+    try {
+      const io = getIO();
+      io.to(SOCKET_ROOMS.auction(auctionId)).emit(
+        shouldPause ? SOCKET_EVENTS.AUCTION_PAUSED : SOCKET_EVENTS.AUCTION_RESUMED,
+        { auctionId, version: updatedAuction.version }
+      );
+    } catch {
+      // Ignore if socket server inactive
+    }
+
+    await ChatService.emitSystemEvent({
+      tournamentId: updatedAuction.tournamentId,
+      auctionId,
+      eventType: shouldPause ? 'AUCTION_PAUSED' : 'AUCTION_RESUMED',
+      eventKey: `pause_state_${auctionId}_v${updatedAuction.version}`,
+      message: shouldPause ? 'Auction paused by Auctioneer.' : 'Auction resumed by Auctioneer!',
+      metadata: { isPaused: shouldPause }
+    });
+
+    return snapshot;
   }
 
   /**
@@ -398,12 +535,17 @@ export class AuctionService {
   static async nextPlayer(auctionId: string, specificLotId?: string) {
     const auction = await prisma.auction.findUnique({
       where: { id: auctionId },
-      include: { lots: { orderBy: { sequenceOrder: 'asc' } } }
+      include: {
+        tournament: { select: { id: true, name: true } },
+        lots: {
+          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          orderBy: { sequenceOrder: 'asc' }
+        }
+      }
     });
 
     if (!auction) throw new Error('Auction not found');
 
-    // If there is currently an active lot with no bids, mark it UNSOLD or SKIPPED
     const currentActive = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
     if (currentActive && currentActive.id !== specificLotId) {
       await prisma.auctionLot.update({
@@ -412,7 +554,7 @@ export class AuctionService {
       });
     }
 
-    let nextLot = specificLotId
+    const nextLot = specificLotId
       ? auction.lots.find((l) => l.id === specificLotId)
       : auction.lots.find((l) => l.status === LotStatus.QUEUED);
 
@@ -422,30 +564,84 @@ export class AuctionService {
         data: { status: LotStatus.ACTIVE, startedAt: new Date() }
       });
 
-      await prisma.auction.update({
+      const saved = await prisma.auction.update({
         where: { id: auctionId },
         data: {
+          status: AuctionStatus.LIVE,
+          isPaused: false,
           currentLotId: nextLot.id,
           version: { increment: 1 }
         }
       });
 
       AuctionService.resetTimer(auctionId, nextLot.id, auction.countdownSeconds || 15);
-    } else {
-      // No more players
-      await prisma.auction.update({
-        where: { id: auctionId },
-        data: {
-          status: AuctionStatus.COMPLETED,
-          endedAt: new Date(),
-          version: { increment: 1 }
+      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+
+      if (
+        currentActive?.player?.playerCategory &&
+        nextLot.player?.playerCategory &&
+        currentActive.player.playerCategory !== nextLot.player.playerCategory
+      ) {
+        await ChatService.emitSystemEvent({
+          tournamentId: auction.tournamentId,
+          auctionId,
+          eventType: 'CATEGORY_CHANGED',
+          eventKey: `category_changed_${auctionId}_${nextLot.id}_v${saved.version}`,
+          message: `Category Shift: Entering ${nextLot.player.playerCategory} pool.`,
+          metadata: {
+            fromCategory: currentActive.player.playerCategory,
+            toCategory: nextLot.player.playerCategory
+          }
+        });
+      }
+
+      await ChatService.emitSystemEvent({
+        tournamentId: auction.tournamentId,
+        auctionId,
+        eventType: 'PLAYER_NOMINATED',
+        eventKey: `lot_nominated_${nextLot.id}_v${saved.version}`,
+        message: `Next Player: ${nextLot.player.fullName} (${nextLot.player.playerCategory} · Base ₹${Number(nextLot.basePrice).toLocaleString()}).`,
+        metadata: {
+          lotId: nextLot.id,
+          playerId: nextLot.player.id,
+          playerName: nextLot.player.fullName,
+          category: nextLot.player.playerCategory
         }
       });
 
-      AuctionService.stopTimer(auctionId);
-    }
+      return snapshot;
+    } else {
+      const saved = await prisma.$transaction(async (tx) => {
+        const up = await tx.auction.update({
+          where: { id: auctionId },
+          data: {
+            status: AuctionStatus.COMPLETED,
+            isPaused: false,
+            endedAt: new Date(),
+            version: { increment: 1 }
+          }
+        });
+        await tx.tournament.update({
+          where: { id: auction.tournamentId },
+          data: { status: 'COMPLETED' }
+        });
+        return up;
+      });
 
-    return await AuctionService.broadcastSnapshot(auctionId);
+      AuctionService.stopTimer(auctionId);
+      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+
+      await ChatService.emitSystemEvent({
+        tournamentId: auction.tournamentId,
+        auctionId,
+        eventType: 'AUCTION_COMPLETED',
+        eventKey: `auction_completed_${auctionId}_v${saved.version}`,
+        message: `Auction Completed! All lots in ${auction.tournament.name} have concluded.`,
+        metadata: { auctionId }
+      });
+
+      return snapshot;
+    }
   }
 
   /**
@@ -472,6 +668,7 @@ export class AuctionService {
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
         include: {
+          player: { select: { id: true, fullName: true, playerCategory: true } },
           bids: {
             where: { isReversed: false },
             orderBy: { sequenceNumber: 'desc' },
@@ -574,12 +771,52 @@ export class AuctionService {
         }
       });
 
-      return newBid;
-    }).then(async (newBid) => {
+      return {
+        newBid,
+        tournamentId: auction.tournamentId,
+        playerName: lot.player?.fullName || 'Player',
+        previousHighestTeamId: highestBid?.teamId || null
+      };
+    }).then(async (txRes) => {
+      const { newBid, tournamentId, playerName, previousHighestTeamId } = txRes;
       // Reset countdown to 15s after successful bid
       AuctionService.resetTimer(auctionId, lotId, 15);
       // Broadcast updated snapshot to all rooms
       await AuctionService.broadcastSnapshot(auctionId);
+
+      // Non-blocking confirmed chat timeline updates
+      await ChatService.emitSystemEvent({
+        tournamentId,
+        auctionId,
+        eventType: 'BID_RECORDED',
+        eventKey: `bid_${newBid.id}`,
+        message: `Bid Recorded: ${newBid.team.name} bid ₹${Number(newBid.bidAmount).toLocaleString()} for ${playerName}.`,
+        metadata: {
+          bidId: newBid.id,
+          lotId,
+          teamId,
+          teamName: newBid.team.name,
+          bidAmount: Number(newBid.bidAmount)
+        }
+      });
+
+      if (previousHighestTeamId !== teamId) {
+        await ChatService.emitSystemEvent({
+          tournamentId,
+          auctionId,
+          eventType: 'LEADING_FRANCHISE_CHANGED',
+          eventKey: `lead_${newBid.id}`,
+          message: `Lead Changed: ${newBid.team.name} now leads for ${playerName} at ₹${Number(newBid.bidAmount).toLocaleString()}.`,
+          metadata: {
+            bidId: newBid.id,
+            lotId,
+            teamId,
+            teamName: newBid.team.name,
+            previousTeamId: previousHighestTeamId
+          }
+        });
+      }
+
       return newBid;
     });
   }
@@ -702,11 +939,31 @@ export class AuctionService {
         data: { version: { increment: 1 } }
       });
 
-      return purchase;
-    }).then(async (purchase) => {
+      return {
+        purchase,
+        tournamentId: auction.tournamentId,
+        playerName: lot.player.fullName,
+        teamName: team.name,
+        salePrice: Number(salePrice)
+      };
+    }).then(async (txRes) => {
       AuctionService.stopTimer(auctionId);
       await AuctionService.broadcastSnapshot(auctionId);
-      return purchase;
+      await ChatService.emitSystemEvent({
+        tournamentId: txRes.tournamentId,
+        auctionId,
+        eventType: 'SOLD',
+        eventKey: `sold_${txRes.purchase.id}`,
+        message: `SOLD! ${txRes.playerName} sold to ${txRes.teamName} for ₹${txRes.salePrice.toLocaleString()}!`,
+        metadata: {
+          purchaseId: txRes.purchase.id,
+          lotId,
+          playerName: txRes.playerName,
+          teamName: txRes.teamName,
+          salePrice: txRes.salePrice
+        }
+      });
+      return txRes.purchase;
     });
   }
 
@@ -714,10 +971,10 @@ export class AuctionService {
    * Mark Lot as UNSOLD
    */
   static async markUnsold(auctionId: string, lotId: string) {
-    await prisma.$transaction(async (tx) => {
+    const txRes = await prisma.$transaction(async (tx) => {
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
-        select: { id: true, auctionId: true, status: true }
+        include: { player: { select: { fullName: true } } }
       });
 
       if (!lot || lot.auctionId !== auctionId) {
@@ -735,14 +992,32 @@ export class AuctionService {
         }
       });
 
-      await tx.auction.update({
+      const updatedAuction = await tx.auction.update({
         where: { id: auctionId },
-        data: { version: { increment: 1 } }
+        data: { version: { increment: 1 } },
+        select: { tournamentId: true, version: true }
       });
+
+      return {
+        tournamentId: updatedAuction.tournamentId,
+        playerName: lot.player?.fullName || 'Player',
+        version: updatedAuction.version
+      };
     });
 
     AuctionService.stopTimer(auctionId);
-    return await AuctionService.broadcastSnapshot(auctionId);
+    const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+
+    await ChatService.emitSystemEvent({
+      tournamentId: txRes.tournamentId,
+      auctionId,
+      eventType: 'UNSOLD',
+      eventKey: `unsold_${lotId}_v${txRes.version}`,
+      message: `UNSOLD: ${txRes.playerName} received no winning sale and is marked UNSOLD.`,
+      metadata: { lotId, playerName: txRes.playerName }
+    });
+
+    return snapshot;
   }
 
   /**
@@ -753,6 +1028,7 @@ export class AuctionService {
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
         include: {
+          player: { select: { fullName: true } },
           purchases: {
             where: { isReversed: false },
             orderBy: { soldAt: 'desc' },
@@ -872,17 +1148,27 @@ export class AuctionService {
         }
       });
 
-      await tx.auction.update({
+      const updatedAuction = await tx.auction.update({
         where: { id: auctionId },
         data: {
           currentLotId: lot.id,
           status: AuctionStatus.LIVE,
           version: { increment: 1 }
-        }
+        },
+        select: { tournamentId: true, version: true }
+      });
+
+      await tx.tournament.update({
+        where: { id: updatedAuction.tournamentId },
+        data: { status: 'LIVE' }
       });
 
       return {
-        reversedPurchaseId: reversedType === 'SOLD_REVERSED' ? activePurchase?.id || null : null
+        reversedPurchaseId: reversedType === 'SOLD_REVERSED' ? activePurchase?.id || null : null,
+        reversedType,
+        tournamentId: updatedAuction.tournamentId,
+        playerName: lot.player?.fullName || 'Player',
+        version: updatedAuction.version
       };
     }).then(async (res) => {
       if (res?.reversedPurchaseId) {
@@ -890,7 +1176,18 @@ export class AuctionService {
         await PosterService.invalidateReversedPoster(res.reversedPurchaseId);
       }
       AuctionService.resetTimer(auctionId, lotId, 15);
-      return await AuctionService.broadcastSnapshot(auctionId);
+      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+
+      await ChatService.emitSystemEvent({
+        tournamentId: res.tournamentId,
+        auctionId,
+        eventType: 'TRANSACTION_REVERSED',
+        eventKey: `reversed_${lotId}_v${res.version}`,
+        message: `Transaction Reversed: ${res.playerName} (${res.reversedType.replace(/_/g, ' ')}) — "${reason}".`,
+        metadata: { lotId, reversedType: res.reversedType, reason }
+      });
+
+      return snapshot;
     });
   }
 }

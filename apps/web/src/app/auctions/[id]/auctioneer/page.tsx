@@ -57,6 +57,7 @@ import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { SoldPoster } from '@/components/ui/SoldPoster';
 import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
+import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 
 // Default sponsor configuration (can be extended dynamically)
 const SPONSORS = [
@@ -1461,6 +1462,22 @@ export default function AuctioneerConsolePage() {
             </div>
           </div>
         </main>
+
+        {/* ======================================================== */}
+        {/* SHARED LIVE TOURNAMENT CHAT DRAWER (COLLAPSIBLE)         */}
+        {/* ======================================================== */}
+        {snapshot?.tournamentId && (
+          <section className="mt-4">
+            <SharedLiveChat
+              tournamentId={snapshot.tournamentId}
+              tournamentName={snapshot.tournamentName}
+              auctionId={auctionId}
+              mode="HOST"
+              collapsible={true}
+              defaultExpanded={false}
+            />
+          </section>
+        )}
 
         {/* ======================================================== */}
         {/* 4. DEDICATED SPONSORS SECTION — BELOW DASHBOARD         */}

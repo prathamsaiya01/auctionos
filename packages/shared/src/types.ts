@@ -176,3 +176,48 @@ export interface AuctionRealtimeEvent<T = any> {
   type: string;
   payload: T;
 }
+
+export type ChatMessageType = 'USER_MESSAGE' | 'SYSTEM_EVENT' | 'ANNOUNCEMENT';
+export type ChatSenderRole = 'HOST' | 'OWNER' | 'AUDIENCE' | 'SYSTEM';
+
+export type ChatSystemEventType =
+  | 'AUCTION_STARTED'
+  | 'CATEGORY_CHANGED'
+  | 'PLAYER_NOMINATED'
+  | 'BID_RECORDED'
+  | 'LEADING_FRANCHISE_CHANGED'
+  | 'SOLD'
+  | 'UNSOLD'
+  | 'TRANSACTION_REVERSED'
+  | 'AUCTION_PAUSED'
+  | 'AUCTION_RESUMED'
+  | 'AUCTION_COMPLETED'
+  | 'CHAT_ENABLED'
+  | 'CHAT_DISABLED'
+  | 'ANNOUNCEMENT';
+
+export interface ChatMessageItem {
+  id: string;
+  tournamentId: string;
+  auctionId?: string | null;
+  senderType: ChatMessageType;
+  senderRole: ChatSenderRole;
+  senderUserId?: string | null;
+  guestSessionId?: string | null;
+  senderName: string;
+  senderSubLabel?: string | null;
+  message: string;
+  eventType?: ChatSystemEventType | string | null;
+  eventKey?: string | null;
+  metadata?: Record<string, any> | null;
+  isPinned?: boolean;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface ChatRoomState {
+  tournamentId: string;
+  isChatEnabled: boolean;
+  slowModeSeconds: number;
+  pinnedAnnouncement?: ChatMessageItem | null;
+}

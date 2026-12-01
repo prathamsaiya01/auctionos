@@ -29,7 +29,17 @@ export const SOCKET_EVENTS = {
   CONNECTION_STATUS: 'connection:status',
 
   // Notifications
-  NOTIFICATION_SENT: 'notification:sent'
+  NOTIFICATION_SENT: 'notification:sent',
+
+  // Shared Live Tournament Chat
+  CHAT_JOIN: 'chat:join',
+  CHAT_JOINED: 'chat:joined',
+  CHAT_LEAVE: 'chat:leave',
+  CHAT_MESSAGE: 'chat:message',
+  CHAT_SYSTEM_EVENT: 'chat:system_event',
+  CHAT_MESSAGE_DELETED: 'chat:message:deleted',
+  CHAT_STATE_UPDATED: 'chat:state:updated',
+  CHAT_ERROR: 'chat:error'
 } as const;
 
 export const DEFAULT_BID_TIERS = [
@@ -42,6 +52,7 @@ export const DEFAULT_BID_TIERS = [
 
 export const SOCKET_ROOMS = {
   tournament: (tournamentId: string) => `tournament:${tournamentId}`,
+  tournamentChat: (tournamentId: string) => `tournament:${tournamentId}:chat`,
   auction: (auctionId: string) => `auction:${auctionId}`,
   auctionPublic: (auctionId: string) => `auction:${auctionId}:public`,
   auctionAdmins: (auctionId: string) => `auction:${auctionId}:admins`,

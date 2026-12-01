@@ -1,0 +1,213 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { api } from '@/lib/api';
+import { X, MessageSquare, Sparkles, ShieldCheck, ArrowRight } from 'lucide-react';
+
+export interface GuestChatSession {
+  guestToken: string;
+  guestSessionId: string;
+  tournamentId: string;
+  displayName: string;
+}
+
+export function getGuestSessionStorageKey(tournamentId: string): string {
+  return `auctionos_guest_session_${tournamentId}`;
+}
+
+export function loadStoredGuestSession(tournamentId: string): GuestChatSession | null {
+  if (typeof window === 'undefined' || !tournamentId) return null;
+  try {
+    const key = getGuestSessionStorageKey(tournamentId);
+    const raw = window.sessionStorage.getItem(key) || window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.guestToken && parsed?.displayName && parsed?.tournamentId === tournamentId) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredGuestSession(session: GuestChatSession): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = getGuestSessionStorageKey(session.tournamentId);
+    const serialized = JSON.stringify(session);
+    window.sessionStorage.setItem(key, serialized);
+    window.localStorage.setItem(key, serialized);
+    window.localStorage.setItem('auctionos_guest_last_name', session.displayName);
+  } catch {
+    // Ignore private mode quota errors gracefully
+  }
+}
+
+interface GuestJoinModalProps {
+  isOpen: boolean;
+  tournamentId: string;
+  tournamentName?: string;
+  existingSession?: GuestChatSession | null;
+  onClose?: () => void;
+  onJoined: (session: GuestChatSession) => void;
+}
+
+export function GuestJoinModal({
+  isOpen,
+  tournamentId,
+  tournamentName,
+  existingSession,
+  onClose,
+  onJoined
+}: GuestJoinModalProps) {
+  const [displayName, setDisplayName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setError(null);
+    if (existingSession?.displayName) {
+      setDisplayName(existingSession.displayName);
+    } else if (typeof window !== 'undefined') {
+      const remembered = window.localStorage.getItem('auctionos_guest_last_name');
+      if (remembered) setDisplayName(remembered);
+    }
+  }, [isOpen, existingSession?.displayName]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (/[\u0000-\u001F\u007F]/.test(displayName)) {
+      setError('Display name cannot contain control characters.');
+      return;
+    }
+    if (/[<>]/.test(displayName)) {
+      setError('Display name cannot contain < or > characters.');
+      return;
+    }
+    const normalized = displayName.trim().replace(/\s+/g, ' ');
+    if (normalized.length < 2) {
+      setError('Please enter at least 2 characters for your display name.');
+      return;
+    }
+    if (normalized.length > 30) {
+      setError('Display name cannot exceed 30 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res: any = await api.post('/chat/guest-session', {
+        tournamentId,
+        displayName: normalized,
+        existingGuestToken: existingSession?.guestToken
+      });
+
+      const sessionData: GuestChatSession = {
+        guestToken: res.data.guestToken,
+        guestSessionId: res.data.guestSessionId,
+        tournamentId: res.data.tournamentId,
+        displayName: res.data.displayName
+      };
+
+      saveStoredGuestSession(sessionData);
+      onJoined(sessionData);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to start guest session. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="guest-join-modal-title"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-[#071836] border border-blue-400/35 shadow-[0_24px_80px_rgba(2,13,37,0.9)] overflow-hidden text-white">
+        {/* Top Accent Strip */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#1677FF] via-[#F5C65A] to-[#FF183D]" />
+
+        <div className="p-6 sm:p-7 space-y-5 relative">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close guest join modal"
+              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="space-y-2 pr-6">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-400/30 text-[10px] font-black uppercase tracking-wider text-sky-300">
+              <Sparkles className="w-3 h-3 text-[#F5C65A]" />
+              <span>{tournamentName || 'Live Cricket Auction'}</span>
+            </div>
+
+            <h2 id="guest-join-modal-title" className="text-2xl font-black tracking-tight text-white">
+              Welcome to AuctionOS
+            </h2>
+            <p className="text-xs sm:text-sm text-[#AFC4E4] leading-relaxed">
+              Enter your name to join live auction view &amp; chat
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="guest-display-name-input"
+                className="block text-[11px] font-black uppercase tracking-wider text-sky-300 mb-1.5"
+              >
+                Your Name
+              </label>
+              <input
+                id="guest-display-name-input"
+                type="text"
+                autoFocus
+                maxLength={30}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="e.g. Rahul Sharma"
+                className="w-full px-4 py-3 rounded-2xl bg-[#041024] border border-blue-500/35 focus:border-[#1677FF] focus:outline-none text-sm font-bold text-white placeholder-slate-500"
+              />
+              <div className="flex items-center justify-between mt-1.5 text-[10px] text-slate-400 font-medium">
+                <span>2–30 characters · Visible in shared tournament chat</span>
+                <span className="tabular-nums">{displayName.trim().length}/30</span>
+              </div>
+            </div>
+
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs font-bold text-rose-200">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 disabled:opacity-60 text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>{submitting ? 'Joining Live Arena...' : 'Join Live Auction'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+
+          <div className="pt-2 border-t border-white/10 flex items-center justify-center gap-2 text-[11px] font-semibold text-emerald-300/90">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>No account or password required.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

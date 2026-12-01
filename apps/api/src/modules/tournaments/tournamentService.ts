@@ -207,12 +207,7 @@ export class TournamentService {
       });
 
       if (primaryAuction) {
-        if (toStage === 'LIVE') {
-          await tx.auction.update({
-            where: { id: primaryAuction.id },
-            data: { status: AuctionStatus.LIVE, isPaused: false, startedAt: new Date() }
-          });
-        } else if (toStage === 'PAUSED') {
+        if (toStage === 'PAUSED') {
           await tx.auction.update({
             where: { id: primaryAuction.id },
             data: { status: AuctionStatus.PAUSED, isPaused: true }
@@ -238,7 +233,66 @@ export class TournamentService {
       return t;
     });
 
+    if (toStage === 'LIVE' && primaryAuction) {
+      const { AuctionService } = await import('../auctions/auctionService');
+      await AuctionService.startAuction(primaryAuction.id, actorId);
+    }
+
     return updated;
+  }
+
+  /**
+   * Canonical entry point to Start Live Auction from Host Dashboard, Overview, or Setup Wizard.
+   * Ensures tournament & auction readiness, syncs lifecycle states atomically, emits Socket snapshot + chat event.
+   */
+  static async startLiveAuction(tournamentId: string, actorId: string) {
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      include: {
+        settings: true,
+        auctions: { orderBy: { createdAt: 'asc' }, take: 1 }
+      }
+    });
+
+    if (!tournament) {
+      throw new Error('Tournament not found.');
+    }
+
+    const stage = normalizeLifecycleStage(tournament.status);
+    if (stage === 'ARCHIVED') {
+      throw new Error('Archived tournaments cannot be started. Restore the tournament first.');
+    }
+    if (stage === 'COMPLETED') {
+      throw new Error('Completed tournament auctions cannot be restarted.');
+    }
+
+    let primaryAuction = tournament.auctions[0];
+    if (!primaryAuction) {
+      primaryAuction = await prisma.auction.create({
+        data: {
+          tournamentId,
+          name: `${tournament.name} Auction`,
+          mode: 'HYBRID',
+          currency: tournament.currency || 'INR',
+          rules: {
+            create: {
+              minSquadLimit: tournament.settings?.minSquadLimit || 11,
+              maxSquadLimit: tournament.settings?.maxSquadLimit || 15
+            }
+          }
+        }
+      });
+    }
+
+    const { AuctionService } = await import('../auctions/auctionService');
+    const snapshot = await AuctionService.startAuction(primaryAuction.id, actorId);
+
+    return {
+      tournamentId,
+      auctionId: primaryAuction.id,
+      alreadyLive: Boolean((snapshot as any)?.alreadyLive),
+      snapshot
+    };
   }
 
   /**

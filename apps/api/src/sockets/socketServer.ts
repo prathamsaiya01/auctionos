@@ -164,6 +164,125 @@ export function setupSocketServer(httpServer: HttpServer): Server {
       }
     });
 
+    // Shared Tournament Chat Room Join (Host, Franchise Owners, and Named Guests)
+    socket.on(
+      SOCKET_EVENTS.CHAT_JOIN,
+      async (
+        data: { tournamentId: string; auctionId?: string; guestToken?: string },
+        ack?: (res: any) => void
+      ) => {
+        try {
+          const tournamentId = data?.tournamentId;
+          if (!tournamentId || typeof tournamentId !== 'string') {
+            ack?.({ ok: false, error: 'tournamentId is required.' });
+            return;
+          }
+
+          const tournament = await prisma.tournament.findUnique({
+            where: { id: tournamentId },
+            select: {
+              id: true,
+              isPublic: true,
+              status: true,
+              createdById: true
+            }
+          });
+
+          if (!tournament) {
+            ack?.({ ok: false, error: 'Tournament not found.' });
+            return;
+          }
+
+          const isPublicOpen =
+            tournament.isPublic &&
+            tournament.status !== 'DRAFT' &&
+            tournament.status !== 'ARCHIVED';
+
+          if (!isPublicOpen) {
+            // Private/draft tournament requires verified member/host session
+            if (!socket.user || socket.user.id === 'anonymous') {
+              ack?.({ ok: false, error: 'This tournament chat is private.' });
+              return;
+            }
+            const { ChatService } = await import('../modules/chat/chatService');
+            try {
+              await ChatService.resolveParticipantIdentity({
+                tournamentId: tournament.id,
+                authUser: socket.user
+              });
+            } catch (authErr: any) {
+              ack?.({ ok: false, error: authErr.message || 'Access denied.' });
+              return;
+            }
+          }
+
+          socket.join(SOCKET_ROOMS.tournament(tournament.id));
+          socket.join(SOCKET_ROOMS.tournamentChat(tournament.id));
+
+          const { ChatService } = await import('../modules/chat/chatService');
+          const history = await ChatService.getHistory({ tournamentId: tournament.id, limit: 50 });
+
+          const joinPayload = {
+            tournamentId: tournament.id,
+            ...history
+          };
+          socket.emit(SOCKET_EVENTS.CHAT_JOINED, joinPayload);
+          ack?.({ ok: true, ...joinPayload });
+        } catch (err: any) {
+          console.error('[Socket] CHAT_JOIN failed:', err);
+          ack?.({ ok: false, error: err?.message || 'Unable to join tournament chat.' });
+        }
+      }
+    );
+
+    socket.on(SOCKET_EVENTS.CHAT_LEAVE, (data: { tournamentId: string }) => {
+      if (data?.tournamentId) {
+        socket.leave(SOCKET_ROOMS.tournamentChat(data.tournamentId));
+      }
+    });
+
+    socket.on(
+      SOCKET_EVENTS.CHAT_MESSAGE,
+      async (
+        data: {
+          tournamentId: string;
+          auctionId?: string;
+          message: string;
+          guestToken?: string;
+          asAnnouncement?: boolean;
+        },
+        ack?: (res: any) => void
+      ) => {
+        try {
+          if (!data?.tournamentId) {
+            ack?.({ ok: false, error: 'tournamentId is required.' });
+            return;
+          }
+
+          const { ChatService } = await import('../modules/chat/chatService');
+          const identity = await ChatService.resolveParticipantIdentity({
+            tournamentId: data.tournamentId,
+            authUser: socket.user && socket.user.id !== 'anonymous' ? socket.user : null,
+            guestToken: data.guestToken || (socket.handshake.auth?.guestToken as string | undefined)
+          });
+
+          const saved = await ChatService.sendUserMessage({
+            tournamentId: data.tournamentId,
+            auctionId: data.auctionId || null,
+            identity,
+            rawMessage: data.message,
+            asAnnouncement: Boolean(data.asAnnouncement)
+          });
+
+          ack?.({ ok: true, message: saved });
+        } catch (err: any) {
+          const msg = err?.message || 'Unable to send chat message.';
+          socket.emit(SOCKET_EVENTS.CHAT_ERROR, { message: msg, tournamentId: data?.tournamentId });
+          ack?.({ ok: false, error: msg });
+        }
+      }
+    );
+
     socket.on('disconnect', (reason) => {
       console.log(`[Socket] Disconnected: ${socket.id} (${reason})`);
     });

@@ -13,6 +13,12 @@ import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
 import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparison';
 import { PublicAuctionResults } from '@/components/public/PublicAuctionResults';
 import { PublicPosterPreviewModal } from '@/components/public/PublicPosterPreviewModal';
+import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import {
+  GuestJoinModal,
+  GuestChatSession,
+  loadStoredGuestSession
+} from '@/components/chat/GuestJoinModal';
 import {
   PlayerShowcaseModal,
   getVisiblePlayerStats
@@ -48,6 +54,8 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   const [selectedTeamForModal, setSelectedTeamForModal] = useState<any | null>(null);
   const [selectedPosterData, setSelectedPosterData] = useState<SoldPosterData | null>(null);
   const [selectedPlayerProfile, setSelectedPlayerProfile] = useState<any | null>(null);
+  const [showGuestModal, setShowGuestModal] = useState(false);
+  const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
 
   const { data: tournament, error: tournamentError, isLoading } = useQuery({
     queryKey: ['public-tournament-detail', tournamentId],
@@ -65,6 +73,12 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   useEffect(() => {
     if (auctionId) initSocket(auctionId);
   }, [auctionId, initSocket]);
+
+  useEffect(() => {
+    if (resolvedId) {
+      setGuestSession(loadStoredGuestSession(resolvedId));
+    }
+  }, [resolvedId]);
 
   useEffect(() => {
     if (!socketSnapshot?.version || !resolvedId) return;
@@ -204,27 +218,42 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
     <div className="min-h-screen bg-[#041024] text-white">
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#041024]/90 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-[3.75rem] py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <AuctionOSLogo variant="color" size="sm" />
             <span className="text-white/20 hidden sm:inline">|</span>
-            <Link href="/leagues" className="text-xs font-bold text-blue-300 hover:text-white flex items-center gap-1 shrink-0">
+            <Link href="/leagues" className="text-[11px] sm:text-xs font-bold text-blue-300 hover:text-white flex items-center gap-1 shrink-0 whitespace-nowrap">
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>All Public Tournaments</span>
+              <span className="hidden sm:inline">All Public Tournaments</span>
+              <span className="sm:hidden">Directory</span>
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+            {resolvedId && (
+              <button
+                type="button"
+                onClick={() => setShowGuestModal(true)}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="max-w-[110px] sm:max-w-[160px] truncate">
+                  {guestSession ? `Guest: ${guestSession.displayName}` : 'Continue as Guest'}
+                </span>
+              </button>
+            )}
             {auctionId && (
               <Link
                 href={`/display/${auctionId}`}
                 target="_blank"
-                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-black flex items-center gap-1.5"
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap"
               >
-                <Tv className="w-3.5 h-3.5 text-amber-400" /> 4K Stream
+                <Tv className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="hidden sm:inline">4K Stream</span>
+                <span className="sm:hidden">TV</span>
               </Link>
             )}
-            <Link href="/owner/login" className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-black">
-              Owner Sign In
+            <Link href="/owner/login" className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-[11px] sm:text-xs font-black whitespace-nowrap">
+              Owner
             </Link>
           </div>
         </div>
@@ -322,6 +351,34 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
             ) : (
               <p className="text-sm text-slate-300">No active player currently on stage. Review squads, purse standings, and results below.</p>
             )}
+
+            {resolvedId && (
+              <SharedLiveChat
+                tournamentId={resolvedId}
+                tournamentName={tournament.name}
+                auctionId={auctionId}
+                mode="AUDIENCE"
+                collapsible={true}
+                defaultExpanded={true}
+                guestSessionOverride={guestSession}
+                onGuestSessionUpdated={(s) => setGuestSession(s)}
+              />
+            )}
+          </section>
+        )}
+
+        {!snapshot && resolvedId && (
+          <section id="live-chat" className="rounded-3xl bg-[#071836] border border-blue-500/25 p-6 sm:p-8 space-y-4">
+            <SharedLiveChat
+              tournamentId={resolvedId}
+              tournamentName={tournament.name}
+              auctionId={auctionId}
+              mode="AUDIENCE"
+              collapsible={true}
+              defaultExpanded={true}
+              guestSessionOverride={guestSession}
+              onGuestSessionUpdated={(s) => setGuestSession(s)}
+            />
           </section>
         )}
 
@@ -517,6 +574,20 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         showcaseConfig={showcaseConfig}
         customFields={customFields}
       />
+
+      {resolvedId && (
+        <GuestJoinModal
+          isOpen={showGuestModal}
+          tournamentId={resolvedId}
+          tournamentName={tournament.name}
+          existingSession={guestSession}
+          onClose={() => setShowGuestModal(false)}
+          onJoined={(session) => {
+            setGuestSession(session);
+            setShowGuestModal(false);
+          }}
+        />
+      )}
     </div>
   );
 }

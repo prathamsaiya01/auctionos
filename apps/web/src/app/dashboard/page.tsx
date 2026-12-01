@@ -31,7 +31,9 @@ import {
   Clock,
   Layers,
   Globe,
-  Lock
+  Lock,
+  Play,
+  AlertCircle
 } from 'lucide-react';
 
 const STAGE_TABS = [
@@ -55,6 +57,7 @@ export default function DashboardPage() {
   const [dupCopyTeams, setDupCopyTeams] = useState(false);
   const [dupCopyPlayers, setDupCopyPlayers] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: tournamentsData, isLoading, refetch } = useQuery({
     queryKey: ['tournaments', stageTab],
@@ -107,6 +110,7 @@ export default function DashboardPage() {
   const handleArchiveOrRestore = async (t: any) => {
     const isArchived = t.lifecycleStage === 'ARCHIVED' || t.status === 'ARCHIVED';
     setBusyId(t.id);
+    setActionError(null);
     try {
       await api.post(`/tournaments/${t.id}/lifecycle`, {
         targetStatus: isArchived ? 'UPCOMING' : 'ARCHIVED',
@@ -114,7 +118,22 @@ export default function DashboardPage() {
       });
       refetch();
     } catch (err: any) {
-      alert(err.message || 'Lifecycle update failed.');
+      setActionError(err.message || 'Lifecycle update failed.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStartLiveAuction = async (t: any) => {
+    setBusyId(t.id);
+    setActionError(null);
+    try {
+      const res: any = await api.post(`/tournaments/${t.id}/start-live`, {});
+      const targetAuctionId = res?.data?.auctionId || t.auctions?.[0]?.id || primaryAuctionId;
+      await refetch();
+      router.push(`/auctions/${targetAuctionId}/auctioneer`);
+    } catch (err: any) {
+      setActionError(err?.message || `Unable to start live auction for "${t.name}".`);
     } finally {
       setBusyId(null);
     }
@@ -196,6 +215,22 @@ export default function DashboardPage() {
           </div>
 
           {/* Stage Filter Strip */}
+          {actionError && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>{actionError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="text-rose-700 hover:text-rose-900 underline shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
             <div className="flex flex-wrap gap-1.5">
               {STAGE_TABS.map((tab) => (
@@ -309,6 +344,31 @@ export default function DashboardPage() {
                           <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${progress.percent}%` }} />
                         </div>
                       </div>
+
+                      {/* Start / Enter Live Auction Primary Host Action */}
+                      {!isOwner && stage !== 'COMPLETED' && stage !== 'ARCHIVED' && (
+                        <button
+                          type="button"
+                          disabled={busyId === tournament.id}
+                          onClick={() => handleStartLiveAuction(tournament)}
+                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 ${
+                            stage === 'LIVE'
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              : 'bg-gradient-to-r from-[#D40026] to-[#FF183D] hover:from-red-700 hover:to-red-600 text-white'
+                          }`}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>
+                            {busyId === tournament.id
+                              ? 'Starting Live Auction...'
+                              : stage === 'LIVE'
+                                ? 'Live Now · Open Console'
+                                : stage === 'PAUSED'
+                                  ? 'Resume Live Auction'
+                                  : 'Start Live Auction'}
+                          </span>
+                        </button>
+                      )}
 
                       {/* Live Consoles Strip */}
                       <div className="grid grid-cols-3 gap-1.5">

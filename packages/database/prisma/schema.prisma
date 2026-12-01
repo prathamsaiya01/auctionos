@@ -241,6 +241,8 @@ model Tournament {
   auctions        Auction[]
   excelImports    ExcelImport[]
   notifications   Notification[]
+  chatMessages    TournamentChatMessage[]
+  chatMutes       TournamentChatMute[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -265,6 +267,8 @@ model TournamentSettings {
   requireConsentForSMS   Boolean    @default(true)
   showPriceInPublic      Boolean    @default(true)
   autoNotifySold         Boolean    @default(true)
+  isChatEnabled          Boolean    @default(true)
+  slowModeSeconds        Int        @default(0)
 
   tournament             Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
 }
@@ -778,4 +782,51 @@ model IdempotencyKey {
   createdAt       DateTime     @default(now())
 
   @@index([createdAt])
+}
+
+model TournamentChatMessage {
+  id              String     @id @default(uuid())
+  tournamentId    String
+  auctionId       String?
+  senderType      String     @default("USER_MESSAGE") // USER_MESSAGE, SYSTEM_EVENT, ANNOUNCEMENT
+  senderRole      String     @default("AUDIENCE") // HOST, OWNER, AUDIENCE, SYSTEM
+  senderUserId    String?
+  guestSessionId  String?
+  senderName      String
+  senderSubLabel  String?
+  message         String
+  eventType       String?    // AUCTION_STARTED, CATEGORY_CHANGED, PLAYER_NOMINATED, BID_RECORDED, LEADING_FRANCHISE_CHANGED, SOLD, UNSOLD, TRANSACTION_REVERSED, AUCTION_PAUSED, AUCTION_RESUMED, AUCTION_COMPLETED
+  eventKey        String?
+  metadataJson    Json?
+  isPinned        Boolean    @default(false)
+  isDeleted       Boolean    @default(false)
+  deletedAt       DateTime?
+  deletedById     String?
+  createdAt       DateTime   @default(now())
+
+  tournament      Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, eventKey])
+  @@index([tournamentId, createdAt])
+  @@index([tournamentId, isDeleted, createdAt])
+}
+
+model TournamentChatMute {
+  id                   String     @id @default(uuid())
+  tournamentId         String
+  targetUserId         String?
+  targetGuestSessionId String?
+  targetDisplayName    String
+  mutedById            String?
+  reason               String?
+  expiresAt            DateTime?
+  isActive             Boolean    @default(true)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  tournament           Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId, isActive])
+  @@index([tournamentId, targetGuestSessionId])
+  @@index([tournamentId, targetUserId])
 }

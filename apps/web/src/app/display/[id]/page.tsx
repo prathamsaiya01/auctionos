@@ -21,7 +21,8 @@ import {
   Tv,
   Pause,
   Volume2,
-  VolumeX
+  VolumeX,
+  MessageSquare
 } from 'lucide-react';
 import { AuctionStatus } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
@@ -32,6 +33,12 @@ import {
   SoldCelebrationData
 } from '@/components/ui/SoldCelebrationOverlay';
 import { playSoldSound } from '@/lib/audioEffects';
+import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import {
+  GuestJoinModal,
+  GuestChatSession,
+  loadStoredGuestSession
+} from '@/components/chat/GuestJoinModal';
 
 export default function PublicAuctionDisplayPage() {
   const params = useParams();
@@ -41,8 +48,17 @@ export default function PublicAuctionDisplayPage() {
   const [countdown, setCountdown] = useState<number>(15);
   const [isSoundMuted, setIsSoundMuted] = useState(false);
   const [soldCelebration, setSoldCelebration] = useState<SoldCelebrationData | null>(null);
+  const [showLiveChat, setShowLiveChat] = useState(false);
+  const [showGuestModal, setShowGuestModal] = useState(false);
+  const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
   const hydratedSoldBaselineRef = useRef<boolean>(false);
   const celebratedPurchaseIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (snapshot?.tournamentId) {
+      setGuestSession(loadStoredGuestSession(snapshot.tournamentId));
+    }
+  }, [snapshot?.tournamentId]);
 
   useEffect(() => {
     if (auctionId) {
@@ -247,6 +263,23 @@ export default function PublicAuctionDisplayPage() {
               </>
             )}
           </div>
+
+          {snapshot?.tournamentId && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!guestSession) {
+                  setShowGuestModal(true);
+                } else {
+                  setShowLiveChat((v) => !v);
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#1677FF]/25 hover:bg-[#1677FF]/40 border border-blue-400/40 text-xs font-black text-sky-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{guestSession ? (showLiveChat ? 'Hide Chat' : `Live Chat (${guestSession.displayName})`) : 'Join as Guest'}</span>
+            </button>
+          )}
 
           <button
             onClick={() => setIsSoundMuted(!isSoundMuted)}
@@ -552,6 +585,37 @@ export default function PublicAuctionDisplayPage() {
         variant="broadcast"
         onDismiss={() => setSoldCelebration(null)}
       />
+
+      {/* Toggleable Audience Live Chat Drawer (keeps projector clean by default) */}
+      {snapshot?.tournamentId && showLiveChat && (
+        <div className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] sm:w-[400px] shadow-2xl">
+          <SharedLiveChat
+            tournamentId={snapshot.tournamentId}
+            tournamentName={snapshot.tournamentName}
+            auctionId={auctionId}
+            mode="AUDIENCE"
+            collapsible={true}
+            defaultExpanded={true}
+            guestSessionOverride={guestSession}
+            onGuestSessionUpdated={(s) => setGuestSession(s)}
+          />
+        </div>
+      )}
+
+      {snapshot?.tournamentId && (
+        <GuestJoinModal
+          isOpen={showGuestModal}
+          tournamentId={snapshot.tournamentId}
+          tournamentName={snapshot.tournamentName}
+          existingSession={guestSession}
+          onClose={() => setShowGuestModal(false)}
+          onJoined={(s) => {
+            setGuestSession(s);
+            setShowGuestModal(false);
+            setShowLiveChat(true);
+          }}
+        />
+      )}
     </div>
   );
 }

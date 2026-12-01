@@ -374,6 +374,25 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
     }
   };
 
+  const handleStartLiveFromWizard = async () => {
+    if (!tournamentId) return;
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const res: any = await api.post(`/tournaments/${tournamentId}/start-live`, {});
+      const targetAuctionId = res?.data?.auctionId || detailData?.auctions?.[0]?.id;
+      if (targetAuctionId) {
+        router.push(`/auctions/${targetAuctionId}/auctioneer`);
+      } else {
+        router.push(`/tournaments/${tournamentId}`);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Unable to start live auction.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* 6-Step Progress Stepper */}
@@ -1002,6 +1021,15 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 icon={<Rocket className="w-4 h-4" />}
               >
                 {saving ? 'Publishing...' : 'Publish Tournament (UPCOMING)'}
+              </Button>
+              <Button
+                variant="primary"
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={saving || !detailData?.validation?.isReadyToPublish}
+                onClick={handleStartLiveFromWizard}
+                icon={<Sparkles className="w-4 h-4" />}
+              >
+                {saving ? 'Starting...' : 'Start Live Auction'}
               </Button>
             </div>
           </div>

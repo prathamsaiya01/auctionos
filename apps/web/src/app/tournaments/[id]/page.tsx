@@ -56,6 +56,8 @@ export default function TournamentDetailPage() {
   const [opBusy, setOpBusy] = useState(false);
 
   const [showAuditModal, setShowAuditModal] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [startingLive, setStartingLive] = useState(false);
 
   const { data: tournament, isLoading, refetch } = useQuery({
     queryKey: ['tournament', id],
@@ -79,6 +81,7 @@ export default function TournamentDetailPage() {
   const stage = tournament?.lifecycleStage || tournament?.status;
 
   const handleLifecycle = async (targetStatus: string) => {
+    setLifecycleError(null);
     try {
       await api.post(`/tournaments/${id}/lifecycle`, {
         targetStatus,
@@ -86,7 +89,24 @@ export default function TournamentDetailPage() {
       });
       await refetch();
     } catch (err: any) {
-      alert(err.message || 'Transition blocked by lifecycle rules.');
+      setLifecycleError(err.message || 'Transition blocked by lifecycle rules.');
+    }
+  };
+
+  const handleStartLiveAuction = async () => {
+    setLifecycleError(null);
+    setStartingLive(true);
+    try {
+      const res: any = await api.post(`/tournaments/${id}/start-live`, {});
+      const targetAuctionId = res?.data?.auctionId || auction?.id;
+      await refetch();
+      if (targetAuctionId) {
+        router.push(`/auctions/${targetAuctionId}/auctioneer`);
+      }
+    } catch (err: any) {
+      setLifecycleError(err.message || 'Unable to start live auction. Check setup prerequisites.');
+    } finally {
+      setStartingLive(false);
     }
   };
 
@@ -282,16 +302,26 @@ export default function TournamentDetailPage() {
                       Publish (UPCOMING)
                     </Button>
                   )}
-                  {(stage === 'UPCOMING' || stage === 'PAUSED') && (
+                  {(stage === 'DRAFT' || stage === 'UPCOMING' || stage === 'PAUSED' || stage === 'LIVE') && (
                     <Button
                       size="sm"
                       variant="primary"
+                      loading={startingLive}
                       className="bg-red-600 hover:bg-red-500 text-white"
-                      onClick={() => handleLifecycle('LIVE')}
+                      onClick={handleStartLiveAuction}
                       icon={<PlayCircle className="w-3.5 h-3.5" />}
                     >
-                      {stage === 'PAUSED' ? 'Resume LIVE' : 'Go LIVE'}
+                      {stage === 'LIVE'
+                        ? 'Enter Live Console'
+                        : stage === 'PAUSED'
+                          ? 'Resume Live Auction'
+                          : 'Start Live Auction'}
                     </Button>
+                  )}
+                  {lifecycleError && (
+                    <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-2.5 py-1.5 w-full">
+                      {lifecycleError}
+                    </p>
                   )}
                   {stage === 'LIVE' && (
                     <Button

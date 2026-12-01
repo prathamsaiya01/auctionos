@@ -97,10 +97,14 @@ export class AuctionController {
     try {
       const { id } = req.params;
       if (!(await ensureHostTournamentAccess(req, res, id))) return;
-      const snapshot = await AuctionService.startAuction(id);
-      res.json({ success: true, message: 'Auction started!', data: snapshot });
-    } catch (err) {
-      next(err);
+      const result = await AuctionService.startAuction(id, req.user?.id);
+      res.json({
+        success: true,
+        message: result?.alreadyLive ? 'Auction is already live.' : 'Auction started!',
+        data: result
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Unable to start live auction.' });
     }
   }
 

@@ -14,6 +14,9 @@ import {
   GuestChatSession,
   loadStoredGuestSession
 } from './GuestJoinModal';
+import { ReactionSelector } from './ReactionSelector';
+import { ReactionLeaderboardBar } from './ReactionLeaderboardBar';
+import { useReactionStore } from '@/stores/reactionStore';
 import {
   MessageSquare,
   Send,
@@ -179,6 +182,7 @@ export function SharedLiveChat({
   // Connect Socket.IO shared tournament chat room
   useEffect(() => {
     if (!tournamentId) return;
+    useReactionStore.getState().attachSocketListeners(token || undefined);
     const socket = getSocket(token || undefined);
 
     const joinChatRoom = () => {
@@ -195,6 +199,9 @@ export function SharedLiveChat({
             mergeUniqueMessages(ack.messages || [], 'replace');
             setHasMore(Boolean(ack.hasMore));
             if (ack.roomState) setRoomState(ack.roomState);
+            if (ack.reactionState) {
+              useReactionStore.getState().applyServerState(ack.reactionState);
+            }
             setTimeout(() => {
               if (isNearBottomRef.current) scrollToBottom(false);
             }, 30);
@@ -400,16 +407,47 @@ export function SharedLiveChat({
     }
   };
 
+  const handleSendReaction = async (
+    reactionId: string,
+    dialogueId?: string,
+    dialoguePhrase?: string
+  ) => {
+    setChatError(null);
+    if (mode === 'AUDIENCE' && !user && !guestSession?.guestToken) {
+      setShowGuestModal(true);
+      return;
+    }
+
+    const senderDisplayName = user?.fullName || guestSession?.displayName || 'Viewer';
+    const senderRole = mode === 'HOST' ? 'HOST' : mode === 'OWNER' ? 'OWNER' : 'AUDIENCE';
+
+    const res = await useReactionStore.getState().sendReaction({
+      roomId: tournamentId,
+      auctionId,
+      reactionId,
+      dialogueId,
+      dialoguePhrase,
+      displayName: senderDisplayName,
+      senderRole,
+      guestToken: !token ? guestSession?.guestToken : undefined,
+      authToken: token || undefined
+    });
+
+    if (!res.ok && res.error) {
+      setChatError(res.error);
+    }
+  };
+
   const needsGuestIdentity = mode === 'AUDIENCE' && !user && !guestSession?.guestToken;
 
   return (
     <div
-      className={`rounded-2xl bg-[#05122c]/95 border border-[#126BFF]/40 shadow-2xl overflow-hidden text-white flex flex-col ${className}`}
+      className={`rounded-2xl bg-[#05122c]/95 border border-[#126BFF]/40 shadow-2xl overflow-visible text-white flex flex-col ${className}`}
     >
       {/* Header Strip (Always visible, click toggles collapse when collapsible) */}
       <div
         onClick={() => collapsible && setIsExpanded((prev) => !prev)}
-        className={`px-4 py-3 bg-[#081b41] border-b border-blue-500/25 flex items-center justify-between gap-2 ${
+        className={`px-4 py-3 bg-[#081b41] rounded-t-2xl ${!isExpanded ? 'rounded-b-2xl' : ''} border-b border-blue-500/25 flex items-center justify-between gap-2 ${
           collapsible ? 'cursor-pointer hover:bg-[#0a214f] transition-colors' : ''
         }`}
       >
@@ -726,23 +764,27 @@ export function SharedLiveChat({
           )}
 
           {/* Bottom Composer / Guest Name Prompt */}
-          <div className="p-3 bg-[#061638] border-t border-blue-500/25">
+          <div className="p-3 bg-[#061638] rounded-b-2xl border-t border-blue-500/25 relative">
             {needsGuestIdentity ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-xl bg-blue-500/10 border border-blue-400/30">
                 <div className="text-xs text-sky-200 font-semibold">
-                  Enter your name to participate in the shared live chat as an Audience Guest.
+                  Enter your name to participate in live reactions &amp; chat as an Audience Guest.
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowGuestModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
-                >
-                  Join as Guest
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+                  <button
+                    type="button"
+                    onClick={() => setShowGuestModal(true)}
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                  >
+                    Join as Guest
+                  </button>
+                </div>
               </div>
             ) : !roomState.isChatEnabled && mode !== 'HOST' ? (
-              <div className="text-center py-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl">
-                Chat is temporarily disabled by the tournament host. Auction updates continue live.
+              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl">
+                <span>Text chat paused by host — tap stickers to keep reacting!</span>
+                <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
               </div>
             ) : (
               <form onSubmit={handleSendMessage} className="space-y-2">
@@ -759,6 +801,7 @@ export function SharedLiveChat({
                 )}
 
                 <div className="flex items-center gap-2">
+                  <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
                   <input
                     type="text"
                     maxLength={MAX_LEN}

@@ -58,6 +58,8 @@ import { TeamShield } from '@/components/ui/TeamShield';
 import { SoldPoster } from '@/components/ui/SoldPoster';
 import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 
 // Default sponsor configuration (can be extended dynamically)
 const SPONSORS = [
@@ -1464,10 +1466,11 @@ export default function AuctioneerConsolePage() {
         </main>
 
         {/* ======================================================== */}
-        {/* SHARED LIVE TOURNAMENT CHAT DRAWER (COLLAPSIBLE)         */}
+        {/* SHARED LIVE TOURNAMENT CHAT DRAWER + REACTIONS           */}
         {/* ======================================================== */}
         {snapshot?.tournamentId && (
-          <section className="mt-4">
+          <section className="mt-4 space-y-2.5">
+            <ReactionLeaderboardBar tournamentId={snapshot.tournamentId} />
             <SharedLiveChat
               tournamentId={snapshot.tournamentId}
               tournamentName={snapshot.tournamentName}
@@ -1476,6 +1479,7 @@ export default function AuctioneerConsolePage() {
               collapsible={true}
               defaultExpanded={false}
             />
+            <FloatingReactionsOverlay tournamentId={snapshot.tournamentId} />
           </section>
         )}
 

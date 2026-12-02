@@ -34,6 +34,8 @@ import {
 } from '@/components/ui/SoldCelebrationOverlay';
 import { playSoldSound } from '@/lib/audioEffects';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 import {
   GuestJoinModal,
   GuestChatSession,
@@ -586,7 +588,13 @@ export default function PublicAuctionDisplayPage() {
         onDismiss={() => setSoldCelebration(null)}
       />
 
-      {/* Toggleable Audience Live Chat Drawer (keeps projector clean by default) */}
+      {/* Live Reaction Leaderboard Strip + Toggleable Audience Chat Drawer */}
+      {snapshot?.tournamentId && (
+        <div className="mt-2 relative z-10">
+          <ReactionLeaderboardBar tournamentId={snapshot.tournamentId} />
+        </div>
+      )}
+
       {snapshot?.tournamentId && showLiveChat && (
         <div className="fixed bottom-4 right-4 z-40 w-[calc(100vw-2rem)] sm:w-[400px] shadow-2xl">
           <SharedLiveChat
@@ -600,6 +608,10 @@ export default function PublicAuctionDisplayPage() {
             onGuestSessionUpdated={(s) => setGuestSession(s)}
           />
         </div>
+      )}
+
+      {snapshot?.tournamentId && (
+        <FloatingReactionsOverlay tournamentId={snapshot.tournamentId} />
       )}
 
       {snapshot?.tournamentId && (

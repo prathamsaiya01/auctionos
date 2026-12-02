@@ -176,3 +176,59 @@ export function playBidChime(isMuted: boolean = false): void {
     console.warn('Audio playback error:', err);
   }
 }
+
+/**
+ * Optional reaction feedback cue (disabled by default, respects autoplay)
+ */
+export function playReactionSound(
+  cue: 'pop' | 'cheer' | 'explosion' | 'chime' = 'pop',
+  enabled: boolean = false
+): void {
+  if (!enabled) return;
+
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (cue === 'chime') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(784, now);
+      osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.14);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (cue === 'explosion') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.22);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(cue === 'cheer' ? 587.33 : 523.25, now);
+      osc.frequency.exponentialRampToValueAtTime(cue === 'cheer' ? 880 : 740, now + 0.09);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
+  } catch {
+    // Respect browser autoplay restrictions silently
+  }
+}

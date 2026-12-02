@@ -12,6 +12,7 @@ import { validateBid, calculateNextBid } from '@auctionos/auction-engine';
 import { getIO } from '../../sockets/socketServer';
 import { formatPlayerStatistics } from '../players/playerSerializer';
 import { ChatService } from '../chat/chatService';
+import { ReactionService } from '../chat/reactionService';
 
 interface AuctionTimerState {
   auctionId: string;
@@ -431,6 +432,10 @@ export class AuctionService {
     });
 
     AuctionService.resetTimer(auctionId, activeLot?.id, auction.countdownSeconds || 15);
+
+    if (!auction.isPaused && !existingActiveLot) {
+      ReactionService.resetRoom(auction.tournamentId);
+    }
 
     const snapshot = await AuctionService.broadcastSnapshot(auctionId);
     try {

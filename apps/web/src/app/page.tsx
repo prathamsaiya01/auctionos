@@ -13,6 +13,8 @@ import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparis
 import { PublicAuctionResults } from '@/components/public/PublicAuctionResults';
 import { PublicPosterPreviewModal } from '@/components/public/PublicPosterPreviewModal';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 import {
   GuestJoinModal,
   GuestChatSession,
@@ -843,17 +845,21 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Shared Live Tournament Chat Room (Host + Owners + Named Audience) */}
-          <SharedLiveChat
-            tournamentId={TOURNAMENT_ID}
-            tournamentName={tournament.name}
-            auctionId={DEFAULT_AUCTION_ID}
-            mode="AUDIENCE"
-            collapsible={true}
-            defaultExpanded={true}
-            guestSessionOverride={guestSession}
-            onGuestSessionUpdated={(s) => setGuestSession(s)}
-          />
+          {/* Shared Live Tournament Chat Room + Floating Reactions (Host + Owners + Named Audience) */}
+          <div className="space-y-2.5">
+            <ReactionLeaderboardBar tournamentId={TOURNAMENT_ID} />
+            <SharedLiveChat
+              tournamentId={TOURNAMENT_ID}
+              tournamentName={tournament.name}
+              auctionId={DEFAULT_AUCTION_ID}
+              mode="AUDIENCE"
+              collapsible={true}
+              defaultExpanded={true}
+              guestSessionOverride={guestSession}
+              onGuestSessionUpdated={(s) => setGuestSession(s)}
+            />
+            <FloatingReactionsOverlay tournamentId={TOURNAMENT_ID} />
+          </div>
         </div>
       </section>
 

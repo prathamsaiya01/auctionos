@@ -39,7 +39,13 @@ export const SOCKET_EVENTS = {
   CHAT_SYSTEM_EVENT: 'chat:system_event',
   CHAT_MESSAGE_DELETED: 'chat:message:deleted',
   CHAT_STATE_UPDATED: 'chat:state:updated',
-  CHAT_ERROR: 'chat:error'
+  CHAT_ERROR: 'chat:error',
+
+  // Ephemeral Multiplayer Reactions & Stickers
+  REACTION_SEND: 'reaction:send',
+  REACTION_RECEIVED: 'reaction:received',
+  REACTION_STATE: 'reaction:state',
+  REACTION_ERROR: 'reaction:error'
 } as const;
 
 export const DEFAULT_BID_TIERS = [

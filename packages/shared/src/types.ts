@@ -221,3 +221,33 @@ export interface ChatRoomState {
   slowModeSeconds: number;
   pinnedAnnouncement?: ChatMessageItem | null;
 }
+
+export interface ReactionLeaderboardEntry {
+  reactionId: string;
+  count: number;
+  recentCount: number;
+}
+
+export interface ReactionStatePayload {
+  roomId: string;
+  totalReactions: number;
+  activeReactorsCount: number;
+  counts: Record<string, number>;
+  leaderboard: ReactionLeaderboardEntry[];
+  trending: ReactionLeaderboardEntry[];
+}
+
+export interface ReactionReceivedPayload {
+  roomId: string;
+  auctionId?: string | null;
+  reactionId: string;
+  dialogueId?: string | null;
+  dialoguePhrase?: string | null;
+  userId: string;
+  displayName: string;
+  senderRole: ChatSenderRole;
+  senderSubLabel?: string | null;
+  timestamp: number;
+  eventId: string;
+  state: ReactionStatePayload;
+}

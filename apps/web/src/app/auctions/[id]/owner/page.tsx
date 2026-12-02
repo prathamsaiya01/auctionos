@@ -24,6 +24,8 @@ import { CompletePlayerPoolSection } from '@/components/owner/CompletePlayerPool
 import { LeagueActivitySection } from '@/components/owner/LeagueActivitySection';
 import { OwnerOverviewSection } from '@/components/owner/OwnerOverviewSection';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 import {
   Gavel,
   ShieldCheck,
@@ -1113,9 +1115,10 @@ export default function TeamOwnerLivePage() {
           />
         )}
 
-        {/* Persistent Shared Tournament Chat (Single shared room across Host, Owners & Audience) */}
+        {/* Persistent Shared Tournament Chat + Live Reactions */}
         {snapshot?.tournamentId && (
-          <section className="my-4">
+          <section className="my-4 space-y-2.5">
+            <ReactionLeaderboardBar tournamentId={snapshot.tournamentId} />
             <SharedLiveChat
               tournamentId={snapshot.tournamentId}
               tournamentName={snapshot.tournamentName}
@@ -1124,6 +1127,7 @@ export default function TeamOwnerLivePage() {
               collapsible={true}
               defaultExpanded={true}
             />
+            <FloatingReactionsOverlay tournamentId={snapshot.tournamentId} />
           </section>
         )}
       </div>

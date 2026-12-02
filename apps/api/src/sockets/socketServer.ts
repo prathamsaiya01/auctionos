@@ -153,6 +153,10 @@ export function setupSocketServer(httpServer: HttpServer): Server {
         if (snapshot) {
           socket.emit(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, snapshot);
         }
+
+        // Sync live reaction leaderboard counts on join & reconnect
+        const { ReactionService } = await import('../modules/chat/reactionService');
+        socket.emit(SOCKET_EVENTS.REACTION_STATE, ReactionService.getRoomState(auction.tournamentId));
       } catch (err) {
         console.error('[Socket] AUCTION_JOIN failed:', err);
       }
@@ -220,13 +224,17 @@ export function setupSocketServer(httpServer: HttpServer): Server {
           socket.join(SOCKET_ROOMS.tournamentChat(tournament.id));
 
           const { ChatService } = await import('../modules/chat/chatService');
+          const { ReactionService } = await import('../modules/chat/reactionService');
           const history = await ChatService.getHistory({ tournamentId: tournament.id, limit: 50 });
+          const reactionState = ReactionService.getRoomState(tournament.id);
 
           const joinPayload = {
             tournamentId: tournament.id,
-            ...history
+            ...history,
+            reactionState
           };
           socket.emit(SOCKET_EVENTS.CHAT_JOINED, joinPayload);
+          socket.emit(SOCKET_EVENTS.REACTION_STATE, reactionState);
           ack?.({ ok: true, ...joinPayload });
         } catch (err: any) {
           console.error('[Socket] CHAT_JOIN failed:', err);
@@ -278,6 +286,58 @@ export function setupSocketServer(httpServer: HttpServer): Server {
         } catch (err: any) {
           const msg = err?.message || 'Unable to send chat message.';
           socket.emit(SOCKET_EVENTS.CHAT_ERROR, { message: msg, tournamentId: data?.tournamentId });
+          ack?.({ ok: false, error: msg });
+        }
+      }
+    );
+
+    // Ephemeral Live Reactions & Stickers inside existing Tournament Room
+    socket.on(
+      SOCKET_EVENTS.REACTION_SEND,
+      async (
+        data: {
+          roomId?: string;
+          tournamentId?: string;
+          auctionId?: string;
+          reactionId: string;
+          dialogueId?: string;
+          eventId?: string;
+          guestToken?: string;
+        },
+        ack?: (res: any) => void
+      ) => {
+        try {
+          const { ReactionService } = await import('../modules/chat/reactionService');
+          const { tournamentId, auctionId } = await ReactionService.resolveRoomIds(
+            data?.roomId || data?.tournamentId,
+            data?.auctionId
+          );
+
+          // Enforce verified socket room membership to block cross-room reaction leakage
+          if (!socket.rooms.has(SOCKET_ROOMS.tournament(tournamentId))) {
+            const errMsg = 'Join the auction room before sending reactions.';
+            socket.emit(SOCKET_EVENTS.REACTION_ERROR, { roomId: tournamentId, message: errMsg });
+            ack?.({ ok: false, error: errMsg });
+            return;
+          }
+
+          const result = await ReactionService.processReaction({
+            tournamentId,
+            auctionId,
+            rawReactionId: data?.reactionId,
+            rawDialogueId: data?.dialogueId,
+            rawEventId: data?.eventId,
+            authUser: socket.user && socket.user.id !== 'anonymous' ? socket.user : null,
+            guestToken: data?.guestToken || (socket.handshake.auth?.guestToken as string | undefined)
+          });
+
+          ack?.({ ok: true, reaction: result.payload, duplicate: result.duplicate });
+        } catch (err: any) {
+          const msg = err?.message || 'Unable to send reaction.';
+          socket.emit(SOCKET_EVENTS.REACTION_ERROR, {
+            roomId: data?.roomId || data?.tournamentId,
+            message: msg
+          });
           ack?.({ ok: false, error: msg });
         }
       }

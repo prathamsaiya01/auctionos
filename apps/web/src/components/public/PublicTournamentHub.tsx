@@ -14,6 +14,8 @@ import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparis
 import { PublicAuctionResults } from '@/components/public/PublicAuctionResults';
 import { PublicPosterPreviewModal } from '@/components/public/PublicPosterPreviewModal';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
+import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 import {
   GuestJoinModal,
   GuestChatSession,
@@ -353,22 +355,27 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
             )}
 
             {resolvedId && (
-              <SharedLiveChat
-                tournamentId={resolvedId}
-                tournamentName={tournament.name}
-                auctionId={auctionId}
-                mode="AUDIENCE"
-                collapsible={true}
-                defaultExpanded={true}
-                guestSessionOverride={guestSession}
-                onGuestSessionUpdated={(s) => setGuestSession(s)}
-              />
+              <div className="space-y-2.5">
+                <ReactionLeaderboardBar tournamentId={resolvedId} />
+                <SharedLiveChat
+                  tournamentId={resolvedId}
+                  tournamentName={tournament.name}
+                  auctionId={auctionId}
+                  mode="AUDIENCE"
+                  collapsible={true}
+                  defaultExpanded={true}
+                  guestSessionOverride={guestSession}
+                  onGuestSessionUpdated={(s) => setGuestSession(s)}
+                />
+                <FloatingReactionsOverlay tournamentId={resolvedId} />
+              </div>
             )}
           </section>
         )}
 
         {!snapshot && resolvedId && (
           <section id="live-chat" className="rounded-3xl bg-[#071836] border border-blue-500/25 p-6 sm:p-8 space-y-4">
+            <ReactionLeaderboardBar tournamentId={resolvedId} />
             <SharedLiveChat
               tournamentId={resolvedId}
               tournamentName={tournament.name}
@@ -379,6 +386,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
               guestSessionOverride={guestSession}
               onGuestSessionUpdated={(s) => setGuestSession(s)}
             />
+            <FloatingReactionsOverlay tournamentId={resolvedId} />
           </section>
         )}
 

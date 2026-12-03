@@ -164,6 +164,12 @@ export interface AuctionSnapshot {
   countdownEndsAt?: string | null;
   nextBidAmount: number;
   isPaused: boolean;
+  sequenceLocked?: boolean;
+  randomizedAt?: string | null;
+  roomControls?: {
+    isChatEnabled: boolean;
+    isReactionsEnabled: boolean;
+  };
   serverTimestamp: string;
 }
 
@@ -194,6 +200,8 @@ export type ChatSystemEventType =
   | 'AUCTION_COMPLETED'
   | 'CHAT_ENABLED'
   | 'CHAT_DISABLED'
+  | 'REACTIONS_ENABLED'
+  | 'REACTIONS_DISABLED'
   | 'ANNOUNCEMENT';
 
 export interface ChatMessageItem {
@@ -218,6 +226,7 @@ export interface ChatMessageItem {
 export interface ChatRoomState {
   tournamentId: string;
   isChatEnabled: boolean;
+  isReactionsEnabled: boolean;
   slowModeSeconds: number;
   pinnedAnnouncement?: ChatMessageItem | null;
 }
@@ -230,6 +239,7 @@ export interface ReactionLeaderboardEntry {
 
 export interface ReactionStatePayload {
   roomId: string;
+  isReactionsEnabled: boolean;
   totalReactions: number;
   activeReactorsCount: number;
   counts: Record<string, number>;

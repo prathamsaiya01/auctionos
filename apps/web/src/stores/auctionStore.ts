@@ -71,6 +71,20 @@ export const useAuctionStore = create<AuctionState>((set, get) => ({
         return;
       }
       set({ snapshot: newSnapshot, connectionState: 'CONNECTED' });
+      if (newSnapshot.tournamentId && newSnapshot.roomControls) {
+        import('./reactionStore').then(({ useReactionStore }) => {
+          const cur = useReactionStore.getState().rooms[newSnapshot.tournamentId!];
+          useReactionStore.getState().applyServerState({
+            roomId: newSnapshot.tournamentId!,
+            counts: cur?.counts || {},
+            leaderboard: cur?.leaderboard || [],
+            trending: cur?.trending || [],
+            totalReactions: cur?.totalReactions || 0,
+            activeReactorsCount: cur?.activeReactorsCount || 0,
+            isReactionsEnabled: newSnapshot.roomControls!.isReactionsEnabled
+          });
+        });
+      }
     };
 
     attachedSocket = socket;

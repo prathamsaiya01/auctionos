@@ -56,7 +56,7 @@ export function Modal({
   const isDark = theme === 'dark';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/80 backdrop-blur-md animate-fade-in">
       {/* Click outside backdrop */}
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
@@ -66,7 +66,7 @@ export function Modal({
         aria-modal="true"
         className={twMerge(
           clsx(
-            'relative rounded-3xl shadow-2xl w-full p-6 md:p-8 z-10 animate-scale-up overflow-hidden max-h-[90vh] flex flex-col',
+            'relative rounded-2xl sm:rounded-3xl shadow-2xl w-full p-4 sm:p-6 md:p-8 z-10 animate-scale-up overflow-hidden max-h-[92vh] flex flex-col',
             isDark
               ? 'bg-[#040f26]/98 text-white border-2 border-[#126BFF]/60 shadow-[0_0_40px_rgba(18,107,255,0.35)]'
               : 'bg-white rounded-3xl shadow-2xl border border-admin-border text-admin-text',
@@ -112,7 +112,7 @@ export function Modal({
                 onClick={onClose}
                 className={twMerge(
                   clsx(
-                    'p-2 rounded-xl transition-colors shrink-0',
+                    'min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl transition-colors shrink-0',
                     isDark
                       ? 'text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-blue-500/40'
                       : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'

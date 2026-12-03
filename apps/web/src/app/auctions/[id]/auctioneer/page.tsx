@@ -50,7 +50,11 @@ import {
   BarChart3,
   History,
   Image as ImageIcon,
-  Download
+  Download,
+  Shuffle,
+  Lock,
+  Unlock,
+  MessageSquare
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -60,6 +64,7 @@ import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingP
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
+import { useReactionStore } from '@/stores/reactionStore';
 
 // Default sponsor configuration (can be extended dynamically)
 const SPONSORS = [
@@ -114,6 +119,119 @@ export default function AuctioneerConsolePage() {
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('ALL');
   const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'SOLD'>('ALL');
   const [playerSortBy, setPlayerSortBy] = useState<'NAME' | 'PRICE_HIGH' | 'PRICE_LOW'>('NAME');
+  const [showSequenceDrawer, setShowSequenceDrawer] = useState(false);
+  const [sequenceBusy, setSequenceBusy] = useState(false);
+  const [sequenceMsg, setSequenceMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [controlsBusy, setControlsBusy] = useState<'chat' | 'reactions' | null>(null);
+  const [roomChatEnabled, setRoomChatEnabled] = useState<boolean>(true);
+  const [roomReactionsEnabled, setRoomReactionsEnabled] = useState<boolean>(true);
+
+  const reactionRoomState = useReactionStore((s) =>
+    snapshot?.tournamentId ? s.rooms[snapshot.tournamentId] : undefined
+  );
+
+  // Query authoritative category-wise auction sequence preview
+  const { data: sequencePreview, refetch: refetchSequence } = useQuery({
+    queryKey: ['auction-sequence-preview', auctionId, snapshot?.version],
+    queryFn: async () => {
+      if (!auctionId) return null;
+      const res: any = await api.get(`/auctions/${auctionId}/sequence`);
+      return res.data || null;
+    },
+    enabled: !!auctionId && (activeTab === 'PLAYERS' || showSequenceDrawer)
+  });
+
+  // Keep local control toggle indicators synchronized with snapshot / live chat settings
+  useEffect(() => {
+    if (snapshot?.roomControls) {
+      setRoomChatEnabled(snapshot.roomControls.isChatEnabled);
+      setRoomReactionsEnabled(snapshot.roomControls.isReactionsEnabled);
+    }
+  }, [snapshot?.roomControls?.isChatEnabled, snapshot?.roomControls?.isReactionsEnabled]);
+
+  useEffect(() => {
+    if (typeof reactionRoomState?.isReactionsEnabled === 'boolean') {
+      setRoomReactionsEnabled(reactionRoomState.isReactionsEnabled);
+    }
+  }, [reactionRoomState?.isReactionsEnabled]);
+
+  useEffect(() => {
+    if (!snapshot?.tournamentId) return;
+    api
+      .get(`/chat/tournament/${snapshot.tournamentId}/messages?limit=1`)
+      .then((res: any) => {
+        const rs = res?.data?.roomState;
+        if (rs) {
+          setRoomChatEnabled(Boolean(rs.isChatEnabled));
+          setRoomReactionsEnabled(rs.isReactionsEnabled !== false);
+        }
+      })
+      .catch(() => {});
+  }, [snapshot?.tournamentId]);
+
+  const handleToggleRoomControl = async (field: 'isChatEnabled' | 'isReactionsEnabled') => {
+    if (!snapshot?.tournamentId || controlsBusy) return;
+    setControlsBusy(field === 'isChatEnabled' ? 'chat' : 'reactions');
+    try {
+      const nextValue = field === 'isChatEnabled' ? !roomChatEnabled : !roomReactionsEnabled;
+      const res: any = await api.patch(`/chat/tournament/${snapshot.tournamentId}/settings`, {
+        [field]: nextValue
+      });
+      if (res?.data) {
+        setRoomChatEnabled(Boolean(res.data.isChatEnabled));
+        setRoomReactionsEnabled(res.data.isReactionsEnabled !== false);
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to update room controls.');
+    } finally {
+      setControlsBusy(null);
+    }
+  };
+
+  const handleRandomizeSequence = async (confirmAndLock = false) => {
+    if (!auctionId || sequenceBusy) return;
+    setSequenceBusy(true);
+    setSequenceMsg(null);
+    try {
+      const res: any = await api.post(`/auctions/${auctionId}/randomize-sequence`, {
+        confirmAndLock
+      });
+      await refetchSequence();
+      setShowSequenceDrawer(true);
+      setSequenceMsg({
+        type: 'ok',
+        text: res?.message || 'Players randomized strictly within categories.'
+      });
+    } catch (err: any) {
+      setSequenceMsg({
+        type: 'err',
+        text: err.message || 'Unable to randomize sequence.'
+      });
+    } finally {
+      setSequenceBusy(false);
+    }
+  };
+
+  const handleLockSequence = async () => {
+    if (!auctionId || sequenceBusy) return;
+    setSequenceBusy(true);
+    setSequenceMsg(null);
+    try {
+      const res: any = await api.post(`/auctions/${auctionId}/lock-sequence`, {});
+      await refetchSequence();
+      setSequenceMsg({
+        type: 'ok',
+        text: res?.message || 'Auction sequence locked for live bidding.'
+      });
+    } catch (err: any) {
+      setSequenceMsg({
+        type: 'err',
+        text: err.message || 'Unable to lock sequence.'
+      });
+    } finally {
+      setSequenceBusy(false);
+    }
+  };
 
   // Initialize Socket connection
   useEffect(() => {
@@ -547,59 +665,92 @@ export default function AuctioneerConsolePage() {
         {/* 1. TOP HEADER — TOURNAMENT BRANDING                     */}
         {/* ======================================================== */}
         <header className="pt-4 pb-3 flex flex-col md:flex-row items-center justify-between gap-4 border-b border-blue-500/20">
-          {/* LEFT: Organization Logo & Identity */}
-          <div className="flex items-center gap-3.5">
-            <img
-              src="/images/gokul/kvo_mandal_logo.png"
-              alt="Shree Goregaon KVO Jain Pragati Mandal"
-              className="w-13 h-13 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
-            />
-            <div className="text-left">
-              <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
-                SHREE GOREGAON KVO
-              </h2>
-              <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
-                JAIN PRAGATI MANDAL
-              </h2>
-              <p className="text-[10px] text-sky-200/90 italic font-semibold tracking-wide">
-                GKUG – Goregaon Kutchi United Group
-              </p>
-              <div className="inline-block mt-0.5">
-                <span className="bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white text-[9px] font-black uppercase tracking-[0.2em] px-2.5 py-0.5 rounded-full shadow-[0_0_10px_rgba(255,24,61,0.6)] border border-red-300/30">
-                  PRESENTS
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* CENTER: GOKUL CUP SEASON 2 TOURNAMENT LOGO */}
-          <div className="flex items-center justify-center gap-3 text-center my-1">
-            <div className="hidden sm:block relative w-12 h-14">
-              <svg viewBox="0 0 100 120" className="w-full h-full text-sky-400 drop-shadow-[0_0_15px_rgba(56,189,248,0.8)] fill-current">
-                <path d="M50 5 C55 5, 58 8, 58 13 C58 18, 55 22, 50 22 C45 22, 42 18, 42 13 C42 8, 45 5, 50 5 Z M35 30 L60 25 L85 10 L89 16 L65 34 L62 48 L80 85 L70 90 L52 55 L42 95 L30 95 L40 45 L32 40 Z" />
-                <path d="M60 25 L92 8 L96 14 L68 32 Z" fill="#FFFFFF" />
-              </svg>
-            </div>
-
-            <div className="flex flex-col items-center">
-              <div className="flex items-center gap-2">
-                <h1 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-slate-300 drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
-                  GOKUL CUP
-                </h1>
-                <div className="relative text-yellow-300 drop-shadow-[0_0_10px_rgba(234,179,8,0.6)]">
-                  <Trophy className="w-7 h-7 sm:w-9 sm:h-9" />
+          {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8' ? (
+            <>
+              {/* LEFT: Organization Logo & Identity (Gokul Cup) */}
+              <div className="flex items-center gap-3.5">
+                <img
+                  src="/images/gokul/kvo_mandal_logo.png"
+                  alt="Shree Goregaon KVO Jain Pragati Mandal"
+                  className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
+                />
+                <div className="text-left">
+                  <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
+                    SHREE GOREGAON KVO
+                  </h2>
+                  <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
+                    JAIN PRAGATI MANDAL
+                  </h2>
+                  <p className="text-[10px] text-sky-200/90 italic font-semibold tracking-wide">
+                    GKUG – Goregaon Kutchi United Group
+                  </p>
+                  <div className="inline-block mt-0.5">
+                    <span className="bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white text-[9px] font-black uppercase tracking-[0.2em] px-2.5 py-0.5 rounded-full shadow-[0_0_10px_rgba(255,24,61,0.6)] border border-red-300/30">
+                      PRESENTS
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="relative -mt-1 px-6 py-0.5 bg-gradient-to-r from-transparent via-[#FF183D] to-transparent text-white font-black italic tracking-wider text-xs sm:text-sm uppercase drop-shadow-md">
-                <span className="drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">SEASON 2</span>
+              {/* CENTER: GOKUL CUP SEASON 2 TOURNAMENT LOGO */}
+              <div className="flex items-center justify-center gap-3 text-center my-1">
+                <div className="hidden sm:block relative w-12 h-14">
+                  <svg viewBox="0 0 100 120" className="w-full h-full text-sky-400 drop-shadow-[0_0_15px_rgba(56,189,248,0.8)] fill-current">
+                    <path d="M50 5 C55 5, 58 8, 58 13 C58 18, 55 22, 50 22 C45 22, 42 18, 42 13 C42 8, 45 5, 50 5 Z M35 30 L60 25 L85 10 L89 16 L65 34 L62 48 L80 85 L70 90 L52 55 L42 95 L30 95 L40 45 L32 40 Z" />
+                    <path d="M60 25 L92 8 L96 14 L68 32 Z" fill="#FFFFFF" />
+                  </svg>
+                </div>
+
+                <div className="flex flex-col items-center">
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-slate-300 drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
+                      GOKUL CUP
+                    </h1>
+                    <div className="relative text-yellow-300 drop-shadow-[0_0_10px_rgba(234,179,8,0.6)]">
+                      <Trophy className="w-7 h-7 sm:w-9 sm:h-9" />
+                    </div>
+                  </div>
+
+                  <div className="relative -mt-1 px-6 py-0.5 bg-gradient-to-r from-transparent via-[#FF183D] to-transparent text-white font-black italic tracking-wider text-xs sm:text-sm uppercase drop-shadow-md">
+                    <span className="drop-shadow-[0_0_8px_rgba(255,255,255,0.6)]">SEASON 2</span>
+                  </div>
+
+                  <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.25em] text-white/90 mt-1">
+                    CRICKET TOURNAMENT AUCTION
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center shrink-0 overflow-hidden">
+                  {snapshot.tournamentBranding?.logoUrl ? (
+                    <img src={snapshot.tournamentBranding.logoUrl} alt={snapshot.tournamentName} className="w-full h-full object-cover" />
+                  ) : (
+                    <Trophy className="w-6 h-6 text-amber-300" />
+                  )}
+                </div>
+                <div className="text-left min-w-0">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 block truncate">
+                    {snapshot.tournamentBranding?.organizerName || 'AuctionOS Live Tournament'}
+                  </span>
+                  <h2 className="text-xs sm:text-sm font-black uppercase text-white truncate">
+                    {snapshot.tournamentName}
+                  </h2>
+                </div>
               </div>
 
-              <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.25em] text-white/90 mt-1">
-                CRICKET TOURNAMENT AUCTION
-              </span>
-            </div>
-          </div>
+              <div className="flex flex-col items-center text-center min-w-0">
+                <h1 className="text-xl sm:text-3xl font-black italic tracking-tight text-white uppercase break-words max-w-full">
+                  {snapshot.tournamentName}
+                </h1>
+                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-300 mt-0.5">
+                  OFFICIAL LIVE AUCTION ROOM
+                </span>
+              </div>
+            </>
+          )}
 
           {/* RIGHT: AUCTIONEER CONSOLE & LIVE BADGE */}
           <div className="text-right flex flex-col items-end">
@@ -629,11 +780,11 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {/* HOST CONTROL CENTRE MAIN NAVIGATION BAR                  */}
         {/* ======================================================== */}
-        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-1.5 shadow-xl backdrop-blur-md flex items-center justify-between gap-1 overflow-x-auto select-none">
-          <div className="flex items-center gap-1">
+        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-1.5 shadow-xl backdrop-blur-md flex items-center justify-between gap-1 overflow-x-auto no-scrollbar select-none">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               onClick={() => setActiveTab('LIVE')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'LIVE'
                   ? 'bg-gradient-to-r from-[#D40026] to-[#FF183D] text-white shadow-[0_0_15px_rgba(255,24,61,0.7)] border border-red-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
@@ -681,45 +832,45 @@ export default function AuctioneerConsolePage() {
 
             <button
               onClick={() => setActiveTab('OWNERS')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'OWNERS'
                   ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>OWNERS &amp; APPROVALS</span>
+              <span>OWNERS</span>
             </button>
 
             <button
               onClick={() => setActiveTab('HISTORY')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'HISTORY'
                   ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <History className="w-3.5 h-3.5 text-sky-400" />
-              <span>AUCTION HISTORY ({snapshot?.recentSoldLots?.length || 0})</span>
+              <span>HISTORY ({snapshot?.recentSoldLots?.length || 0})</span>
             </button>
 
             <button
               onClick={() => setActiveTab('POSTERS')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'POSTERS'
                   ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5 text-yellow-400" />
-              <span>SOLD POSTERS</span>
+              <span>POSTERS</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 pr-1">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setActiveTab('SETTINGS')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-2.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'SETTINGS'
                   ? 'bg-[#126BFF] text-white shadow-[0_0_15px_rgba(18,107,255,0.7)] border border-sky-300/50'
                   : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
@@ -1057,7 +1208,7 @@ export default function AuctioneerConsolePage() {
                             <path d="M22,62 C11,58 9,51 15,46 C19,48 20,55 22,62 Z" />
                           </svg>
 
-                          <div className="text-4xl sm:text-5xl font-black tracking-tight text-white tabular-nums drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
+                          <div className="text-3xl sm:text-5xl font-black tracking-tight text-white tabular-nums drop-shadow-[0_4px_16px_rgba(0,0,0,0.9)]">
                             ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
                           </div>
 
@@ -1107,13 +1258,13 @@ export default function AuctioneerConsolePage() {
                   </div>
 
                   {/* 2. 3-COLUMN ROW: NEXT MINIMUM BID | CIRCULAR TIMER | INCREMENT */}
-                  <div className="grid grid-cols-3 gap-2 items-center bg-[#051330]/80 p-2.5 rounded-2xl border border-blue-500/20 text-center">
+                  <div className="grid grid-cols-1 xs:grid-cols-3 sm:grid-cols-3 gap-3 sm:gap-2 items-center bg-[#051330]/80 p-3 rounded-2xl border border-blue-500/20 text-center">
                     {/* Left: NEXT MINIMUM BID */}
-                    <div className="flex flex-col items-center justify-center">
+                    <div className="flex flex-col items-center justify-center min-w-0">
                       <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
                         NEXT MINIMUM BID
                       </span>
-                      <div className="text-lg sm:text-xl font-black text-white tabular-nums tracking-tight mt-0.5">
+                      <div className="text-base sm:text-xl font-black text-white tabular-nums tracking-tight mt-0.5">
                         ₹{snapshot.nextBidAmount.toLocaleString()}
                       </div>
                       <span className="text-[9px] text-slate-400 italic">
@@ -1122,9 +1273,9 @@ export default function AuctioneerConsolePage() {
                     </div>
 
                     {/* Center: Circular Countdown Timer */}
-                    <div className="flex flex-col items-center justify-center">
-                      <div className="relative w-15 h-15 flex items-center justify-center">
-                        <svg className="w-full h-full transform -rotate-90">
+                    <div className="flex flex-col items-center justify-center shrink-0">
+                      <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
+                        <svg viewBox="0 0 60 60" className="w-16 h-16 transform -rotate-90 block">
                           <circle
                             cx="30"
                             cy="30"
@@ -1175,7 +1326,7 @@ export default function AuctioneerConsolePage() {
                   </div>
 
                   {/* 3. BIDDING CONTROLS ROW: BIDDING TEAM & CUSTOM BID */}
-                  <div className="grid grid-cols-2 gap-2.5 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                     {/* Left: Bidding Team Dropdown with TeamShield */}
                     <div className="space-y-1">
                       <label className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
@@ -1745,6 +1896,143 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {activeTab === 'PLAYERS' && (
           <div className="space-y-4 animate-fade-in my-3">
+            {/* Category-Wise Sequence Randomizer & Order Lock */}
+            {(() => {
+              const isLocked = Boolean(
+                sequencePreview?.sequenceLocked ||
+                  snapshot?.sequenceLocked ||
+                  snapshot?.status === AuctionStatus.LIVE ||
+                  snapshot?.status === AuctionStatus.COMPLETED ||
+                  snapshot?.status === AuctionStatus.CANCELLED ||
+                  snapshot?.isPaused
+              );
+              const isAlreadyRandomized = Boolean(
+                sequencePreview?.randomizedAt || snapshot?.randomizedAt
+              );
+              return (
+                <div className="bg-[#061638]/95 border border-[#126BFF]/45 rounded-2xl p-4 shadow-xl space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Shuffle className="w-4 h-4 text-amber-300" />
+                        <h3 className="text-sm font-black uppercase tracking-wider text-white">
+                          Category Player Randomization
+                        </h3>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                            isLocked
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-400/40'
+                          }`}
+                        >
+                          {isLocked ? (
+                            <>
+                              <Lock className="w-3 h-3" />
+                              <span>Sequence Locked</span>
+                            </>
+                          ) : (
+                            <>
+                              <Unlock className="w-3 h-3" />
+                              <span>Pre-Auction Unlocked</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Fisher-Yates unbiased shuffle strictly within each category. Category boundaries never mix and lock once the auction starts.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSequenceDrawer((v) => !v)}
+                        className="px-3 py-2 rounded-xl bg-[#040f26] hover:bg-[#0a2352] border border-blue-500/35 text-xs font-black text-sky-300 uppercase cursor-pointer"
+                      >
+                        {showSequenceDrawer ? 'Hide Sequence' : 'Preview Sequence'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLocked || sequenceBusy}
+                        onClick={() => handleRandomizeSequence(false)}
+                        className="px-3.5 py-2 rounded-xl bg-[#126BFF] hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-black text-white uppercase flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Shuffle className="w-3.5 h-3.5" />
+                        <span>
+                          {sequenceBusy
+                            ? 'Shuffling...'
+                            : isAlreadyRandomized
+                              ? 'Regenerate Order'
+                              : 'Randomize Within Categories'}
+                        </span>
+                      </button>
+                      {!isLocked && (
+                        <button
+                          type="button"
+                          disabled={sequenceBusy}
+                          onClick={handleLockSequence}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-black text-white uppercase flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>Confirm &amp; Lock</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {sequenceMsg && (
+                    <div
+                      className={`px-3 py-2 rounded-xl text-xs font-bold border ${
+                        sequenceMsg.type === 'ok'
+                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                          : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                      }`}
+                    >
+                      {sequenceMsg.text}
+                    </div>
+                  )}
+
+                  {showSequenceDrawer && sequencePreview?.categories && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-white/10">
+                      {sequencePreview.categories.map((cat: any) => (
+                        <div
+                          key={cat.category}
+                          className="p-3 rounded-xl bg-[#040f26]/90 border border-blue-500/25 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black uppercase text-amber-300 truncate">
+                              {cat.category}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
+                              {(cat.lots || []).filter((l: any) => l.status === 'QUEUED').length} queued · {cat.count ?? (cat.lots || []).length} total
+                            </span>
+                          </div>
+                          <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                            {(cat.lots || []).map((lp: any) => (
+                              <div
+                                key={lp.lotId}
+                                className="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-[#07193b]/70"
+                              >
+                                <span className="text-slate-200 font-semibold truncate">
+                                  <strong className="text-sky-400 tabular-nums mr-1.5">
+                                    #{lp.sequenceOrder}
+                                  </strong>
+                                  {lp.fullName}
+                                </span>
+                                <span className="text-[9px] font-black uppercase text-slate-400 shrink-0">
+                                  {lp.status}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Filter Bar */}
             <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[220px]">
@@ -2242,10 +2530,75 @@ export default function AuctioneerConsolePage() {
               </div>
 
               <div className="space-y-4">
+                {/* Independent Chat & Reactions Controls */}
+                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30 space-y-3">
+                  <div>
+                    <span className="text-xs font-black uppercase text-white flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Chat &amp; Reactions Controls</span>
+                    </span>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Independently enable or disable shared live chat and animated stadium reactions for Owners &amp; Audience in real time.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl bg-[#040f26] border border-blue-500/25 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-black uppercase text-white block">
+                          Shared Live Chat
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {roomChatEnabled ? 'Messages enabled for all participants' : 'Chat disabled (Host announcements remain active)'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={controlsBusy === 'chat'}
+                        onClick={() => handleToggleRoomControl('isChatEnabled')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0 ${
+                          roomChatEnabled
+                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            : 'bg-rose-600 hover:bg-rose-500 text-white'
+                        }`}
+                      >
+                        {controlsBusy === 'chat' ? 'Saving...' : roomChatEnabled ? 'Chat Enabled' : 'Chat Disabled'}
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-[#040f26] border border-blue-500/25 flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-xs font-black uppercase text-white block">
+                          Animated Reactions
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {roomReactionsEnabled ? '24 Stickers & floating reactions active' : 'Reactions disabled across room'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={controlsBusy === 'reactions'}
+                        onClick={() => handleToggleRoomControl('isReactionsEnabled')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0 ${
+                          roomReactionsEnabled
+                            ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                            : 'bg-rose-600 hover:bg-rose-500 text-white'
+                        }`}
+                      >
+                        {controlsBusy === 'reactions'
+                          ? 'Saving...'
+                          : roomReactionsEnabled
+                            ? 'Reactions Enabled'
+                            : 'Reactions Disabled'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30">
                   <span className="text-xs font-black uppercase text-white block mb-1">AUCTION MODE</span>
                   <p className="text-xs text-slate-400 mb-3">Controls paddle mechanics and online synchronized bidding.</p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button className="px-4 py-2 bg-[#126BFF] text-white rounded-xl text-xs font-black uppercase">
                       HYBRID MODE (RECOMMENDED)
                     </button>
@@ -2258,7 +2611,7 @@ export default function AuctioneerConsolePage() {
                   </div>
                 </div>
 
-                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30 flex items-center justify-between">
+                <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-black uppercase text-white block">AUDIO SOUND EFFECTS</span>
                     <p className="text-xs text-slate-400">Play gavel strikes, countdown warnings, and crowd celebrations.</p>
@@ -2276,7 +2629,7 @@ export default function AuctioneerConsolePage() {
                 <div className="p-4 bg-[#07193b] rounded-2xl border border-blue-500/30">
                   <span className="text-xs font-black uppercase text-white block mb-1">DEFAULT COUNTDOWN DURATION</span>
                   <p className="text-xs text-slate-400 mb-3">Seconds per bidding cycle before expiry warning.</p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button className="px-4 py-1.5 bg-[#126BFF] text-white rounded-xl text-xs font-black">15 SECONDS</button>
                     <button className="px-4 py-1.5 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black hover:text-white">30 SECONDS</button>
                     <button className="px-4 py-1.5 bg-[#040f26] text-slate-300 rounded-xl text-xs font-black hover:text-white">45 SECONDS</button>

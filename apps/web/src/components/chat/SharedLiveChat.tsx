@@ -71,9 +71,17 @@ export function SharedLiveChat({
   const [roomState, setRoomState] = useState<ChatRoomState>({
     tournamentId,
     isChatEnabled: true,
+    isReactionsEnabled: true,
     slowModeSeconds: 0,
     pinnedAnnouncement: null
   });
+  const reactionsRoomEnabled = useReactionStore(
+    (s) => s.rooms[tournamentId]?.isReactionsEnabled
+  );
+  const isReactionsEnabled =
+    typeof reactionsRoomEnabled === 'boolean'
+      ? reactionsRoomEnabled
+      : roomState.isReactionsEnabled ?? true;
   const [draft, setDraft] = useState('');
   const [asAnnouncement, setAsAnnouncement] = useState(false);
   const [sending, setSending] = useState(false);
@@ -241,6 +249,26 @@ export function SharedLiveChat({
       setRoomState(nextState);
     };
 
+    const onRoomControlsUpdated = (ctrl: {
+      tournamentId: string;
+      isChatEnabled?: boolean;
+      isReactionsEnabled?: boolean;
+      slowModeSeconds?: number;
+    }) => {
+      if (!ctrl || ctrl.tournamentId !== tournamentId) return;
+      setRoomState((prev) => ({
+        ...prev,
+        isChatEnabled:
+          typeof ctrl.isChatEnabled === 'boolean' ? ctrl.isChatEnabled : prev.isChatEnabled,
+        isReactionsEnabled:
+          typeof ctrl.isReactionsEnabled === 'boolean'
+            ? ctrl.isReactionsEnabled
+            : prev.isReactionsEnabled,
+        slowModeSeconds:
+          typeof ctrl.slowModeSeconds === 'number' ? ctrl.slowModeSeconds : prev.slowModeSeconds
+      }));
+    };
+
     const onChatError = (err: { message?: string; tournamentId?: string }) => {
       if (err?.tournamentId && err.tournamentId !== tournamentId) return;
       if (err?.message) setChatError(err.message);
@@ -252,6 +280,7 @@ export function SharedLiveChat({
     socket.on(SOCKET_EVENTS.CHAT_MESSAGE, onMessage);
     socket.on(SOCKET_EVENTS.CHAT_MESSAGE_DELETED, onMessageDeleted);
     socket.on(SOCKET_EVENTS.CHAT_STATE_UPDATED, onRoomStateUpdated);
+    socket.on(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, onRoomControlsUpdated);
     socket.on(SOCKET_EVENTS.CHAT_ERROR, onChatError);
 
     if (socket.connected) {
@@ -268,6 +297,7 @@ export function SharedLiveChat({
       socket.off(SOCKET_EVENTS.CHAT_MESSAGE, onMessage);
       socket.off(SOCKET_EVENTS.CHAT_MESSAGE_DELETED, onMessageDeleted);
       socket.off(SOCKET_EVENTS.CHAT_STATE_UPDATED, onRoomStateUpdated);
+      socket.off(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, onRoomControlsUpdated);
       socket.off(SOCKET_EVENTS.CHAT_ERROR, onChatError);
     };
   }, [tournamentId, auctionId, token, guestSession?.guestToken, mergeUniqueMessages, scrollToBottom]);
@@ -364,6 +394,20 @@ export function SharedLiveChat({
     }
   };
 
+  const handleToggleReactionsEnabled = async () => {
+    if (mode !== 'HOST') return;
+    setChatError(null);
+    try {
+      const nextVal = !isReactionsEnabled;
+      const res: any = await api.patch(`/chat/tournament/${tournamentId}/settings`, {
+        isReactionsEnabled: nextVal
+      });
+      if (res?.data) setRoomState(res.data);
+    } catch (err: any) {
+      setChatError(err?.message || 'Unable to update reactions setting.');
+    }
+  };
+
   const handleDeleteMessage = async (messageId: string) => {
     if (mode !== 'HOST') return;
     try {
@@ -440,6 +484,11 @@ export function SharedLiveChat({
 
   const needsGuestIdentity = mode === 'AUDIENCE' && !user && !guestSession?.guestToken;
 
+  // Hide completely on non-Host interfaces when both chat and reactions are disabled cleanly
+  if (mode !== 'HOST' && !roomState.isChatEnabled && !isReactionsEnabled) {
+    return null;
+  }
+
   return (
     <div
       className={`rounded-2xl bg-[#05122c]/95 border border-[#126BFF]/40 shadow-2xl overflow-visible text-white flex flex-col ${className}`}
@@ -486,13 +535,13 @@ export function SharedLiveChat({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap" onClick={(e) => e.stopPropagation()}>
           {mode === 'HOST' && isExpanded && (
             <>
               <button
                 type="button"
                 onClick={handleToggleChatEnabled}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all flex items-center gap-1 ${
+                className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all flex items-center gap-1 ${
                   roomState.isChatEnabled
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/25'
                     : 'bg-rose-500/20 text-rose-300 border-rose-400/40 hover:bg-rose-500/30'
@@ -500,6 +549,19 @@ export function SharedLiveChat({
               >
                 {roomState.isChatEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
                 <span>{roomState.isChatEnabled ? 'Chat On' : 'Chat Off'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleReactionsEnabled}
+                className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all flex items-center gap-1 ${
+                  isReactionsEnabled
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-400/40 hover:bg-amber-500/25'
+                    : 'bg-rose-500/20 text-rose-300 border-rose-400/40 hover:bg-rose-500/30'
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>{isReactionsEnabled ? 'Reactions On' : 'Reactions Off'}</span>
               </button>
 
               {mutedList.length > 0 && (
@@ -764,27 +826,54 @@ export function SharedLiveChat({
           )}
 
           {/* Bottom Composer / Guest Name Prompt */}
-          <div className="p-3 bg-[#061638] rounded-b-2xl border-t border-blue-500/25 relative">
+          <div className="p-3 bg-[#061638] rounded-b-2xl border-t border-blue-500/25 relative space-y-2">
+            {!isReactionsEnabled && (
+              <div className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/70 text-[10px] font-bold text-slate-300">
+                Reactions are currently disabled.
+              </div>
+            )}
+
             {needsGuestIdentity ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-xl bg-blue-500/10 border border-blue-400/30">
                 <div className="text-xs text-sky-200 font-semibold">
-                  Enter your name to participate in live reactions &amp; chat as an Audience Guest.
+                  {roomState.isChatEnabled
+                    ? 'Enter your name to participate in live reactions & chat as an Audience Guest.'
+                    : 'Chat has been disabled by the host.'}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
-                  <button
-                    type="button"
-                    onClick={() => setShowGuestModal(true)}
-                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
-                  >
-                    Join as Guest
-                  </button>
+                  {isReactionsEnabled && (
+                    <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+                  )}
+                  {roomState.isChatEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => setShowGuestModal(true)}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                    >
+                      Join as Guest
+                    </button>
+                  )}
                 </div>
               </div>
-            ) : !roomState.isChatEnabled && mode !== 'HOST' ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl">
-                <span>Text chat paused by host — tap stickers to keep reacting!</span>
-                <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+            ) : !roomState.isChatEnabled && (mode !== 'HOST' || !asAnnouncement) ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl">
+                  <span>Chat has been disabled by the host.</span>
+                  {isReactionsEnabled && (
+                    <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+                  )}
+                </div>
+                {mode === 'HOST' && (
+                  <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={asAnnouncement}
+                      onChange={(e) => setAsAnnouncement(e.target.checked)}
+                    />
+                    <Megaphone className="w-3 h-3" />
+                    <span>Enable Pinned Host Announcement mode to post while chat is off</span>
+                  </label>
+                )}
               </div>
             ) : (
               <form onSubmit={handleSendMessage} className="space-y-2">
@@ -801,7 +890,9 @@ export function SharedLiveChat({
                 )}
 
                 <div className="flex items-center gap-2">
-                  <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+                  {isReactionsEnabled && (
+                    <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
+                  )}
                   <input
                     type="text"
                     maxLength={MAX_LEN}

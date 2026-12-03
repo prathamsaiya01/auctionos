@@ -233,4 +233,62 @@ export class AuctionController {
       res.status(400).json({ success: false, message: err.message });
     }
   }
+
+  static async getSequencePreview(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!(await ensureHostTournamentAccess(req, res, id))) return;
+
+      const { AuctionSequenceService } = await import('./auctionSequenceService');
+      const data = await AuctionSequenceService.getCategorySequencePreview(id);
+      res.json({ success: true, data });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async randomizeSequence(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!(await ensureHostTournamentAccess(req, res, id))) return;
+
+      const { confirmAndLock } = req.body || {};
+      const { AuctionSequenceService } = await import('./auctionSequenceService');
+      const data = await AuctionSequenceService.randomizeWithinCategories({
+        auctionId: id,
+        actorId: req.user?.id,
+        confirmAndLock: Boolean(confirmAndLock)
+      });
+
+      await AuctionService.broadcastSnapshot(id);
+      res.json({
+        success: true,
+        message: confirmAndLock
+          ? 'Player auction sequence randomized within categories and locked.'
+          : 'Player auction sequence randomized cleanly within each category.',
+        data
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async lockSequence(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!(await ensureHostTournamentAccess(req, res, id))) return;
+
+      const { AuctionSequenceService } = await import('./auctionSequenceService');
+      const data = await AuctionSequenceService.lockSequence(id, req.user?.id);
+
+      await AuctionService.broadcastSnapshot(id);
+      res.json({
+        success: true,
+        message: 'Player auction sequence confirmed and locked for live bidding.',
+        data
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message });
+    }
+  }
 }

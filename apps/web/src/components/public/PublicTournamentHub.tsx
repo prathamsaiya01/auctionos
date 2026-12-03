@@ -261,18 +261,18 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-12">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-12 overflow-x-hidden">
         {/* Hero with Tournament-Specific Identity */}
-        <section className="rounded-3xl bg-gradient-to-br from-[#071836] via-[#0D234B] to-[#081A3D] border border-blue-500/30 p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-          <div className="flex items-start gap-5">
-            <div className="w-20 h-20 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+        <section className="rounded-3xl bg-gradient-to-br from-[#071836] via-[#0D234B] to-[#081A3D] border border-blue-500/30 p-4 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 sm:gap-8 overflow-hidden">
+          <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-5 min-w-0 flex-1 w-full">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
               {tournament.logoUrl ? (
                 <img src={tournament.logoUrl} alt={tournament.name} className="w-full h-full object-cover" />
               ) : (
-                <Trophy className="w-9 h-9 text-amber-400" />
+                <Trophy className="w-8 h-8 sm:w-9 sm:h-9 text-amber-400" />
               )}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0 flex-1 w-full">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-black uppercase">
                   {tournament.sport} • Season {tournament.season}
@@ -281,28 +281,28 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                   {tournament.lifecycleStage || tournament.status}
                 </span>
                 {tournament.organizerName && (
-                  <span className="text-xs text-slate-300 font-medium">Organized by {tournament.organizerName}</span>
+                  <span className="text-xs text-slate-300 font-medium break-words">Organized by {tournament.organizerName}</span>
                 )}
               </div>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight">{tournament.name}</h1>
-              <p className="text-sm text-slate-300 max-w-2xl">
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight break-words">{tournament.name}</h1>
+              <p className="text-xs sm:text-sm text-slate-300 max-w-2xl break-words">
                 {tournament.description || 'Official tournament public hub — inspect franchise purses, complete player pool, live auction stage, results & acquisition posters.'}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 shrink-0">
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Franchises</span>
-              <span className="text-2xl font-black">{teams.length}</span>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 w-full lg:w-auto shrink-0">
+            <div className="p-2.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 text-center min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-slate-400 block truncate">Franchises</span>
+              <span className="text-xl sm:text-2xl font-black tabular-nums">{teams.length}</span>
             </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Players</span>
-              <span className="text-2xl font-black">{players.length}</span>
+            <div className="p-2.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 text-center min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-slate-400 block truncate">Players</span>
+              <span className="text-xl sm:text-2xl font-black tabular-nums">{players.length}</span>
             </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Sold</span>
-              <span className="text-2xl font-black text-emerald-400">{soldRecords.length}</span>
+            <div className="p-2.5 sm:p-4 rounded-2xl bg-white/5 border border-white/10 text-center min-w-0">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-slate-400 block truncate">Sold</span>
+              <span className="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums">{soldRecords.length}</span>
             </div>
           </div>
         </section>

@@ -411,7 +411,7 @@ export default function TeamOwnerLivePage() {
               className="shrink-0"
             />
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight">
                   {userTeam?.teamName || 'Franchise Owner Workspace'}
                 </h1>

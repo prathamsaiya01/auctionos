@@ -45,7 +45,11 @@ export const SOCKET_EVENTS = {
   REACTION_SEND: 'reaction:send',
   REACTION_RECEIVED: 'reaction:received',
   REACTION_STATE: 'reaction:state',
-  REACTION_ERROR: 'reaction:error'
+  REACTION_ERROR: 'reaction:error',
+
+  // Host Room Controls & Lot Sequence
+  ROOM_CONTROLS_UPDATED: 'room:controls:updated',
+  SEQUENCE_UPDATED: 'auction:sequence:updated'
 } as const;
 
 export const DEFAULT_BID_TIERS = [

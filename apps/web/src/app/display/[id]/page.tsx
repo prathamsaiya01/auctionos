@@ -208,7 +208,7 @@ export default function PublicAuctionDisplayPage() {
   const countdownOffset = circumference - countdownRatio * circumference;
 
   return (
-    <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-hidden relative font-sans stadium-bg">
+    <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between p-3 sm:p-6 lg:p-8 select-none overflow-x-hidden relative font-sans stadium-bg">
       {/* Stadium Ambient Floodlights */}
       <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-[600px] floodlight-left opacity-90" />
@@ -220,37 +220,70 @@ export default function PublicAuctionDisplayPage() {
       {/* 1. TOP HEADER: TOURNAMENT & BROADCAST IDENTITY           */}
       {/* ======================================================== */}
       <header className="flex flex-col md:flex-row items-center justify-between gap-4 pb-4 border-b border-blue-500/20 relative z-10">
-        <div className="flex items-center gap-3.5">
-          <img
-            src="/images/gokul/kvo_mandal_logo.png"
-            alt="Shree Goregaon KVO Jain Pragati Mandal"
-            className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
-          />
-          <div>
-            <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
-              SHREE GOREGAON KVO JAIN PRAGATI MANDAL
-            </h2>
-            <p className="text-[10px] text-sky-200/90 italic font-semibold tracking-wide">
-              GKUG – Goregaon Kutchi United Group • PRESENTS
-            </p>
-          </div>
-        </div>
+        {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8' ? (
+          <>
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/images/gokul/kvo_mandal_logo.png"
+                alt="Shree Goregaon KVO Jain Pragati Mandal"
+                className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
+              />
+              <div>
+                <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-white leading-tight">
+                  SHREE GOREGAON KVO JAIN PRAGATI MANDAL
+                </h2>
+                <p className="text-[10px] text-sky-200/90 italic font-semibold tracking-wide">
+                  GKUG – Goregaon Kutchi United Group • PRESENTS
+                </p>
+              </div>
+            </div>
 
-        {/* Center: Tournament Logo Banner */}
-        <div className="flex items-center gap-2 text-center">
-          <h1 className="text-3xl sm:text-4xl font-black italic tracking-tighter text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
-            GOKUL CUP
-          </h1>
-          <span className="px-3 py-0.5 bg-[#FF183D] text-white text-xs font-black italic rounded-full shadow-[0_0_10px_rgba(255,24,61,0.6)]">
-            SEASON 2
-          </span>
-          <span className="text-[10px] font-black uppercase tracking-widest text-slate-300 hidden sm:inline">
-            CRICKET AUCTION
-          </span>
-        </div>
+            {/* Center: Tournament Logo Banner */}
+            <div className="flex items-center gap-2 text-center">
+              <h1 className="text-3xl sm:text-4xl font-black italic tracking-tighter text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">
+                GOKUL CUP
+              </h1>
+              <span className="px-3 py-0.5 bg-[#FF183D] text-white text-xs font-black italic rounded-full shadow-[0_0_10px_rgba(255,24,61,0.6)]">
+                SEASON 2
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-300 hidden sm:inline">
+                CRICKET AUCTION
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center shrink-0 overflow-hidden">
+                {snapshot.tournamentBranding?.logoUrl ? (
+                  <img src={snapshot.tournamentBranding.logoUrl} alt={snapshot.tournamentName} className="w-full h-full object-cover" />
+                ) : (
+                  <Trophy className="w-6 h-6 text-amber-300" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 block truncate">
+                  {snapshot.tournamentBranding?.organizerName || 'AuctionOS Live Stream'}
+                </span>
+                <h2 className="text-xs sm:text-sm font-black uppercase text-white truncate">
+                  {snapshot.tournamentName}
+                </h2>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center text-center min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-black italic tracking-tight text-white uppercase break-words">
+                {snapshot.tournamentName}
+              </h1>
+              <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                OFFICIAL 4K BROADCAST DISPLAY
+              </span>
+            </div>
+          </>
+        )}
 
         {/* Right: Platform Identity, Live Feed Indicator & Sound Toggle */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 sm:gap-3">
           <AuctionOSLogo variant="color" size="xs" className="hidden sm:block" />
           <div className="flex items-center gap-2 px-3.5 py-1.5 bg-[#061638] border border-blue-500/40 rounded-full shadow-lg">
             {connectionState === 'CONNECTED' ? (
@@ -392,9 +425,9 @@ export default function PublicAuctionDisplayPage() {
                   CURRENT HIGHEST BID
                 </div>
 
-                <div className="scoreboard-marquee w-full rounded-3xl px-6 py-6 flex items-center justify-between relative shadow-2xl">
+                <div className="scoreboard-marquee w-full rounded-3xl px-3 sm:px-6 py-4 sm:py-6 flex items-center justify-between relative shadow-2xl">
                   {/* Left Bulbs */}
-                  <div className="flex flex-col justify-between h-28 py-1 shrink-0">
+                  <div className="hidden xs:flex sm:flex flex-col justify-between h-24 sm:h-28 py-1 shrink-0">
                     <div className="scoreboard-bulb" />
                     <div className="scoreboard-bulb" style={{ animationDelay: '0.3s' }} />
                     <div className="scoreboard-bulb" style={{ animationDelay: '0.6s' }} />
@@ -403,8 +436,8 @@ export default function PublicAuctionDisplayPage() {
                   </div>
 
                   {/* Gigantic Digits & Laurel Wreaths */}
-                  <div className="flex-1 flex items-center justify-center gap-3">
-                    <svg viewBox="0 0 40 80" className="w-8 sm:w-10 h-16 sm:h-20 text-slate-300 drop-shadow-[0_0_8px_rgba(255,255,255,0.4)] fill-current shrink-0 opacity-80">
+                  <div className="flex-1 flex items-center justify-center gap-2 sm:gap-3 min-w-0">
+                    <svg viewBox="0 0 40 80" className="w-6 sm:w-10 h-12 sm:h-20 text-slate-300 drop-shadow-[0_0_8px_rgba(255,255,255,0.4)] fill-current shrink-0 opacity-80">
                       <path d="M35,75 C25,60 15,40 20,10 C22,7 26,9 24,12 C18,30 22,50 30,65 Z" />
                       <path d="M22,20 C10,22 5,15 10,8 C15,10 18,15 22,20 Z" />
                       <path d="M18,34 C6,34 2,27 8,20 C13,22 15,28 18,34 Z" />
@@ -412,7 +445,7 @@ export default function PublicAuctionDisplayPage() {
                       <path d="M22,62 C11,58 9,51 15,46 C19,48 20,55 22,62 Z" />
                     </svg>
 
-                    <div className="text-6xl sm:text-7xl md:text-8xl font-black tracking-tight text-white tabular-nums drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]">
+                    <div className="text-4xl sm:text-7xl md:text-8xl font-black tracking-tight text-white tabular-nums drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] truncate">
                       ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
                     </div>
 
@@ -553,7 +586,7 @@ export default function PublicAuctionDisplayPage() {
       {/* ======================================================== */}
       {/* 3. RECENT ACQUISITIONS TICKER                            */}
       {/* ======================================================== */}
-      <footer className="h-12 bg-[#061638]/95 border border-blue-500/30 rounded-2xl px-5 flex items-center justify-between text-xs text-slate-300 relative z-10 shadow-xl overflow-hidden">
+      <footer className="min-h-12 py-2 bg-[#061638]/95 border border-blue-500/30 rounded-2xl px-4 sm:px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 relative z-10 shadow-xl overflow-hidden">
         <div className="flex items-center gap-4 overflow-hidden">
           <span className="text-[10px] font-black uppercase tracking-widest text-[#FF183D] shrink-0 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
@@ -575,7 +608,9 @@ export default function PublicAuctionDisplayPage() {
         </div>
 
         <span className="font-black text-slate-400 shrink-0 text-[10px] uppercase tracking-wider hidden sm:inline">
-          Gokul Cup 2027 • Official Display
+          {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8'
+            ? 'Gokul Cup 2027 • Official Display'
+            : `${snapshot.tournamentName} • Official Display`}
         </span>
       </footer>
 

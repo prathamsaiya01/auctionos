@@ -270,9 +270,12 @@ export function FloatingReactionsOverlay({
 }: FloatingReactionsOverlayProps) {
   const token = useAuthStore((s) => s.token);
   const attachSocketListeners = useReactionStore((s) => s.attachSocketListeners);
+  const rooms = useReactionStore((s) => s.rooms);
   const floating = useReactionStore((s) => s.floating);
   const removeFloating = useReactionStore((s) => s.removeFloating);
   const [reducedMotion, setReducedMotion] = useState(false);
+
+  const reactionsEnabled = tournamentId ? (rooms[tournamentId]?.isReactionsEnabled ?? true) : true;
 
   useEffect(() => {
     attachSocketListeners(token || undefined);
@@ -287,9 +290,12 @@ export function FloatingReactionsOverlay({
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  const roomFloating = tournamentId
-    ? floating.filter((f) => f.roomId === tournamentId)
-    : [];
+  const roomFloating =
+    tournamentId && reactionsEnabled
+      ? floating.filter((f) => f.roomId === tournamentId)
+      : [];
+
+  if (!reactionsEnabled) return null;
 
   return (
     <div

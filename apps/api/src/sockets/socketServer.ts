@@ -34,6 +34,11 @@ export function setupSocketServer(httpServer: HttpServer): Server {
 
   ioInstance = io;
 
+  // Initialize persistent Redis reaction state + cross-instance pub/sub bridge
+  import('../modules/chat/reactionService')
+    .then(({ ReactionService }) => ReactionService.init())
+    .catch((err) => console.error('[Socket] Failed to initialize ReactionService:', err));
+
   // Socket Auth Middleware
   io.use(async (socket: AuthenticatedSocket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
@@ -156,7 +161,8 @@ export function setupSocketServer(httpServer: HttpServer): Server {
 
         // Sync live reaction leaderboard counts on join & reconnect
         const { ReactionService } = await import('../modules/chat/reactionService');
-        socket.emit(SOCKET_EVENTS.REACTION_STATE, ReactionService.getRoomState(auction.tournamentId));
+        const reactionState = await ReactionService.getRoomState(auction.tournamentId);
+        socket.emit(SOCKET_EVENTS.REACTION_STATE, reactionState);
       } catch (err) {
         console.error('[Socket] AUCTION_JOIN failed:', err);
       }
@@ -226,7 +232,7 @@ export function setupSocketServer(httpServer: HttpServer): Server {
           const { ChatService } = await import('../modules/chat/chatService');
           const { ReactionService } = await import('../modules/chat/reactionService');
           const history = await ChatService.getHistory({ tournamentId: tournament.id, limit: 50 });
-          const reactionState = ReactionService.getRoomState(tournament.id);
+          const reactionState = await ReactionService.getRoomState(tournament.id);
 
           const joinPayload = {
             tournamentId: tournament.id,

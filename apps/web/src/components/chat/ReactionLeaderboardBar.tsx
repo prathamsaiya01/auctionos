@@ -41,6 +41,18 @@ export function ReactionLeaderboardBar({
 
   if (!tournamentId) return null;
 
+  if (roomState.isReactionsEnabled === false) {
+    return (
+      <div
+        className={`rounded-2xl bg-[#071836]/80 border border-slate-600/40 px-3 py-2 text-slate-300 shadow-sm flex items-center justify-between gap-2 ${className}`}
+      >
+        <span className="text-[11px] font-bold text-slate-300">
+          Reactions are currently disabled by the host.
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`rounded-2xl bg-[#071836]/90 border border-blue-500/30 px-3 py-2 text-white shadow-md ${className}`}

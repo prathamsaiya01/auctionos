@@ -12,7 +12,8 @@ import {
   User as UserIcon,
   HelpCircle,
   Trophy,
-  ExternalLink
+  ExternalLink,
+  Menu
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { disconnectSocket } from '@/lib/socket';
@@ -41,11 +42,21 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
 
   return (
     <>
-      <header className="min-h-16 bg-white border-b border-admin-border px-4 sm:px-6 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-xs">
-        {/* Left: Title & Breadcrumbs */}
-        <div className="flex flex-col justify-center min-w-0">
+      <header className="min-h-16 bg-white border-b border-admin-border px-3 sm:px-6 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 shadow-xs">
+        {/* Left: Mobile Drawer Trigger + Title & Breadcrumbs */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('auctionos:open-mobile-nav'))}
+            aria-label="Open navigation menu"
+            className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-admin-border text-gray-700 hover:bg-gray-100 active:scale-95 transition-all shrink-0 cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <div className="flex flex-col justify-center min-w-0">
           {breadcrumbs && breadcrumbs.length > 0 && (
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400 mb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-400 mb-0.5">
               {breadcrumbs.map((b, i) => (
                 <React.Fragment key={i}>
                   {b.href ? (
@@ -66,10 +77,11 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
           {subtitle && !breadcrumbs && (
             <p className="text-[11px] text-admin-muted truncate">{subtitle}</p>
           )}
+          </div>
         </div>
 
         {/* Right: Actions & User Section */}
-        <div className="flex items-center gap-3 md:gap-4 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 min-w-0 max-w-full">
           {actions}
 
           <div className="h-5 w-px bg-gray-200 hidden md:block" />

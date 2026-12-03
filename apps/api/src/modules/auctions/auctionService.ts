@@ -13,6 +13,7 @@ import { getIO } from '../../sockets/socketServer';
 import { formatPlayerStatistics } from '../players/playerSerializer';
 import { ChatService } from '../chat/chatService';
 import { ReactionService } from '../chat/reactionService';
+import { AuctionSequenceService } from './auctionSequenceService';
 
 interface AuctionTimerState {
   auctionId: string;
@@ -106,7 +107,13 @@ export class AuctionService {
             bannerUrl: true,
             organizerName: true,
             themeJson: true,
-            settings: { select: { showcaseConfigJson: true } }
+            settings: {
+              select: {
+                showcaseConfigJson: true,
+                isChatEnabled: true,
+                isReactionsEnabled: true
+              }
+            }
           }
         },
         rules: true,
@@ -315,6 +322,12 @@ export class AuctionService {
       countdownEndsAt,
       nextBidAmount,
       isPaused: auction.isPaused,
+      sequenceLocked: auction.sequenceLocked,
+      randomizedAt: auction.randomizedAt ? auction.randomizedAt.toISOString() : null,
+      roomControls: {
+        isChatEnabled: auction.tournament.settings?.isChatEnabled ?? true,
+        isReactionsEnabled: auction.tournament.settings?.isReactionsEnabled ?? true
+      },
       serverTimestamp: new Date().toISOString()
     };
   }
@@ -362,8 +375,29 @@ export class AuctionService {
       throw new Error(`Tournament prerequisites incomplete: ${failed.join('; ')}`);
     }
 
+    // Auto-randomize within categories on genuine first start if not yet randomized,
+    // and lock sequence so live order cannot be tampered with mid-auction
+    let orderedLots = auction.lots;
+    const touchedLotsCount = auction.lots.filter((l) => l.status !== LotStatus.QUEUED).length;
+    if (!auction.sequenceLocked) {
+      if (!auction.randomizedAt && touchedLotsCount === 0) {
+        await AuctionSequenceService.randomizeWithinCategories({
+          auctionId,
+          actorId,
+          confirmAndLock: true
+        });
+        orderedLots = await prisma.auctionLot.findMany({
+          where: { auctionId },
+          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          orderBy: { sequenceOrder: 'asc' }
+        });
+      } else {
+        await AuctionSequenceService.lockSequence(auctionId, actorId);
+      }
+    }
+
     // Idempotent check: already LIVE, active, and synchronized
-    const existingActiveLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
+    const existingActiveLot = orderedLots.find((l) => l.status === LotStatus.ACTIVE);
     if (
       auction.status === AuctionStatus.LIVE &&
       !auction.isPaused &&
@@ -378,7 +412,7 @@ export class AuctionService {
     let activeLot = existingActiveLot;
     let newlyActivatedLot = false;
     if (!activeLot) {
-      const firstQueued = auction.lots.find((l) => l.status === LotStatus.QUEUED);
+      const firstQueued = orderedLots.find((l) => l.status === LotStatus.QUEUED);
       if (!firstQueued) {
         throw new Error('No queued player lots remain in this tournament to start live bidding.');
       }
@@ -399,6 +433,7 @@ export class AuctionService {
         data: {
           status: AuctionStatus.LIVE,
           isPaused: false,
+          sequenceLocked: true,
           startedAt: auction.startedAt || new Date(),
           currentLotId: activeLot?.id || null,
           version: { increment: 1 }
@@ -433,8 +468,9 @@ export class AuctionService {
 
     AuctionService.resetTimer(auctionId, activeLot?.id, auction.countdownSeconds || 15);
 
-    if (!auction.isPaused && !existingActiveLot) {
-      ReactionService.resetRoom(auction.tournamentId);
+    // Reset ephemeral Redis reaction room counters ONLY when starting a brand-new auction session
+    if (!auction.startedAt && !existingActiveLot && touchedLotsCount === 0) {
+      await ReactionService.resetRoom(auction.tournamentId);
     }
 
     const snapshot = await AuctionService.broadcastSnapshot(auctionId);

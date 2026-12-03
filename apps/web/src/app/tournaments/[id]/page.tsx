@@ -31,7 +31,10 @@ import {
   PlayCircle,
   CheckCircle2,
   UserPlus,
-  Copy
+  Copy,
+  Shuffle,
+  Lock,
+  Unlock
 } from 'lucide-react';
 
 export default function TournamentDetailPage() {
@@ -56,6 +59,9 @@ export default function TournamentDetailPage() {
   const [opBusy, setOpBusy] = useState(false);
 
   const [showAuditModal, setShowAuditModal] = useState(false);
+  const [showSequenceModal, setShowSequenceModal] = useState(false);
+  const [sequenceBusy, setSequenceBusy] = useState(false);
+  const [sequenceNotice, setSequenceNotice] = useState<string | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [startingLive, setStartingLive] = useState(false);
 
@@ -79,6 +85,48 @@ export default function TournamentDetailPage() {
 
   const auction = tournament?.auctions?.[0];
   const stage = tournament?.lifecycleStage || tournament?.status;
+
+  const { data: sequencePreview, refetch: refetchSequence } = useQuery({
+    queryKey: ['tournament-auction-sequence', auction?.id],
+    queryFn: async () => {
+      if (!auction?.id) return null;
+      const res: any = await api.get(`/auctions/${auction.id}/sequence`);
+      return res.data || null;
+    },
+    enabled: !!auction?.id && showSequenceModal
+  });
+
+  const handleRandomizeSequence = async (confirmAndLock = false) => {
+    if (!auction?.id || sequenceBusy) return;
+    setSequenceBusy(true);
+    setSequenceNotice(null);
+    try {
+      const res: any = await api.post(`/auctions/${auction.id}/randomize-sequence`, { confirmAndLock });
+      await refetchSequence();
+      await refetch();
+      setSequenceNotice(res?.message || 'Sequence randomized within each category.');
+    } catch (err: any) {
+      setSequenceNotice(err.message || 'Failed to randomize sequence.');
+    } finally {
+      setSequenceBusy(false);
+    }
+  };
+
+  const handleLockSequence = async () => {
+    if (!auction?.id || sequenceBusy) return;
+    setSequenceBusy(true);
+    setSequenceNotice(null);
+    try {
+      const res: any = await api.post(`/auctions/${auction.id}/lock-sequence`, {});
+      await refetchSequence();
+      await refetch();
+      setSequenceNotice(res?.message || 'Auction sequence locked.');
+    } catch (err: any) {
+      setSequenceNotice(err.message || 'Failed to lock sequence.');
+    } finally {
+      setSequenceBusy(false);
+    }
+  };
 
   const handleLifecycle = async (targetStatus: string) => {
     setLifecycleError(null);
@@ -234,9 +282,9 @@ export default function TournamentDetailPage() {
           }
         />
 
-        <div className="p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full">
+        <div className="p-4 sm:p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
           {/* Hero & Lifecycle Controls */}
-          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-[#081A3D] to-[#0D234B] p-7 text-white shadow-xl border border-blue-900/40">
+          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-[#081A3D] to-[#0D234B] p-5 sm:p-7 text-white shadow-xl border border-blue-900/40 overflow-hidden">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2">
@@ -381,6 +429,20 @@ export default function TournamentDetailPage() {
                   >
                     Audit Log
                   </Button>
+                  {auction?.id && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="bg-white/10 text-amber-200 border-amber-400/30 hover:bg-white/15"
+                      onClick={() => {
+                        setShowSequenceModal(true);
+                        refetchSequence();
+                      }}
+                      icon={<Shuffle className="w-3 h-3" />}
+                    >
+                      Randomize Player Order
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
@@ -603,6 +665,92 @@ export default function TournamentDetailPage() {
               >
                 {purseModeAction === 'UNIVERSAL' ? 'Apply Universal Purse' : 'Confirm Bulk Adjustment'}
               </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Operators & Co-Hosts Modal */}
+      {showSequenceModal && auction?.id && (
+        <Modal
+          isOpen={true}
+          onClose={() => setShowSequenceModal(false)}
+          title="Category-Wise Auction Sequence Randomizer"
+          subtitle="Unbiased Fisher-Yates shuffle strictly within each category. Locks automatically when live bidding begins."
+          maxWidth="lg"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center gap-2">
+                {sequencePreview?.sequenceLocked || stage === 'LIVE' || stage === 'COMPLETED' ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">
+                    <Lock className="w-3.5 h-3.5" />
+                    Sequence Locked
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-black">
+                    <Unlock className="w-3.5 h-3.5" />
+                    Pre-Auction Unlocked
+                  </span>
+                )}
+                <span className="text-xs text-slate-600 font-semibold">
+                  {sequencePreview?.totalLots || 0} lots across {sequencePreview?.categories?.length || 0} categories
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={sequenceBusy}
+                  disabled={Boolean(sequencePreview?.sequenceLocked || stage === 'LIVE' || stage === 'PAUSED' || stage === 'COMPLETED')}
+                  onClick={() => handleRandomizeSequence(false)}
+                  icon={<Shuffle className="w-3.5 h-3.5" />}
+                >
+                  {sequencePreview?.randomizedAt ? 'Regenerate Order' : 'Randomize Within Categories'}
+                </Button>
+                {!sequencePreview?.sequenceLocked && stage !== 'LIVE' && stage !== 'PAUSED' && stage !== 'COMPLETED' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={sequenceBusy}
+                    onClick={handleLockSequence}
+                    icon={<Lock className="w-3.5 h-3.5" />}
+                  >
+                    Confirm &amp; Lock
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {sequenceNotice && (
+              <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800">
+                {sequenceNotice}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+              {(sequencePreview?.categories || []).map((cat: any) => (
+                <div key={cat.category} className="p-3 rounded-2xl border border-slate-200 bg-white space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase text-slate-900">{cat.category}</span>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      {(cat.lots || []).filter((l: any) => l.status === 'QUEUED').length}/{cat.count ?? (cat.lots || []).length} queued
+                    </span>
+                  </div>
+                  <div className="space-y-1 max-h-40 overflow-y-auto">
+                    {(cat.lots || []).map((pl: any) => (
+                      <div key={pl.lotId} className="flex items-center justify-between text-xs px-2 py-1 rounded-lg bg-slate-50">
+                        <span className="truncate font-semibold text-slate-800">
+                          <strong className="text-brand-600 tabular-nums mr-1.5">#{pl.sequenceOrder}</strong>
+                          {pl.fullName}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase text-slate-400 shrink-0">{pl.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </Modal>

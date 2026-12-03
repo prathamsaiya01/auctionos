@@ -332,7 +332,7 @@ export class ChatService {
     const [settings, pinned, rowsDesc] = await Promise.all([
       prisma.tournamentSettings.findUnique({
         where: { tournamentId: params.tournamentId },
-        select: { isChatEnabled: true, slowModeSeconds: true }
+        select: { isChatEnabled: true, isReactionsEnabled: true, slowModeSeconds: true }
       }),
       prisma.tournamentChatMessage.findFirst({
         where: {
@@ -363,6 +363,7 @@ export class ChatService {
       roomState: {
         tournamentId: params.tournamentId,
         isChatEnabled: settings?.isChatEnabled ?? true,
+        isReactionsEnabled: settings?.isReactionsEnabled ?? true,
         slowModeSeconds: settings?.slowModeSeconds ?? 0,
         pinnedAnnouncement: pinned ? ChatService.formatMessage(pinned) : null
       }
@@ -391,8 +392,8 @@ export class ChatService {
     });
 
     const isChatEnabled = settings?.isChatEnabled ?? true;
-    if (!isChatEnabled && !identity.isHostModerator) {
-      throw new Error('Live chat has been disabled by the tournament host.');
+    if (!isChatEnabled && !isAnnouncement) {
+      throw new Error('Chat has been disabled by the host.');
     }
 
     // Check active mute if participant is not host moderator
@@ -529,38 +530,72 @@ export class ChatService {
   }
 
   /**
-   * Host moderation: Enable / disable tournament chat
+   * Host moderation: Independently enable / disable tournament chat & live reactions
    */
-  static async setChatEnabled(params: {
+  static async updateRoomControls(params: {
     tournamentId: string;
     actorId: string;
-    isChatEnabled: boolean;
+    isChatEnabled?: boolean;
+    isReactionsEnabled?: boolean;
     slowModeSeconds?: number;
   }): Promise<ChatRoomState> {
+    const existing = await prisma.tournamentSettings.findUnique({
+      where: { tournamentId: params.tournamentId },
+      select: { isChatEnabled: true, isReactionsEnabled: true, slowModeSeconds: true }
+    });
+
+    const nextChat =
+      typeof params.isChatEnabled === 'boolean' ? params.isChatEnabled : (existing?.isChatEnabled ?? true);
+    const nextReactions =
+      typeof params.isReactionsEnabled === 'boolean'
+        ? params.isReactionsEnabled
+        : (existing?.isReactionsEnabled ?? true);
+    const nextSlowMode =
+      typeof params.slowModeSeconds === 'number'
+        ? Math.max(0, Math.min(60, Math.round(params.slowModeSeconds)))
+        : (existing?.slowModeSeconds ?? 0);
+
     const updated = await prisma.tournamentSettings.upsert({
       where: { tournamentId: params.tournamentId },
       update: {
-        isChatEnabled: params.isChatEnabled,
-        ...(typeof params.slowModeSeconds === 'number'
-          ? { slowModeSeconds: Math.max(0, Math.min(60, Math.round(params.slowModeSeconds))) }
-          : {})
+        isChatEnabled: nextChat,
+        isReactionsEnabled: nextReactions,
+        slowModeSeconds: nextSlowMode
       },
       create: {
         tournamentId: params.tournamentId,
-        isChatEnabled: params.isChatEnabled,
-        slowModeSeconds: typeof params.slowModeSeconds === 'number' ? params.slowModeSeconds : 0
+        isChatEnabled: nextChat,
+        isReactionsEnabled: nextReactions,
+        slowModeSeconds: nextSlowMode
       }
     });
 
-    await ChatService.emitSystemEvent({
-      tournamentId: params.tournamentId,
-      eventType: params.isChatEnabled ? 'CHAT_ENABLED' : 'CHAT_DISABLED',
-      eventKey: `chat_toggle_${params.isChatEnabled ? 'on' : 'off'}_${Date.now()}`,
-      message: params.isChatEnabled
-        ? 'Host enabled live chat for all tournament viewers.'
-        : 'Host temporarily paused audience and owner chat.',
-      metadata: { actorId: params.actorId, isChatEnabled: params.isChatEnabled }
-    });
+    if (typeof params.isChatEnabled === 'boolean' && params.isChatEnabled !== (existing?.isChatEnabled ?? true)) {
+      await ChatService.emitSystemEvent({
+        tournamentId: params.tournamentId,
+        eventType: updated.isChatEnabled ? 'CHAT_ENABLED' : 'CHAT_DISABLED',
+        eventKey: `chat_toggle_${updated.isChatEnabled ? 'on' : 'off'}_${Date.now()}`,
+        message: updated.isChatEnabled
+          ? 'Host enabled live chat for all tournament viewers.'
+          : 'Chat has been disabled by the host.',
+        metadata: { actorId: params.actorId, isChatEnabled: updated.isChatEnabled }
+      });
+    }
+
+    if (
+      typeof params.isReactionsEnabled === 'boolean' &&
+      params.isReactionsEnabled !== (existing?.isReactionsEnabled ?? true)
+    ) {
+      await ChatService.emitSystemEvent({
+        tournamentId: params.tournamentId,
+        eventType: updated.isReactionsEnabled ? 'REACTIONS_ENABLED' : 'REACTIONS_DISABLED',
+        eventKey: `rxn_toggle_${updated.isReactionsEnabled ? 'on' : 'off'}_${Date.now()}`,
+        message: updated.isReactionsEnabled
+          ? 'Host enabled live animated reactions.'
+          : 'Reactions are currently disabled by the host.',
+        metadata: { actorId: params.actorId, isReactionsEnabled: updated.isReactionsEnabled }
+      });
+    }
 
     const pinned = await prisma.tournamentChatMessage.findFirst({
       where: { tournamentId: params.tournamentId, isPinned: true, isDeleted: false },
@@ -570,17 +605,42 @@ export class ChatService {
     const roomState: ChatRoomState = {
       tournamentId: params.tournamentId,
       isChatEnabled: updated.isChatEnabled,
+      isReactionsEnabled: updated.isReactionsEnabled,
       slowModeSeconds: updated.slowModeSeconds,
       pinnedAnnouncement: pinned ? ChatService.formatMessage(pinned) : null
     };
 
     try {
-      getIO().to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(SOCKET_EVENTS.CHAT_STATE_UPDATED, roomState);
+      const io = getIO();
+      const room = SOCKET_ROOMS.tournament(params.tournamentId);
+      io.to(room).emit(SOCKET_EVENTS.CHAT_STATE_UPDATED, roomState);
+      io.to(room).emit(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, {
+        tournamentId: params.tournamentId,
+        isChatEnabled: updated.isChatEnabled,
+        isReactionsEnabled: updated.isReactionsEnabled,
+        slowModeSeconds: updated.slowModeSeconds,
+        updatedAt: new Date().toISOString()
+      });
+      const { ReactionService } = await import('./reactionService');
+      const reactionState = await ReactionService.getRoomState(params.tournamentId);
+      io.to(room).emit(SOCKET_EVENTS.REACTION_STATE, reactionState);
     } catch {
       // Ignore outside socket runtime
     }
 
     return roomState;
+  }
+
+  /**
+   * Backward-compatible wrapper for host moderation toggle
+   */
+  static async setChatEnabled(params: {
+    tournamentId: string;
+    actorId: string;
+    isChatEnabled: boolean;
+    slowModeSeconds?: number;
+  }): Promise<ChatRoomState> {
+    return ChatService.updateRoomControls(params);
   }
 
   /**

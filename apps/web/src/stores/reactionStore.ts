@@ -29,6 +29,7 @@ interface RoomReactionClientState {
   trending: ReactionStatePayload['trending'];
   totalReactions: number;
   activeReactorsCount: number;
+  isReactionsEnabled: boolean;
 }
 
 const EMPTY_ROOM_STATE: RoomReactionClientState = {
@@ -36,7 +37,8 @@ const EMPTY_ROOM_STATE: RoomReactionClientState = {
   leaderboard: [],
   trending: [],
   totalReactions: 0,
-  activeReactorsCount: 0
+  activeReactorsCount: 0,
+  isReactionsEnabled: true
 };
 
 // Track seen eventIds per client so optimistic local tap + server broadcast never double-animate
@@ -49,6 +51,7 @@ let boundSocket: Socket | null = null;
 let boundHandlers: {
   received: (payload: ReactionReceivedPayload) => void;
   state: (state: ReactionStatePayload) => void;
+  controls: (ctrl: { tournamentId: string; isReactionsEnabled?: boolean }) => void;
   error: (err: { roomId?: string; message?: string }) => void;
 } | null = null;
 
@@ -97,9 +100,17 @@ export const useReactionStore = create<ReactionStoreState>((set, get) => ({
           leaderboard: roomState.leaderboard || [],
           trending: roomState.trending || [],
           totalReactions: roomState.totalReactions || 0,
-          activeReactorsCount: roomState.activeReactorsCount || 0
+          activeReactorsCount: roomState.activeReactorsCount || 0,
+          isReactionsEnabled:
+            typeof roomState.isReactionsEnabled === 'boolean'
+              ? roomState.isReactionsEnabled
+              : (prev.rooms[roomState.roomId]?.isReactionsEnabled ?? true)
         }
-      }
+      },
+      floating:
+        roomState.isReactionsEnabled === false
+          ? prev.floating.filter((f) => f.roomId !== roomState.roomId)
+          : prev.floating
     }));
   },
 
@@ -166,14 +177,33 @@ export const useReactionStore = create<ReactionStoreState>((set, get) => ({
     if (boundSocket && boundHandlers) {
       boundSocket.off(SOCKET_EVENTS.REACTION_RECEIVED, boundHandlers.received);
       boundSocket.off(SOCKET_EVENTS.REACTION_STATE, boundHandlers.state);
+      boundSocket.off(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, boundHandlers.controls);
       boundSocket.off(SOCKET_EVENTS.REACTION_ERROR, boundHandlers.error);
     }
 
     const received = (payload: ReactionReceivedPayload) => {
+      const room = get().rooms[payload?.roomId];
+      if (room && room.isReactionsEnabled === false) return;
       get().handleIncomingReaction(payload);
     };
     const state = (roomState: ReactionStatePayload) => {
       get().applyServerState(roomState);
+    };
+    const controls = (ctrl: { tournamentId: string; isReactionsEnabled?: boolean }) => {
+      if (!ctrl?.tournamentId || typeof ctrl.isReactionsEnabled !== 'boolean') return;
+      set((prev) => ({
+        rooms: {
+          ...prev.rooms,
+          [ctrl.tournamentId]: {
+            ...(prev.rooms[ctrl.tournamentId] || EMPTY_ROOM_STATE),
+            isReactionsEnabled: ctrl.isReactionsEnabled!
+          }
+        },
+        floating:
+          ctrl.isReactionsEnabled === false
+            ? prev.floating.filter((f) => f.roomId !== ctrl.tournamentId)
+            : prev.floating
+      }));
     };
     const error = (err: { roomId?: string; message?: string }) => {
       if (err?.message) {
@@ -182,10 +212,11 @@ export const useReactionStore = create<ReactionStoreState>((set, get) => ({
     };
 
     boundSocket = socket;
-    boundHandlers = { received, state, error };
+    boundHandlers = { received, state, controls, error };
 
     socket.on(SOCKET_EVENTS.REACTION_RECEIVED, received);
     socket.on(SOCKET_EVENTS.REACTION_STATE, state);
+    socket.on(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, controls);
     socket.on(SOCKET_EVENTS.REACTION_ERROR, error);
   },
 
@@ -201,6 +232,13 @@ export const useReactionStore = create<ReactionStoreState>((set, get) => ({
     guestToken,
     authToken
   }) => {
+    const currentRoom = get().rooms[roomId];
+    if (currentRoom && currentRoom.isReactionsEnabled === false) {
+      const msg = 'Reactions are currently disabled.';
+      set({ lastError: msg });
+      return { ok: false, error: msg };
+    }
+
     const eventId =
       typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()

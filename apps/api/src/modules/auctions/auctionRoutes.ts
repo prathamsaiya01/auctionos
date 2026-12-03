@@ -19,6 +19,9 @@ router.get('/:id/public', AuctionController.getSnapshot);
 // Authenticated Routes
 router.get('/:id/snapshot', authenticate, AuctionController.getSnapshot);
 router.post('/', authenticate, hostControls, AuctionController.create);
+router.get('/:id/sequence', authenticate, hostControls, AuctionController.getSequencePreview);
+router.post('/:id/randomize-sequence', authenticate, hostControls, AuctionController.randomizeSequence);
+router.post('/:id/lock-sequence', authenticate, hostControls, AuctionController.lockSequence);
 router.post('/:id/start', authenticate, hostControls, AuctionController.start);
 router.post('/:id/pause', authenticate, hostControls, AuctionController.pause);
 router.post('/:id/resume', authenticate, hostControls, AuctionController.resume);

@@ -149,7 +149,7 @@ export default function DashboardPage() {
           subtitle="Manage active, upcoming, draft, completed & archived sports auctions on one platform"
           actions={
             !isOwner ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Link href="/leagues" target="_blank">
                   <Button variant="outline" size="sm" icon={<Globe className="w-4 h-4" />}>
                     Public Directory
@@ -165,9 +165,9 @@ export default function DashboardPage() {
           }
         />
 
-        <div className="p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full">
+        <div className="p-4 sm:p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
           {/* Role Adaptive Banner */}
-          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 p-7 text-white shadow-xl overflow-hidden border border-blue-900/40">
+          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 p-5 sm:p-7 text-white shadow-xl overflow-hidden border border-blue-900/40">
             <div className="relative z-10 max-w-3xl">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-500/15 backdrop-blur-md rounded-full text-xs font-black uppercase tracking-wider text-blue-300 border border-blue-400/20 mb-3">
                 <Sparkles className="w-3.5 h-3.5 text-yellow-300" />

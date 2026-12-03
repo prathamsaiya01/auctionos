@@ -129,11 +129,12 @@ export class ChatController {
       const access = await requireHostTournamentAccess(req, res, tournamentId);
       if (!access) return;
 
-      const { isChatEnabled, slowModeSeconds } = req.body || {};
-      const state = await ChatService.setChatEnabled({
+      const { isChatEnabled, isReactionsEnabled, slowModeSeconds } = req.body || {};
+      const state = await ChatService.updateRoomControls({
         tournamentId,
         actorId: req.user!.id,
-        isChatEnabled: Boolean(isChatEnabled),
+        isChatEnabled: typeof isChatEnabled === 'boolean' ? isChatEnabled : undefined,
+        isReactionsEnabled: typeof isReactionsEnabled === 'boolean' ? isReactionsEnabled : undefined,
         slowModeSeconds: typeof slowModeSeconds === 'number' ? slowModeSeconds : undefined
       });
 

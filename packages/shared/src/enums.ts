@@ -33,6 +33,8 @@ export enum AuctionMode {
 
 export enum AuctionStatus {
   DRAFT = 'DRAFT',
+  SCHEDULED = 'SCHEDULED',
+  REGISTRATION_OPEN = 'REGISTRATION_OPEN',
   READY = 'READY',
   LIVE = 'LIVE',
   PAUSED = 'PAUSED',

@@ -32,6 +32,21 @@ export const createOrganizationSchema = z.object({
 
 export const createTournamentSchema = z.object({
   organizationId: z.string().uuid(),
+  parentTournamentId: z.string().uuid().optional().nullable(),
+  categoryLabel: z.string().optional().nullable(),
+  isEventSeries: z.boolean().optional(),
+  scheduledAt: z.string().optional().nullable(),
+  categoryAuctions: z
+    .array(
+      z.object({
+        label: z.string().min(2),
+        scheduledAt: z.string().optional().nullable(),
+        initialPurse: z.number().positive().optional(),
+        minSquadSize: z.number().int().min(1).optional(),
+        maxSquadSize: z.number().int().min(1).optional()
+      })
+    )
+    .optional(),
   name: z.string().min(3, 'Tournament name must be at least 3 characters'),
   description: z.string().optional(),
   organizerName: z.string().optional(),
@@ -86,6 +101,7 @@ export const inviteTeamOwnerSchema = z.object({
 
 export const createPlayerSchema = z.object({
   tournamentId: z.string().uuid(),
+  playerNumber: z.number().int().min(1).max(999999).optional(),
   fullName: z.string().min(2),
   displayName: z.string().optional(),
   dateOfBirth: z.string().optional(),
@@ -105,6 +121,30 @@ export const createPlayerSchema = z.object({
   customFieldsJson: z.record(z.any()).optional(),
   stats: z.record(z.any()).optional(),
   basePrice: z.number().int().nonnegative().default(1000)
+});
+
+export const updatePlayerSchema = z.object({
+  playerNumber: z.number().int().min(1).max(999999).optional(),
+  fullName: z.string().min(2).optional(),
+  displayName: z.string().optional().nullable(),
+  dateOfBirth: z.string().optional().nullable(),
+  age: z.number().int().min(10).max(80).optional().nullable(),
+  mobileNumber: z.string().optional().nullable(),
+  whatsappNumber: z.string().optional().nullable(),
+  email: z.string().email().optional().or(z.literal('')).nullable(),
+  city: z.string().optional().nullable(),
+  state: z.string().optional().nullable(),
+  photoUrl: z.string().url().optional().or(z.literal('')).nullable(),
+  role: z.nativeEnum(CricketRole).optional(),
+  battingStyle: z.nativeEnum(BattingStyle).optional().nullable(),
+  bowlingStyle: z.nativeEnum(BowlingStyle).optional().nullable(),
+  playerCategory: z.string().optional(),
+  previousTeam: z.string().optional().nullable(),
+  notes: z.string().optional().nullable(),
+  customFieldsJson: z.record(z.any()).optional().nullable(),
+  stats: z.record(z.any()).optional().nullable(),
+  basePrice: z.number().int().nonnegative().optional(),
+  isActive: z.boolean().optional()
 });
 
 export const placeBidSchema = z.object({

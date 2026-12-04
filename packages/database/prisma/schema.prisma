@@ -42,6 +42,8 @@ enum AuctionMode {
 
 enum AuctionStatus {
   DRAFT
+  SCHEDULED
+  REGISTRATION_OPEN
   READY
   LIVE
   PAUSED
@@ -206,46 +208,53 @@ model Subscription {
 }
 
 model Tournament {
-  id              String           @id @default(uuid())
-  organizationId  String
-  createdById     String
-  name            String
-  slug            String
-  logoUrl         String?
-  bannerUrl       String?
-  description     String?
-  organizerName   String?
-  sport           String           @default("Cricket")
-  season          String           @default("2027")
-  startDate       DateTime?
-  endDate         DateTime?
-  location        String?
-  currency        String           @default("INR")
-  status          TournamentStatus @default(DRAFT)
-  isPublic        Boolean          @default(true)
-  isTemplate      Boolean          @default(false)
-  templateName    String?
-  themeJson       Json?
-  archivedAt      DateTime?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                 String           @id @default(uuid())
+  organizationId     String
+  createdById        String
+  parentTournamentId String?
+  categoryLabel      String?
+  isEventSeries      Boolean          @default(false)
+  name               String
+  slug               String
+  logoUrl            String?
+  bannerUrl          String?
+  description        String?
+  organizerName      String?
+  sport              String           @default("Cricket")
+  season             String           @default("2027")
+  scheduledAt        DateTime?
+  startDate          DateTime?
+  endDate            DateTime?
+  location           String?
+  currency           String           @default("INR")
+  status             TournamentStatus @default(DRAFT)
+  isPublic           Boolean          @default(true)
+  isTemplate         Boolean          @default(false)
+  templateName       String?
+  themeJson          Json?
+  archivedAt         DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy       User             @relation("CreatedTournaments", fields: [createdById], references: [id])
-  settings        TournamentSettings?
-  members         TournamentMember[]
-  customFields    TournamentCustomField[]
-  auditLogs       TournamentAuditLog[]
-  teams           Team[]
-  players         Player[]
-  auctions        Auction[]
-  excelImports    ExcelImport[]
-  notifications   Notification[]
-  chatMessages    TournamentChatMessage[]
-  chatMutes       TournamentChatMute[]
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy          User             @relation("CreatedTournaments", fields: [createdById], references: [id])
+  parentTournament   Tournament?      @relation("TournamentHierarchy", fields: [parentTournamentId], references: [id], onDelete: Cascade)
+  childAuctions      Tournament[]     @relation("TournamentHierarchy")
+  settings           TournamentSettings?
+  members            TournamentMember[]
+  customFields       TournamentCustomField[]
+  auditLogs          TournamentAuditLog[]
+  teams              Team[]
+  players            Player[]
+  auctions           Auction[]
+  excelImports       ExcelImport[]
+  notifications      Notification[]
+  chatMessages       TournamentChatMessage[]
+  chatMutes          TournamentChatMute[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
+  @@index([parentTournamentId])
   @@index([status])
   @@index([createdById])
 }
@@ -409,42 +418,47 @@ model OwnerInvitation {
 // -------------------------------------------------------------
 
 model Player {
-  id              String                    @id @default(uuid())
-  tournamentId    String
+  id               String                    @id @default(uuid())
+  tournamentId     String
+  playerNumber     Int                       @default(0)
   externalPlayerId String?
-  fullName        String
-  displayName     String?
-  dateOfBirth     DateTime?
-  age             Int?
-  photoUrl        String?
-  mobileNumber    String?
-  alternateNumber String?
-  whatsappNumber  String?
-  email           String?
-  city            String?
-  state           String?
-  role            CricketRole               @default(ALL_ROUNDER)
-  battingStyle    BattingStyle?             @default(RIGHT_HAND)
-  bowlingStyle    BowlingStyle?             @default(NONE)
-  playerCategory  String                    @default("Regular") // Marquee, Batsman, Local, etc.
-  previousTeam    String?
-  notes           String?
+  fullName         String
+  displayName      String?
+  dateOfBirth      DateTime?
+  age              Int?
+  photoUrl         String?
+  mobileNumber     String?
+  alternateNumber  String?
+  whatsappNumber   String?
+  email            String?
+  city             String?
+  state            String?
+  role             CricketRole               @default(ALL_ROUNDER)
+  battingStyle     BattingStyle?             @default(RIGHT_HAND)
+  bowlingStyle     BowlingStyle?             @default(NONE)
+  playerCategory   String                    @default("Regular") // Marquee, Batsman, Local, etc.
+  previousTeam     String?
+  notes            String?
   customFieldsJson Json?
-  basePrice       BigInt                    @default(1000)
-  isVerified      Boolean                   @default(false)
-  verifiedAt      DateTime?
-  createdAt       DateTime                  @default(now())
-  updatedAt       DateTime                  @updatedAt
+  basePrice        BigInt                    @default(1000)
+  isVerified       Boolean                   @default(false)
+  verifiedAt       DateTime?
+  isActive         Boolean                   @default(true)
+  updatedById      String?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
 
-  tournament      Tournament                @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  stats           PlayerStatistics?
-  consents        PlayerNotificationConsent?
-  lots            AuctionLot[]
-  purchases       Purchase[]
-  shortlists      AuctionShortlist[]
-  notifications   Notification[]
+  tournament       Tournament                @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  stats            PlayerStatistics?
+  consents         PlayerNotificationConsent?
+  lots             AuctionLot[]
+  purchases        Purchase[]
+  shortlists       AuctionShortlist[]
+  notifications    Notification[]
 
+  @@unique([tournamentId, playerNumber])
   @@index([tournamentId])
+  @@index([tournamentId, isActive])
   @@index([role])
 }
 

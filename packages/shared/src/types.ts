@@ -56,6 +56,7 @@ export interface CurrentPlayerSnapshot {
   bidsCount: number;
   player: {
     id: string;
+    playerNumber?: number;
     fullName: string;
     displayName?: string | null;
     photoUrl?: string | null;
@@ -122,6 +123,9 @@ export interface AuctionSnapshot {
   auctionId: string;
   tournamentId: string;
   tournamentName: string;
+  parentTournamentId?: string | null;
+  parentTournamentName?: string | null;
+  categoryLabel?: string | null;
   tournamentBranding?: {
     logoUrl?: string | null;
     bannerUrl?: string | null;
@@ -139,6 +143,7 @@ export interface AuctionSnapshot {
     lotId: string;
     sequenceOrder: number;
     playerId: string;
+    playerNumber?: number;
     playerName: string;
     playerRole: CricketRole;
     basePrice: number;
@@ -148,6 +153,7 @@ export interface AuctionSnapshot {
     purchaseId?: string;
     lotId: string;
     lotNumber?: number | null;
+    playerNumber?: number | null;
     playerName: string;
     playerPhoto?: string | null;
     playerRole: CricketRole;

@@ -17,6 +17,7 @@ interface AuctionState {
 }
 
 let attachedSocket: Socket | null = null;
+let currentJoinedAuctionId: string | null = null;
 let attachedHandlers: {
   connect: () => void;
   disconnect: () => void;
@@ -36,6 +37,18 @@ export const useAuctionStore = create<AuctionState>((set, get) => ({
 
   initSocket: (auctionId: string, token?: string, teamId?: string) => {
     const socket = getSocket(token, teamId);
+
+    // Explicitly leave any previously viewed auction room and clear stale state on category switch
+    if (currentJoinedAuctionId && currentJoinedAuctionId !== auctionId) {
+      socket.emit(SOCKET_EVENTS.AUCTION_LEAVE, {
+        auctionId: currentJoinedAuctionId,
+        tournamentId: get().snapshot?.tournamentId
+      });
+    }
+    if (get().snapshot && get().snapshot?.auctionId !== auctionId) {
+      set({ snapshot: null });
+    }
+    currentJoinedAuctionId = auctionId;
 
     // Detach previous listeners so route navigations never stack duplicate handlers
     if (attachedSocket && attachedHandlers) {

@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { api } from '@/lib/api';
-import { BidSource, LotStatus, AuctionStatus } from '@auctionos/shared';
+import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import { playSoldSound } from '@/lib/audioEffects';
 import {
@@ -54,7 +55,12 @@ import {
   Shuffle,
   Lock,
   Unlock,
-  MessageSquare
+  MessageSquare,
+  Plus,
+  Edit3,
+  Ban,
+  Trash2,
+  ArrowLeftRight
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -117,8 +123,19 @@ export default function AuctioneerConsolePage() {
   const [playerSearch, setPlayerSearch] = useState<string>('');
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('ALL');
-  const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'SOLD'>('ALL');
-  const [playerSortBy, setPlayerSortBy] = useState<'NAME' | 'PRICE_HIGH' | 'PRICE_LOW'>('NAME');
+  const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'SOLD' | 'INACTIVE'>('ALL');
+  const [playerSortBy, setPlayerSortBy] = useState<'NUMBER' | 'NAME' | 'PRICE_HIGH' | 'PRICE_LOW'>('NUMBER');
+  const [showPlayerCrudModal, setShowPlayerCrudModal] = useState(false);
+  const [editingConsolePlayer, setEditingConsolePlayer] = useState<any | null>(null);
+  const [playerCrudError, setPlayerCrudError] = useState('');
+  const [playerCrudSaving, setPlayerCrudSaving] = useState(false);
+  const [crudPlayerNumber, setCrudPlayerNumber] = useState('');
+  const [crudFullName, setCrudFullName] = useState('');
+  const [crudRole, setCrudRole] = useState('ALL_ROUNDER');
+  const [crudCategory, setCrudCategory] = useState('Regular');
+  const [crudBasePrice, setCrudBasePrice] = useState(1000);
+  const [crudAge, setCrudAge] = useState(24);
+  const [crudCity, setCrudCity] = useState('');
   const [showSequenceDrawer, setShowSequenceDrawer] = useState(false);
   const [sequenceBusy, setSequenceBusy] = useState(false);
   const [sequenceMsg, setSequenceMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -607,19 +624,129 @@ export default function AuctioneerConsolePage() {
   }, [detailedSquadTeam]);
 
   // -------------------------------------------------------------
-  // Data resolution for VIEW PLAYERS directory modal
+  // Data resolution for VIEW PLAYERS directory modal & CRUD
   // -------------------------------------------------------------
   const allPlayersList: any[] = tournamentPlayersData || [];
+  const consoleCategoryOptions = useMemo(() => {
+    const dyn = allPlayersList.map((p) => p.playerCategory).filter(Boolean);
+    return Array.from(new Set(['Marquee', 'A-Grade', 'B-Grade', 'Regular', ...dyn]));
+  }, [allPlayersList]);
+  const consoleInactiveCount = useMemo(
+    () => allPlayersList.filter((p) => p.isActive === false).length,
+    [allPlayersList]
+  );
+  const consoleAuctionStarted = ['LIVE', 'PAUSED', 'COMPLETED'].includes(String(snapshot?.status || ''));
+
+  const openConsoleAddPlayer = () => {
+    setEditingConsolePlayer(null);
+    setCrudPlayerNumber('');
+    setCrudFullName('');
+    setCrudRole('ALL_ROUNDER');
+    setCrudCategory(consoleCategoryOptions[0] || 'Regular');
+    setCrudBasePrice(1000);
+    setCrudAge(24);
+    setCrudCity('');
+    setPlayerCrudError('');
+    setShowPlayerCrudModal(true);
+  };
+
+  const openConsoleEditPlayer = (p: any) => {
+    setEditingConsolePlayer(p);
+    setCrudPlayerNumber(p.playerNumber ? String(p.playerNumber) : '');
+    setCrudFullName(p.fullName || '');
+    setCrudRole(p.role || 'ALL_ROUNDER');
+    setCrudCategory(p.playerCategory || 'Regular');
+    setCrudBasePrice(Number(p.basePrice) || 1000);
+    setCrudAge(Number(p.age) || 24);
+    setCrudCity(p.city || '');
+    setPlayerCrudError('');
+    setShowPlayerCrudModal(true);
+  };
+
+  const handleSaveConsolePlayer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crudFullName.trim()) {
+      setPlayerCrudError('Player name is required.');
+      return;
+    }
+    const parsedNum = crudPlayerNumber.trim() ? Number(crudPlayerNumber.trim()) : undefined;
+    if (parsedNum !== undefined && (!Number.isInteger(parsedNum) || parsedNum < 1)) {
+      setPlayerCrudError('Player Number must be a positive whole integer.');
+      return;
+    }
+    setPlayerCrudSaving(true);
+    setPlayerCrudError('');
+    try {
+      if (editingConsolePlayer) {
+        const payload: any = {
+          fullName: crudFullName.trim(),
+          role: crudRole,
+          playerCategory: crudCategory,
+          basePrice: Number(crudBasePrice),
+          age: Number(crudAge),
+          city: crudCity.trim() || undefined
+        };
+        if (!consoleAuctionStarted && parsedNum !== undefined) {
+          payload.playerNumber = parsedNum;
+        }
+        await api.patch(`/players/${editingConsolePlayer.id}`, payload);
+      } else if (snapshot?.tournamentId) {
+        await api.post('/players', {
+          tournamentId: snapshot.tournamentId,
+          playerNumber: parsedNum,
+          fullName: crudFullName.trim(),
+          role: crudRole,
+          playerCategory: crudCategory,
+          basePrice: Number(crudBasePrice),
+          age: Number(crudAge),
+          city: crudCity.trim() || undefined
+        });
+      }
+      setShowPlayerCrudModal(false);
+      setEditingConsolePlayer(null);
+      refetchPlayers();
+      refetchSequence();
+    } catch (err: any) {
+      setPlayerCrudError(err?.response?.data?.message || err.message || 'Unable to save player');
+    } finally {
+      setPlayerCrudSaving(false);
+    }
+  };
+
+  const handleConsoleDeactivateToggle = async (p: any) => {
+    try {
+      await api.patch(`/players/${p.id}/deactivate`, { isActive: p.isActive === false });
+      refetchPlayers();
+      refetchSequence();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err.message || 'Unable to toggle status');
+    }
+  };
+
+  const handleConsoleDeletePlayer = async (p: any) => {
+    if (!confirm(`Permanently delete unauctioned player "${p.fullName}"?`)) return;
+    try {
+      await api.delete(`/players/${p.id}`);
+      refetchPlayers();
+      refetchSequence();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err.message || 'Unable to delete player');
+    }
+  };
 
   const filteredPlayers = useMemo(() => {
     return allPlayersList
       .filter((p) => {
-        // Search filter
+        // Search filter (supports name, city, #001, 1)
         if (playerSearch) {
-          const q = playerSearch.toLowerCase();
+          const q = playerSearch.toLowerCase().trim();
+          const numText = p.playerNumber ? formatPlayerNumber(p.playerNumber).toLowerCase() : '';
           const matchName = p.fullName?.toLowerCase().includes(q);
           const matchCity = p.city?.toLowerCase().includes(q);
-          if (!matchName && !matchCity) return false;
+          const matchNum =
+            numText.includes(q) ||
+            (p.playerNumber ? String(p.playerNumber).includes(q.replace(/^#/, '')) : false);
+          if (!matchName && !matchCity && !matchNum) return false;
         }
         // Role filter
         if (playerRoleFilter !== 'ALL' && p.role !== playerRoleFilter) return false;
@@ -627,11 +754,15 @@ export default function AuctioneerConsolePage() {
         if (playerCategoryFilter !== 'ALL' && p.playerCategory !== playerCategoryFilter) return false;
         // Status filter
         const isSold = p.purchases && p.purchases.length > 0;
+        const isActive = p.isActive !== false;
+        if (playerStatusFilter === 'INACTIVE') return !isActive;
+        if (!isActive) return false;
         if (playerStatusFilter === 'AVAILABLE' && isSold) return false;
         if (playerStatusFilter === 'SOLD' && !isSold) return false;
         return true;
       })
       .sort((a, b) => {
+        if (playerSortBy === 'NUMBER') return (a.playerNumber || 999999) - (b.playerNumber || 999999);
         if (playerSortBy === 'NAME') return a.fullName.localeCompare(b.fullName);
         if (playerSortBy === 'PRICE_HIGH') return Number(b.basePrice) - Number(a.basePrice);
         if (playerSortBy === 'PRICE_LOW') return Number(a.basePrice) - Number(b.basePrice);
@@ -754,7 +885,14 @@ export default function AuctioneerConsolePage() {
 
           {/* RIGHT: AUCTIONEER CONSOLE & LIVE BADGE */}
           <div className="text-right flex flex-col items-end">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 flex-wrap justify-end">
+              <Link
+                href="/auctioneer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#071d47] hover:bg-[#0d2d6b] border border-blue-400/40 text-[11px] font-black uppercase tracking-wider text-sky-300 transition-colors"
+              >
+                <ArrowLeftRight className="w-3 h-3" />
+                <span>Switch Auction</span>
+              </Link>
               <AuctionOSLogo variant="color" size="xs" className="hidden lg:block" />
               <span className="text-base sm:text-lg font-black italic uppercase tracking-wider text-white">
                 AUCTIONEER CONSOLE
@@ -772,7 +910,9 @@ export default function AuctioneerConsolePage() {
               )}
             </div>
             <p className="text-[11px] text-slate-300 font-semibold mt-0.5">
-              {snapshot?.tournamentName || 'Mumbai Premier League 2027'} – Version v5.2
+              {snapshot?.parentTournamentName ? `${snapshot.parentTournamentName} • ` : ''}
+              {snapshot?.categoryLabel ? `${snapshot.categoryLabel} — ` : ''}
+              {snapshot?.tournamentName || 'AuctionOS Live'}
             </p>
           </div>
         </header>
@@ -1037,8 +1177,15 @@ export default function AuctioneerConsolePage() {
                         PLAYER SPOTLIGHT
                       </span>
                     </div>
-                    <div className="bg-[#0b2454] border border-[#126BFF]/50 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-sky-300">
-                      LOT #{String(currentLot.sequenceOrder || 7).padStart(2, '0')}
+                    <div className="flex items-center gap-1.5">
+                      {player.playerNumber && player.playerNumber > 0 ? (
+                        <div className="bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm">
+                          PLAYER {formatPlayerNumber(player.playerNumber)}
+                        </div>
+                      ) : null}
+                      <div className="bg-[#0b2454] border border-[#126BFF]/50 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider text-sky-300">
+                        LOT #{String(currentLot.sequenceOrder || 7).padStart(2, '0')}
+                      </div>
                     </div>
                   </div>
 
@@ -2035,13 +2182,13 @@ export default function AuctioneerConsolePage() {
 
             {/* Filter Bar */}
             <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
-              <div className="relative flex-1 min-w-[220px]">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   value={playerSearch}
                   onChange={(e) => setPlayerSearch(e.target.value)}
-                  placeholder="Search player name or city..."
+                  placeholder="Search #001, player name or city..."
                   className="w-full pl-9 pr-8 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-sky-400"
                 />
                 {playerSearch && (
@@ -2069,13 +2216,14 @@ export default function AuctioneerConsolePage() {
                 className="px-3 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
               >
                 <option value="ALL">All Categories</option>
-                <option value="Marquee">Marquee</option>
-                <option value="A-Grade">A-Grade</option>
-                <option value="B-Grade">B-Grade</option>
-                <option value="Regular">Regular</option>
+                {consoleCategoryOptions.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
 
-              <div className="flex items-center bg-[#040f26] p-0.5 rounded-xl border border-blue-500/30 text-[11px] font-bold">
+              <div className="flex items-center flex-wrap bg-[#040f26] p-0.5 rounded-xl border border-blue-500/30 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setPlayerStatusFilter('ALL')}
@@ -2083,7 +2231,7 @@ export default function AuctioneerConsolePage() {
                     playerStatusFilter === 'ALL' ? 'bg-[#126BFF] text-white shadow-xs' : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  All ({allPlayersList.length})
+                  All ({allPlayersList.length - consoleInactiveCount})
                 </button>
                 <button
                   type="button"
@@ -2103,6 +2251,17 @@ export default function AuctioneerConsolePage() {
                 >
                   Sold ({soldCount})
                 </button>
+                {consoleInactiveCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPlayerStatusFilter('INACTIVE')}
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                      playerStatusFilter === 'INACTIVE' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Inactive ({consoleInactiveCount})
+                  </button>
+                )}
               </div>
 
               <select
@@ -2110,10 +2269,20 @@ export default function AuctioneerConsolePage() {
                 onChange={(e) => setPlayerSortBy(e.target.value as any)}
                 className="px-3 py-2 bg-[#040f26] border border-blue-500/30 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-400 cursor-pointer"
               >
+                <option value="NUMBER">Sort: Number (#001)</option>
                 <option value="NAME">Sort: Name (A-Z)</option>
                 <option value="PRICE_HIGH">Base Price: High to Low</option>
                 <option value="PRICE_LOW">Base Price: Low to High</option>
               </select>
+
+              <button
+                type="button"
+                onClick={openConsoleAddPlayer}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider shadow-md cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Player</span>
+              </button>
             </div>
 
             {/* Players Grid */}
@@ -2121,67 +2290,117 @@ export default function AuctioneerConsolePage() {
               {filteredPlayers.map((p) => {
                 const purchase = p.purchases?.[0];
                 const isSold = !!purchase;
+                const isInactive = p.isActive === false;
 
                 return (
                   <div
                     key={p.id}
-                    className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-3 shadow-lg ${
-                      isSold
+                    className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 shadow-lg ${
+                      isInactive
+                        ? 'bg-[#07193b]/50 border-rose-500/30 opacity-80'
+                        : isSold
                         ? 'bg-[#07193b]/70 border-emerald-500/40'
                         : 'bg-[#061638]/90 border-blue-500/30 hover:border-sky-400'
                     }`}
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      {p.photoUrl ? (
-                        <img
-                          src={p.photoUrl}
-                          alt={p.fullName}
-                          className="w-14 h-14 rounded-2xl object-cover border border-[#126BFF]/40 shadow-xs shrink-0"
-                        />
-                      ) : (
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-900 to-indigo-900 text-sky-300 font-black text-xl flex items-center justify-center shrink-0 border border-blue-500/30">
-                          {p.fullName?.charAt(0) || 'P'}
-                        </div>
-                      )}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        {p.photoUrl ? (
+                          <img
+                            src={p.photoUrl}
+                            alt={p.fullName}
+                            className="w-14 h-14 rounded-2xl object-cover border border-[#126BFF]/40 shadow-xs shrink-0"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-900 to-indigo-900 text-sky-300 font-black text-xl flex items-center justify-center shrink-0 border border-blue-500/30">
+                            {p.fullName?.charAt(0) || 'P'}
+                          </div>
+                        )}
 
-                      <div className="truncate">
-                        <h4 className="font-black text-sm text-white tracking-tight leading-tight uppercase truncate">
-                          {p.fullName}
-                        </h4>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <span className="bg-[#FF183D] text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
-                            {String(p.role).replace(/_/g, ' ')}
-                          </span>
-                          <span className="text-[9px] text-purple-300 font-bold px-2 py-0.5 rounded-full bg-purple-950/60 border border-purple-500/30">
-                            {p.playerCategory || 'Regular'}
+                        <div className="truncate">
+                          <div className="flex items-center gap-1.5 mb-0.5">
+                            {p.playerNumber && p.playerNumber > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
+                                PLAYER {formatPlayerNumber(p.playerNumber)}
+                              </span>
+                            ) : null}
+                            {isInactive && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-black uppercase">
+                                INACTIVE
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-black text-sm text-white tracking-tight leading-tight uppercase truncate">
+                            {p.fullName}
+                          </h4>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <span className="bg-[#FF183D] text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                              {String(p.role).replace(/_/g, ' ')}
+                            </span>
+                            <span className="text-[9px] text-purple-300 font-bold px-2 py-0.5 rounded-full bg-purple-950/60 border border-purple-500/30">
+                              {p.playerCategory || 'Regular'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400 mt-1 block">
+                            Base: <strong className="text-white">₹{Number(p.basePrice).toLocaleString()}</strong>
+                            {p.city && ` • ${p.city}`}
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-400 mt-1 block">
-                          Base: <strong className="text-white">₹{Number(p.basePrice).toLocaleString()}</strong>
-                          {p.city && ` • ${p.city}`}
-                        </span>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        {isSold ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                              <CheckCircle className="w-3 h-3 text-emerald-400" />
+                              <span>SOLD</span>
+                            </span>
+                            <span className="text-xs font-black text-white block uppercase">
+                              {purchase.team?.name || 'Franchise'}
+                            </span>
+                            <span className="text-xs font-bold text-emerald-400 block tabular-nums">
+                              ₹{Number(purchase.purchasePrice).toLocaleString()}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-blue-500/20 text-sky-300 border border-blue-500/40">
+                            <Layers className="w-3 h-3 text-sky-400" />
+                            <span>IN POOL</span>
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      {isSold ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                            <CheckCircle className="w-3 h-3 text-emerald-400" />
-                            <span>SOLD</span>
-                          </span>
-                          <span className="text-xs font-black text-white block uppercase">
-                            {purchase.team?.name || 'Franchise'}
-                          </span>
-                          <span className="text-xs font-bold text-emerald-400 block tabular-nums">
-                            ₹{Number(purchase.purchasePrice).toLocaleString()}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-blue-500/20 text-sky-300 border border-blue-500/40">
-                          <Layers className="w-3 h-3 text-sky-400" />
-                          <span>IN POOL</span>
-                        </span>
+                    <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-blue-500/15">
+                      <button
+                        type="button"
+                        onClick={() => openConsoleEditPlayer(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#040f26] hover:bg-blue-900/60 border border-blue-500/30 text-[10px] font-bold text-sky-300 cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleConsoleDeactivateToggle(p)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                          isInactive
+                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                            : 'bg-amber-950/40 border-amber-500/30 text-amber-300'
+                        }`}
+                      >
+                        {isInactive ? <RotateCcw className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                        <span>{isInactive ? 'Reactivate' : 'Deactivate'}</span>
+                      </button>
+                      {!isSold && (
+                        <button
+                          type="button"
+                          onClick={() => handleConsoleDeletePlayer(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 border border-rose-500/30 text-[10px] font-bold text-rose-300 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Remove</span>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -3346,6 +3565,141 @@ export default function AuctioneerConsolePage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Console Player Add / Edit Modal */}
+      <Modal
+        isOpen={showPlayerCrudModal}
+        onClose={() => {
+          setShowPlayerCrudModal(false);
+          setEditingConsolePlayer(null);
+          setPlayerCrudError('');
+        }}
+        title={
+          editingConsolePlayer
+            ? `Edit Player${editingConsolePlayer.playerNumber ? ` (${formatPlayerNumber(editingConsolePlayer.playerNumber)})` : ''}`
+            : 'Add Player to Pool'
+        }
+        subtitle="Manage player number, category, role, and base price"
+        maxWidth="md"
+        theme="dark"
+      >
+        <form onSubmit={handleSaveConsolePlayer} className="space-y-3.5">
+          {playerCrudError && (
+            <div className="p-2.5 bg-rose-950/60 border border-rose-500/40 rounded-xl text-xs font-bold text-rose-300">
+              {playerCrudError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                value={crudFullName}
+                onChange={(e) => setCrudFullName(e.target.value)}
+                placeholder="Player full name"
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                {editingConsolePlayer && consoleAuctionStarted ? '# (Locked)' : 'Player # (Auto)'}
+              </label>
+              <input
+                type="number"
+                min="1"
+                disabled={!!(editingConsolePlayer && consoleAuctionStarted)}
+                value={crudPlayerNumber}
+                onChange={(e) => setCrudPlayerNumber(e.target.value)}
+                placeholder="Auto"
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-sky-400"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Role</label>
+              <select
+                value={crudRole}
+                onChange={(e) => setCrudRole(e.target.value)}
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none"
+              >
+                <option value="ALL_ROUNDER">All-Rounder</option>
+                <option value="BATSMAN">Batsman</option>
+                <option value="BOWLER">Bowler</option>
+                <option value="WICKET_KEEPER">Wicket-Keeper</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Category</label>
+              <select
+                value={crudCategory}
+                onChange={(e) => setCrudCategory(e.target.value)}
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none"
+              >
+                {consoleCategoryOptions.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Base Price (₹)</label>
+              <input
+                type="number"
+                required
+                min="100"
+                step="500"
+                value={crudBasePrice}
+                onChange={(e) => setCrudBasePrice(Number(e.target.value))}
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">Age</label>
+              <input
+                type="number"
+                min="14"
+                max="65"
+                value={crudAge}
+                onChange={(e) => setCrudAge(Number(e.target.value))}
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 mb-1">City</label>
+              <input
+                type="text"
+                value={crudCity}
+                onChange={(e) => setCrudCity(e.target.value)}
+                placeholder="City"
+                className="w-full px-3 py-2 bg-[#040f26] border border-blue-500/40 rounded-xl text-xs font-semibold text-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="bg-slate-800 text-white border-slate-700"
+              onClick={() => setShowPlayerCrudModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={playerCrudSaving}>
+              {editingConsolePlayer ? 'Save Player' : 'Add Player'}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Settings Modal */}

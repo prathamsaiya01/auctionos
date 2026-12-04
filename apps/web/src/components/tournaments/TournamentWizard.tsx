@@ -73,6 +73,12 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
     existingTournament?.endDate ? String(existingTournament.endDate).slice(0, 10) : ''
   );
   const [isPublic, setIsPublic] = useState<boolean>(existingTournament?.isPublic ?? true);
+  const [isEventSeries, setIsEventSeries] = useState<boolean>(Boolean(existingTournament?.isEventSeries));
+  const [categoryAuctions, setCategoryAuctions] = useState<Array<{ label: string; scheduledAt: string }>>([
+    { label: 'Legends Auction', scheduledAt: '' },
+    { label: "Men's Auction", scheduledAt: '' },
+    { label: "Women's Auction", scheduledAt: '' }
+  ]);
 
   // Step 2: Categories
   const [categories, setCategories] = useState<any[]>(
@@ -197,6 +203,17 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           endDate: endDate || undefined,
           location: location.trim() || undefined,
           isPublic,
+          isEventSeries,
+          ...(isEventSeries
+            ? {
+                categoryAuctions: categoryAuctions
+                  .filter((c) => c.label.trim().length > 0)
+                  .map((c) => ({
+                    label: c.label.trim(),
+                    scheduledAt: c.scheduledAt ? new Date(c.scheduledAt).toISOString() : undefined
+                  }))
+              }
+            : {}),
           initialPurse: Number(initialPurse),
           purseMode,
           minSquadSize: Number(minSquadSize),
@@ -227,6 +244,17 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           endDate: endDate || null,
           location: location.trim() || null,
           isPublic,
+          isEventSeries,
+          ...(isEventSeries
+            ? {
+                categoryAuctions: categoryAuctions
+                  .filter((c) => c.label.trim().length > 0)
+                  .map((c) => ({
+                    label: c.label.trim(),
+                    scheduledAt: c.scheduledAt ? new Date(c.scheduledAt).toISOString() : undefined
+                  }))
+              }
+            : {}),
           initialPurse: Number(initialPurse),
           purseMode,
           minSquadSize: Number(minSquadSize),
@@ -544,6 +572,99 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
               </button>
             </div>
           </div>
+
+          {/* Multi-Category Event Structure Mode */}
+          {!tournamentId && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-black text-slate-900 block">Event &amp; Auction Structure</span>
+                  <span className="text-xs text-slate-500">
+                    Run a single standalone auction, or create a Main Event Series with isolated Category Auctions (e.g., Legends, Men&apos;s, Women&apos;s).
+                  </span>
+                </div>
+                <div className="flex gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setIsEventSeries(false)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                      !isEventSeries ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Single Auction
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEventSeries(true)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                      isEventSeries ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Multi-Category Event Series
+                  </button>
+                </div>
+              </div>
+
+              {isEventSeries && (
+                <div className="space-y-2.5 pt-3 border-t border-slate-200">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                      Isolated Category Auctions ({categoryAuctions.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryAuctions([...categoryAuctions, { label: '', scheduledAt: '' }])}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-black cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Category
+                    </button>
+                  </div>
+
+                  {categoryAuctions.map((row, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl border border-slate-200">
+                      <div className="sm:col-span-6">
+                        <input
+                          type="text"
+                          value={row.label}
+                          onChange={(e) => {
+                            const next = [...categoryAuctions];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            setCategoryAuctions(next);
+                          }}
+                          placeholder="Category Auction Title (e.g. Legends Auction)"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-900"
+                        />
+                      </div>
+                      <div className="sm:col-span-5">
+                        <input
+                          type="datetime-local"
+                          value={row.scheduledAt}
+                          onChange={(e) => {
+                            const next = [...categoryAuctions];
+                            next[idx] = { ...next[idx], scheduledAt: e.target.value };
+                            setCategoryAuctions(next);
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        {categoryAuctions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setCategoryAuctions(categoryAuctions.filter((_, i) => i !== idx))}
+                            className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            title="Remove Category Auction"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <Button variant="primary" disabled={saving} onClick={() => persistSteps1to3(2)} icon={<ArrowRight className="w-4 h-4" />}>

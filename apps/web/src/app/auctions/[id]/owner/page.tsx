@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
-import { AuctionStatus } from '@auctionos/shared';
+import { AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
@@ -681,10 +681,17 @@ export default function TeamOwnerLivePage() {
                 {/* Left: Player Spotlight (5 cols) */}
                 <div className="lg:col-span-5 bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between pb-2 border-b border-blue-500/20">
-                      <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#FF183D] text-white">
-                        {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-blue-500/20">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {player.playerNumber && player.playerNumber > 0 ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-400 text-slate-950 shadow-sm">
+                            PLAYER {formatPlayerNumber(player.playerNumber)}
+                          </span>
+                        ) : null}
+                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#FF183D] text-white">
+                          {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
+                        </span>
+                      </div>
                       <span className="text-xs font-mono font-bold text-sky-400">
                         Base: ₹{currentLot.basePrice.toLocaleString()}
                       </span>

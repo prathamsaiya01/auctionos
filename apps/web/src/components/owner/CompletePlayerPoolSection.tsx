@@ -9,9 +9,11 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
+import { formatPlayerNumber } from '@auctionos/shared';
 
 export interface PoolPlayerItem {
   playerId: string;
+  playerNumber?: number | null;
   lotId: string | null;
   lotNumber: number;
   fullName: string;
@@ -38,7 +40,7 @@ interface CompletePlayerPoolSectionProps {
 }
 
 type StatusView = 'REMAINING' | 'AVAILABLE' | 'ACTIVE' | 'UNSOLD' | 'SOLD' | 'ALL';
-type SortOption = 'LOT_ASC' | 'NAME_ASC' | 'PRICE_DESC' | 'PRICE_ASC';
+type SortOption = 'LOT_ASC' | 'NUMBER_ASC' | 'NAME_ASC' | 'PRICE_DESC' | 'PRICE_ASC';
 
 const PAGE_SIZE = 12;
 
@@ -88,12 +90,15 @@ export function CompletePlayerPoolSection({
 
       // Search
       if (q) {
+        const numLabel = p.playerNumber ? formatPlayerNumber(p.playerNumber).toLowerCase() : '';
         const matches =
           p.fullName.toLowerCase().includes(q) ||
           p.role.toLowerCase().replace(/_/g, ' ').includes(q) ||
           p.playerCategory.toLowerCase().includes(q) ||
           (p.city || '').toLowerCase().includes(q) ||
           String(p.lotNumber).includes(q) ||
+          numLabel.includes(q) ||
+          (p.playerNumber ? String(p.playerNumber).includes(q.replace(/^#/, '')) : false) ||
           (p.winningTeam?.name || '').toLowerCase().includes(q);
         if (!matches) return false;
       }
@@ -118,6 +123,7 @@ export function CompletePlayerPoolSection({
 
     return [...filtered].sort((a, b) => {
       if (sortBy === 'LOT_ASC') return a.lotNumber - b.lotNumber;
+      if (sortBy === 'NUMBER_ASC') return (a.playerNumber || 999999) - (b.playerNumber || 999999);
       if (sortBy === 'NAME_ASC') return a.fullName.localeCompare(b.fullName);
       if (sortBy === 'PRICE_DESC') return b.basePrice - a.basePrice;
       return a.basePrice - b.basePrice;
@@ -168,7 +174,7 @@ export function CompletePlayerPoolSection({
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search player, lot #, city..."
+                placeholder="Search #001, player, lot..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8 pr-3 py-2 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 w-full sm:w-56"
@@ -185,6 +191,9 @@ export function CompletePlayerPoolSection({
               >
                 <option value="LOT_ASC" className="bg-[#061638]">
                   Auction Lot Order
+                </option>
+                <option value="NUMBER_ASC" className="bg-[#061638]">
+                  Player Number (#001 →)
                 </option>
                 <option value="NAME_ASC" className="bg-[#061638]">
                   Name (A–Z)
@@ -321,8 +330,13 @@ export function CompletePlayerPoolSection({
                   >
                     <div className="space-y-3">
                       {/* Top Status Row */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {p.playerNumber && p.playerNumber > 0 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
+                              {formatPlayerNumber(p.playerNumber)}
+                            </span>
+                          ) : null}
                           <span className="text-[10px] font-mono font-black text-sky-400">
                             LOT #{p.lotNumber}
                           </span>

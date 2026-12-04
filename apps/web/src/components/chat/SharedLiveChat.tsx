@@ -167,9 +167,21 @@ export function SharedLiveChat({
     }
   }, [tournamentId, mergeUniqueMessages, scrollToBottom]);
 
+  // Reset local room messages immediately when switching between auction categories cleanly
   useEffect(() => {
+    setMessages([]);
+    setHasMore(false);
+    setChatError(null);
+    setUnreadCount(0);
+    setRoomState({
+      tournamentId,
+      isChatEnabled: true,
+      isReactionsEnabled: true,
+      slowModeSeconds: 0,
+      pinnedAnnouncement: null
+    });
     loadInitialHistory();
-  }, [loadInitialHistory]);
+  }, [tournamentId, loadInitialHistory]);
 
   const loadMutes = useCallback(async () => {
     if (mode !== 'HOST' || !tournamentId || !token) return;
@@ -473,7 +485,7 @@ export function SharedLiveChat({
       dialoguePhrase,
       displayName: senderDisplayName,
       senderRole,
-      guestToken: !token ? guestSession?.guestToken : undefined,
+      guestToken: guestSession?.guestToken || undefined,
       authToken: token || undefined
     });
 

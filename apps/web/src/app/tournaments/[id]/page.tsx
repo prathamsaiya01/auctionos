@@ -34,7 +34,9 @@ import {
   Copy,
   Shuffle,
   Lock,
-  Unlock
+  Unlock,
+  Plus,
+  Layers
 } from 'lucide-react';
 
 export default function TournamentDetailPage() {
@@ -64,6 +66,36 @@ export default function TournamentDetailPage() {
   const [sequenceNotice, setSequenceNotice] = useState<string | null>(null);
   const [lifecycleError, setLifecycleError] = useState<string | null>(null);
   const [startingLive, setStartingLive] = useState(false);
+
+  const [showAddCatModal, setShowAddCatModal] = useState(false);
+  const [newCatLabel, setNewCatLabel] = useState('');
+  const [newCatScheduledAt, setNewCatScheduledAt] = useState('');
+  const [newCatSaving, setNewCatSaving] = useState(false);
+  const [newCatError, setNewCatError] = useState('');
+
+  const handleAddCategoryAuction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatLabel.trim()) {
+      setNewCatError('Category label is required (e.g. Under-23 Auction).');
+      return;
+    }
+    setNewCatSaving(true);
+    setNewCatError('');
+    try {
+      await api.post(`/tournaments/${id}/category-auctions`, {
+        categoryLabel: newCatLabel.trim(),
+        scheduledAt: newCatScheduledAt ? new Date(newCatScheduledAt).toISOString() : undefined
+      });
+      setShowAddCatModal(false);
+      setNewCatLabel('');
+      setNewCatScheduledAt('');
+      refetch();
+    } catch (err: any) {
+      setNewCatError(err?.response?.data?.message || err.message || 'Failed to add category auction');
+    } finally {
+      setNewCatSaving(false);
+    }
+  };
 
   const { data: tournament, isLoading, refetch } = useQuery({
     queryKey: ['tournament', id],
@@ -288,6 +320,19 @@ export default function TournamentDetailPage() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2">
+                  {tournament.parentTournament && (
+                    <Link
+                      href={`/tournaments/${tournament.parentTournament.id}`}
+                      className="px-3 py-1 bg-amber-400/20 hover:bg-amber-400/30 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-300 border border-amber-400/30"
+                    >
+                      Event: {tournament.parentTournament.name}
+                    </Link>
+                  )}
+                  {tournament.categoryLabel && (
+                    <span className="px-3 py-1 bg-amber-400 rounded-full text-[10px] font-black uppercase tracking-wider text-slate-950">
+                      {tournament.categoryLabel}
+                    </span>
+                  )}
                   <span className="px-3 py-1 bg-white/10 rounded-full text-[10px] font-black uppercase tracking-wider text-blue-200 border border-white/10">
                     {tournament.sport} • Season {tournament.season}
                   </span>
@@ -447,6 +492,82 @@ export default function TournamentDetailPage() {
               </div>
             </div>
           </div>
+
+          {/* Child Category Auctions Section (Event Series) */}
+          {(tournament.isEventSeries || (tournament.childAuctions && tournament.childAuctions.length > 0)) && (
+            <div className="bg-white rounded-3xl border border-admin-border shadow-xs p-5 sm:p-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-brand-600 block">
+                    Independent Category Auctions
+                  </span>
+                  <h3 className="text-lg font-black text-admin-text flex items-center gap-2">
+                    <Layers className="w-5 h-5 text-brand-600" />
+                    <span>Event Series Auctions ({tournament.childAuctions?.length || 0})</span>
+                  </h3>
+                  <p className="text-xs text-admin-muted mt-0.5">
+                    Each category auction maintains its own isolated players, franchises, purses, sequence, chat, and live stage.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Plus className="w-4 h-4" />}
+                  onClick={() => {
+                    setNewCatError('');
+                    setShowAddCatModal(true);
+                  }}
+                >
+                  Add Category Auction
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(tournament.childAuctions || []).map((child: any) => {
+                  const childAuction = child.auctions?.[0];
+                  const childStatus = childAuction?.status || child.status || 'DRAFT';
+                  return (
+                    <div
+                      key={child.id}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black uppercase">
+                            {child.categoryLabel || 'Category'}
+                          </span>
+                          <Badge variant={childStatus === 'LIVE' ? 'live' : 'neutral'} size="xs">
+                            {childStatus}
+                          </Badge>
+                        </div>
+                        <h4 className="font-black text-sm text-slate-900">{child.name}</h4>
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          {child._count?.teams ?? 0} Franchises • {child._count?.players ?? 0} Players
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
+                        <Link
+                          href={`/tournaments/${child.id}`}
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800"
+                        >
+                          Manage
+                        </Link>
+                        {childAuction?.id && (
+                          <Link
+                            href={`/auctions/${childAuction.id}/auctioneer`}
+                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white"
+                          >
+                            Console
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Core Modules Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -799,6 +920,46 @@ export default function TournamentDetailPage() {
               ))}
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* Add Category Auction Modal */}
+      {showAddCatModal && (
+        <Modal
+          isOpen={true}
+          onClose={() => setShowAddCatModal(false)}
+          title="Add Category Auction"
+          subtitle="Create a new isolated category auction under this Main Event."
+          maxWidth="md"
+        >
+          <form onSubmit={handleAddCategoryAuction} className="space-y-4">
+            {newCatError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                {newCatError}
+              </div>
+            )}
+            <Input
+              label="Category Auction Label *"
+              required
+              value={newCatLabel}
+              onChange={(e) => setNewCatLabel(e.target.value)}
+              placeholder="e.g. Under-23 Auction"
+            />
+            <Input
+              label="Scheduled Start Time (Optional)"
+              type="datetime-local"
+              value={newCatScheduledAt}
+              onChange={(e) => setNewCatScheduledAt(e.target.value)}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setShowAddCatModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" size="sm" loading={newCatSaving}>
+                Create Category Auction
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
 

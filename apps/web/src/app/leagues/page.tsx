@@ -113,10 +113,16 @@ export default function PublicLeaguesDirectoryPage() {
                       <div className="min-w-0">
                         <span className="text-[10px] font-black uppercase text-blue-300 block">
                           {t.sport} • Season {t.season}
+                          {t.categoryLabel ? ` • ${t.categoryLabel}` : ''}
                         </span>
                         <h2 className="text-lg font-black leading-snug line-clamp-2 group-hover:text-amber-300 transition-colors">
                           {t.name}
                         </h2>
+                        {t.isEventSeries && Array.isArray(t.childAuctions) && t.childAuctions.length > 0 && (
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-black">
+                            Event Series • {t.childAuctions.length} Auctions
+                          </span>
+                        )}
                       </div>
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black uppercase">

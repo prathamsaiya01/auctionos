@@ -19,6 +19,8 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { formatPlayerNumber } from '@auctionos/shared';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   Users,
   Search,
@@ -40,7 +42,11 @@ import {
   Activity,
   Layers,
   ChevronRight,
-  IndianRupee
+  IndianRupee,
+  Edit3,
+  Ban,
+  RotateCcw,
+  Trash2
 } from 'lucide-react';
 
 export default function PlayersPage() {
@@ -50,14 +56,19 @@ export default function PlayersPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [roleFilter, setRoleFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold' | 'inactive'>('all');
   const [search, setSearch] = useState('');
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingPlayer, setEditingPlayer] = useState<any | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  // New player state
+  // Player form state (Add & Edit)
+  const [playerNumberInput, setPlayerNumberInput] = useState<string>('');
   const [fullName, setFullName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState('ALL_ROUNDER');
@@ -94,10 +105,28 @@ export default function PlayersPage() {
 
   const rawPlayers: any[] = playersData || [];
 
-  // Filter by status (in pool vs sold)
+  const categoryOptions = useMemo(() => {
+    const rawCfg = tournamentInfo?.settings?.categoriesConfigJson;
+    const configured: string[] = Array.isArray(rawCfg)
+      ? rawCfg.map((c: any) => (typeof c === 'string' ? c : c?.name || '')).filter(Boolean)
+      : ['Marquee', 'A-Grade', 'B-Grade', 'Regular'];
+    const dynamic = rawPlayers.map((p) => p.playerCategory).filter(Boolean);
+    const merged = Array.from(new Set([...configured, ...dynamic]));
+    return merged.map((name) => ({ value: name, label: name }));
+  }, [tournamentInfo, rawPlayers]);
+
+  const auctionStarted = useMemo(() => {
+    const aucs = tournamentInfo?.auctions || [];
+    return aucs.some((a: any) => ['LIVE', 'PAUSED', 'COMPLETED'].includes(a.status));
+  }, [tournamentInfo]);
+
+  // Filter by status (in pool vs sold vs inactive)
   const players = useMemo(() => {
     return rawPlayers.filter((p) => {
       const isSold = p.purchases && p.purchases.length > 0;
+      const isActive = p.isActive !== false;
+      if (statusFilter === 'inactive') return !isActive;
+      if (!isActive) return false;
       if (statusFilter === 'sold') return isSold;
       if (statusFilter === 'pool') return !isSold;
       return true;
@@ -106,53 +135,144 @@ export default function PlayersPage() {
 
   // Aggregate stats
   const metrics = useMemo(() => {
-    const total = rawPlayers.length;
-    const marquee = rawPlayers.filter((p) => p.playerCategory === 'Marquee').length;
-    const sold = rawPlayers.filter((p) => p.purchases && p.purchases.length > 0).length;
+    const activePlayers = rawPlayers.filter((p) => p.isActive !== false);
+    const total = activePlayers.length;
+    const inactive = rawPlayers.length - total;
+    const marquee = activePlayers.filter((p) => p.playerCategory === 'Marquee').length;
+    const sold = activePlayers.filter((p) => p.purchases && p.purchases.length > 0).length;
     const inPool = total - sold;
-    const totalBaseVal = rawPlayers.reduce((acc, p) => acc + (Number(p.basePrice) || 0), 0);
-    return { total, marquee, sold, inPool, totalBaseVal };
+    const totalBaseVal = activePlayers.reduce((acc, p) => acc + (Number(p.basePrice) || 0), 0);
+    return { total, inactive, marquee, sold, inPool, totalBaseVal };
   }, [rawPlayers]);
 
-  const handleCreatePlayer = async (e: React.FormEvent) => {
+  const openAddModal = () => {
+    setEditingPlayer(null);
+    resetForm();
+    setFormError('');
+    setShowAddModal(true);
+  };
+
+  const openEditModal = (p: any) => {
+    setEditingPlayer(p);
+    setPlayerNumberInput(p.playerNumber ? String(p.playerNumber) : '');
+    setFullName(p.fullName || '');
+    setDisplayName(p.displayName || '');
+    setRole(p.role || 'ALL_ROUNDER');
+    setCategory(p.playerCategory || categoryOptions[0]?.value || 'Regular');
+    setBasePrice(Number(p.basePrice) || 1000);
+    setAge(Number(p.age) || 24);
+    setCity(p.city || '');
+    setMobileNumber(p.mobileNumber || '');
+    setBattingStyle(p.battingStyle || 'RIGHT_HAND');
+    setBowlingStyle(p.bowlingStyle || 'RIGHT_ARM_MEDIUM');
+    setFormError('');
+    setShowAddModal(true);
+  };
+
+  const handleSavePlayer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName) return;
+    if (!fullName.trim()) {
+      setFormError('Full player name is required.');
+      return;
+    }
+    const parsedNum = playerNumberInput.trim() ? Number(playerNumberInput.trim()) : undefined;
+    if (parsedNum !== undefined && (!Number.isInteger(parsedNum) || parsedNum < 1)) {
+      setFormError('Player Number must be a positive whole integer (e.g. 1, 27).');
+      return;
+    }
+
     setIsSubmitting(true);
+    setFormError('');
     try {
-      await api.post('/players', {
-        tournamentId,
-        fullName,
-        displayName: displayName || fullName.split(' ')[0],
-        role,
-        battingStyle,
-        bowlingStyle,
-        playerCategory: category,
-        basePrice: Number(basePrice),
-        age: Number(age),
-        city,
-        mobileNumber: mobileNumber || undefined
-      });
+      if (editingPlayer) {
+        const payload: any = {
+          fullName: fullName.trim(),
+          displayName: displayName.trim() || fullName.trim().split(' ')[0],
+          role,
+          battingStyle,
+          bowlingStyle,
+          playerCategory: category,
+          basePrice: Number(basePrice),
+          age: Number(age),
+          city: city.trim() || undefined,
+          mobileNumber: mobileNumber.trim() || undefined
+        };
+        if (!auctionStarted && parsedNum !== undefined) {
+          payload.playerNumber = parsedNum;
+        }
+        const res: any = await api.patch(`/players/${editingPlayer.id}`, payload);
+        if (selectedPlayer?.id === editingPlayer.id && res?.data) {
+          setSelectedPlayer({ ...selectedPlayer, ...res.data });
+        }
+      } else {
+        await api.post('/players', {
+          tournamentId,
+          playerNumber: parsedNum,
+          fullName: fullName.trim(),
+          displayName: displayName.trim() || fullName.trim().split(' ')[0],
+          role,
+          battingStyle,
+          bowlingStyle,
+          playerCategory: category,
+          basePrice: Number(basePrice),
+          age: Number(age),
+          city: city.trim() || undefined,
+          mobileNumber: mobileNumber.trim() || undefined
+        });
+      }
       setShowAddModal(false);
+      setEditingPlayer(null);
       resetForm();
       refetch();
     } catch (err: any) {
-      alert(err.message || 'Error creating player');
+      setFormError(err?.response?.data?.message || err.message || 'Failed to save player');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const resetForm = () => {
+    setPlayerNumberInput('');
     setFullName('');
     setDisplayName('');
     setRole('ALL_ROUNDER');
-    setCategory('Regular');
+    setCategory(categoryOptions[0]?.value || 'Regular');
     setBasePrice(1000);
     setAge(24);
     setCity('');
     setMobileNumber('');
     setBattingStyle('RIGHT_HAND');
     setBowlingStyle('RIGHT_ARM_MEDIUM');
+  };
+
+  const handleToggleDeactivate = async (player: any) => {
+    try {
+      const nextActive = player.isActive === false;
+      await api.patch(`/players/${player.id}/deactivate`, { isActive: nextActive });
+      refetch();
+      if (selectedPlayer?.id === player.id) {
+        setSelectedPlayer({ ...selectedPlayer, isActive: nextActive });
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err.message || 'Unable to change player status');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await api.delete(`/players/${deleteTarget.id}`);
+      if (selectedPlayer?.id === deleteTarget.id) {
+        setSelectedPlayer(null);
+      }
+      setDeleteTarget(null);
+      refetch();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err.message || 'Unable to delete player');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleVerify = async (playerId: string) => {
@@ -168,10 +288,10 @@ export default function PlayersPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-admin-secondary">
+    <div className="flex min-h-screen w-full max-w-full bg-admin-secondary overflow-x-hidden">
       <AdminSidebar tournamentId={tournamentId} />
 
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 w-full flex flex-col min-w-0 max-w-full overflow-x-hidden">
         <AdminNavbar
           title="Player Directory"
           subtitle="Manage tournament players, verify cricket credentials, and set base prices"
@@ -180,17 +300,17 @@ export default function PlayersPage() {
               variant="primary"
               size="sm"
               icon={Plus}
-              onClick={() => setShowAddModal(true)}
+              onClick={openAddModal}
             >
               Register Player
             </Button>
           }
         />
 
-        <div className="p-8 space-y-6">
+        <div className="p-3 sm:p-8 space-y-6 w-full min-w-0">
           {/* Top Quick Metrics */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between gap-2 min-w-0">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Total Registered</span>
                 <p className="text-2xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">{metrics.total}</p>
@@ -230,7 +350,7 @@ export default function PlayersPage() {
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between col-span-2 md:col-span-1">
+            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between gap-2 min-w-0 sm:col-span-2 md:col-span-1">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Base Valuation</span>
                 <p className="text-xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">
@@ -244,15 +364,15 @@ export default function PlayersPage() {
           </div>
 
           {/* Filters & View Mode Toolbar */}
-          <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3 flex-1 min-w-[260px]">
-              <div className="relative flex-1">
+          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-admin-border/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0 max-w-full">
+            <div className="flex items-center gap-3 w-full lg:flex-1 min-w-0">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-admin-muted absolute left-3.5 top-3" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search player name, city, nickname..."
+                  placeholder="Search #001, player name, city..."
                   className="w-full pl-10 pr-8 py-2 bg-slate-50 border border-admin-border rounded-xl text-xs font-medium text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
                 />
                 {search && (
@@ -266,7 +386,7 @@ export default function PlayersPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto min-w-0">
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
@@ -285,13 +405,14 @@ export default function PlayersPage() {
                 className="px-3 py-2 bg-slate-50 border border-admin-border rounded-xl text-xs font-bold text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 <option value="">All Categories</option>
-                <option value="Marquee">Marquee</option>
-                <option value="A-Grade">A-Grade</option>
-                <option value="B-Grade">B-Grade</option>
-                <option value="Regular">Regular</option>
+                {categoryOptions.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
               </select>
 
-              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-admin-border text-xs font-bold">
+              <div className="flex items-center flex-wrap bg-slate-100 p-1 rounded-xl border border-admin-border text-xs font-bold">
                 <button
                   onClick={() => setStatusFilter('all')}
                   className={`px-3 py-1 rounded-lg transition-all ${
@@ -300,7 +421,7 @@ export default function PlayersPage() {
                       : 'text-admin-muted hover:text-admin-text'
                   }`}
                 >
-                  All ({rawPlayers.length})
+                  All ({metrics.total})
                 </button>
                 <button
                   onClick={() => setStatusFilter('pool')}
@@ -322,6 +443,18 @@ export default function PlayersPage() {
                 >
                   Sold ({metrics.sold})
                 </button>
+                {metrics.inactive > 0 && (
+                  <button
+                    onClick={() => setStatusFilter('inactive')}
+                    className={`px-3 py-1 rounded-lg transition-all ${
+                      statusFilter === 'inactive'
+                        ? 'bg-white text-rose-600 shadow-xs'
+                        : 'text-admin-muted hover:text-admin-text'
+                    }`}
+                  >
+                    Inactive ({metrics.inactive})
+                  </button>
+                )}
               </div>
 
               {/* View Mode Toggle */}
@@ -418,12 +551,22 @@ export default function PlayersPage() {
                                 </div>
                               )}
                               <div>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {p.playerNumber && p.playerNumber > 0 ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
+                                      {formatPlayerNumber(p.playerNumber)}
+                                    </span>
+                                  ) : null}
                                   <p className="font-black text-admin-text text-sm group-hover:text-brand-600 transition-colors">
                                     {p.fullName}
                                   </p>
                                   {p.isVerified && (
                                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                  )}
+                                  {p.isActive === false && (
+                                    <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
+                                      INACTIVE
+                                    </span>
                                   )}
                                 </div>
                                 <p className="text-[11px] text-admin-muted font-medium">
@@ -489,19 +632,45 @@ export default function PlayersPage() {
                           </td>
 
                           <td className="py-3.5 px-5 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-2">
-                              {!p.isVerified ? (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {!p.isVerified && (
                                 <button
                                   onClick={() => handleVerify(p.id)}
-                                  className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-xl text-xs font-bold transition-colors"
+                                  className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-[11px] font-bold transition-colors"
                                 >
                                   Verify
                                 </button>
-                              ) : (
-                                <span className="text-xs font-bold text-emerald-600 inline-flex items-center gap-1">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Verified
-                                </span>
+                              )}
+                              <button
+                                onClick={() => openEditModal(p)}
+                                className="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
+                                title="Edit Player"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleToggleDeactivate(p)}
+                                className={`p-1.5 rounded-lg transition-colors ${
+                                  p.isActive === false
+                                    ? 'text-emerald-600 hover:bg-emerald-50'
+                                    : 'text-amber-600 hover:bg-amber-50'
+                                }`}
+                                title={p.isActive === false ? 'Reactivate Player' : 'Deactivate Player'}
+                              >
+                                {p.isActive === false ? (
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Ban className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              {!(p.purchases && p.purchases.length > 0) && (
+                                <button
+                                  onClick={() => setDeleteTarget(p)}
+                                  className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                                  title="Delete Unauctioned Player"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               )}
                               <Button
                                 variant="ghost"
@@ -549,6 +718,11 @@ export default function PlayersPage() {
 
               <div className="flex-1 text-center sm:text-left">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  {selectedPlayer.playerNumber && selectedPlayer.playerNumber > 0 ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black tracking-wide">
+                      PLAYER {formatPlayerNumber(selectedPlayer.playerNumber)}
+                    </span>
+                  ) : null}
                   <h3 className="text-xl font-black text-admin-text">{selectedPlayer.fullName}</h3>
                   {selectedPlayer.isVerified ? (
                     <Badge variant="success" size="sm">
@@ -558,6 +732,9 @@ export default function PlayersPage() {
                     <Badge variant="warning" size="sm">Unverified</Badge>
                   )}
                   <Badge variant="purple" size="sm">{selectedPlayer.playerCategory || 'Regular'}</Badge>
+                  {selectedPlayer.isActive === false && (
+                    <Badge variant="danger" size="sm">Deactivated</Badge>
+                  )}
                 </div>
 
                 <p className="text-xs text-admin-muted font-medium mt-1">
@@ -672,8 +849,8 @@ export default function PlayersPage() {
             </div>
 
             {/* Actions Footer */}
-            <div className="flex items-center justify-between pt-2 border-t border-admin-border">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-admin-border">
+              <div className="flex flex-wrap items-center gap-2">
                 {!selectedPlayer.isVerified && (
                   <Button
                     variant="outline"
@@ -681,7 +858,33 @@ export default function PlayersPage() {
                     icon={CheckCircle2}
                     onClick={() => handleVerify(selectedPlayer.id)}
                   >
-                    Verify Profile Credentials
+                    Verify
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={Edit3}
+                  onClick={() => openEditModal(selectedPlayer)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={selectedPlayer.isActive === false ? RotateCcw : Ban}
+                  onClick={() => handleToggleDeactivate(selectedPlayer)}
+                >
+                  {selectedPlayer.isActive === false ? 'Reactivate' : 'Deactivate'}
+                </Button>
+                {!(selectedPlayer.purchases && selectedPlayer.purchases.length > 0) && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    icon={Trash2}
+                    onClick={() => setDeleteTarget(selectedPlayer)}
+                  >
+                    Delete
                   </Button>
                 )}
               </div>
@@ -697,25 +900,48 @@ export default function PlayersPage() {
         </Modal>
       )}
 
-      {/* Add Player Modal */}
+      {/* Add / Edit Player Modal */}
       {showAddModal && (
         <Modal
           isOpen={showAddModal}
-          onClose={() => setShowAddModal(false)}
-          title="Register Cricket Player"
-          subtitle="Add player credentials, role, and initial base auction price"
+          onClose={() => {
+            setShowAddModal(false);
+            setEditingPlayer(null);
+            setFormError('');
+          }}
+          title={editingPlayer ? `Edit Player${editingPlayer.playerNumber ? ` (${formatPlayerNumber(editingPlayer.playerNumber)})` : ''}` : 'Register Cricket Player'}
+          subtitle={editingPlayer ? 'Update player details, category, and base auction price' : 'Add player credentials, unique number, role, and base price'}
           maxWidth="lg"
         >
-          <form onSubmit={handleCreatePlayer} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <Input
-                  label="Full Name"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Virat Kohli"
-                />
+          <form onSubmit={handleSavePlayer} className="space-y-4">
+            {formError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700">
+                {formError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Full Name"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Virat Kohli"
+                  />
+                </div>
+                <div>
+                  <Input
+                    label={editingPlayer && auctionStarted ? 'Player # (Locked)' : 'Player Number (Auto)'}
+                    type="number"
+                    min="1"
+                    disabled={!!(editingPlayer && auctionStarted)}
+                    value={playerNumberInput}
+                    onChange={(e) => setPlayerNumberInput(e.target.value)}
+                    placeholder="Auto (#001..)"
+                  />
+                </div>
               </div>
 
               <div>
@@ -737,7 +963,7 @@ export default function PlayersPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select
                 label="Playing Role"
                 value={role}
@@ -754,16 +980,11 @@ export default function PlayersPage() {
                 label="Player Category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                options={[
-                  { value: 'Marquee', label: 'Marquee Star' },
-                  { value: 'A-Grade', label: 'A-Grade' },
-                  { value: 'B-Grade', label: 'B-Grade' },
-                  { value: 'Regular', label: 'Regular' }
-                ]}
+                options={categoryOptions}
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select
                 label="Batting Style"
                 value={battingStyle}
@@ -788,7 +1009,7 @@ export default function PlayersPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <Input
                   label="Base Price (₹)"
@@ -827,7 +1048,11 @@ export default function PlayersPage() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setShowAddModal(false)}
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingPlayer(null);
+                  setFormError('');
+                }}
               >
                 Cancel
               </Button>
@@ -836,14 +1061,30 @@ export default function PlayersPage() {
                 variant="primary"
                 size="sm"
                 loading={isSubmitting}
-                icon={Plus}
+                icon={editingPlayer ? Edit3 : Plus}
               >
-                Register Player
+                {editingPlayer ? 'Save Changes' : 'Register Player'}
               </Button>
             </div>
           </form>
         </Modal>
       )}
+
+      {/* Delete Unauctioned Player Confirm Dialog */}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Unauctioned Player?"
+        description={
+          deleteTarget
+            ? `Permanently remove ${deleteTarget.fullName}${deleteTarget.playerNumber ? ` (${formatPlayerNumber(deleteTarget.playerNumber)})` : ''} from this category pool? Sold or actively locked players cannot be deleted.`
+            : ''
+        }
+        confirmLabel="Delete Player"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </div>
   );
 }

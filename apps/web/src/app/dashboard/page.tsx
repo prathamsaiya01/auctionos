@@ -292,8 +292,19 @@ export default function DashboardPage() {
                           <div className="min-w-0">
                             <span className="text-[10px] font-black uppercase tracking-wider text-brand-600 block">
                               {tournament.sport} • Season {tournament.season}
+                              {tournament.categoryLabel ? ` • ${tournament.categoryLabel}` : ''}
                             </span>
                             <h4 className="text-base font-black text-admin-text leading-snug line-clamp-2">{tournament.name}</h4>
+                            {tournament.isEventSeries && Array.isArray(tournament.childAuctions) && tournament.childAuctions.length > 0 && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black">
+                                Event Series • {tournament.childAuctions.length} Category Auctions
+                              </span>
+                            )}
+                            {tournament.parentTournament?.name && (
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                Series: {tournament.parentTournament.name}
+                              </span>
+                            )}
                           </div>
                         </div>
 

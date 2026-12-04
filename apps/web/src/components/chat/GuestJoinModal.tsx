@@ -44,6 +44,47 @@ export function saveStoredGuestSession(session: GuestChatSession): void {
   }
 }
 
+export function getRememberedGuestName(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const name = window.localStorage.getItem('auctionos_guest_last_name');
+    return name && name.trim().length >= 2 ? name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureGuestSessionForTournament(
+  tournamentId: string,
+  preferredName?: string | null
+): Promise<GuestChatSession | null> {
+  const existing = loadStoredGuestSession(tournamentId);
+  if (existing) return existing;
+
+  const fallbackName = preferredName?.trim() || getRememberedGuestName();
+  if (!fallbackName || fallbackName.length < 2) return null;
+
+  try {
+    const res: any = await api.post('/chat/guest-session', {
+      tournamentId,
+      displayName: fallbackName
+    });
+    if (res?.data?.guestToken) {
+      const nextSession: GuestChatSession = {
+        guestToken: res.data.guestToken,
+        guestSessionId: res.data.guestSessionId,
+        tournamentId: res.data.tournamentId || tournamentId,
+        displayName: res.data.displayName || fallbackName
+      };
+      saveStoredGuestSession(nextSession);
+      return nextSession;
+    }
+  } catch {
+    // Non-fatal fallback; modal remains available
+  }
+  return null;
+}
+
 interface GuestJoinModalProps {
   isOpen: boolean;
   tournamentId: string;

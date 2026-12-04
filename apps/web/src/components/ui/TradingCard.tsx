@@ -3,13 +3,14 @@
 import React from 'react';
 import { Badge } from './Badge';
 import { ShieldCheck, UserCheck, Eye, Trophy } from 'lucide-react';
-import { CricketRole } from '@auctionos/shared';
+import { CricketRole, formatPlayerNumber } from '@auctionos/shared';
 
 import { getVisiblePlayerStats } from '@/components/players/PlayerShowcaseModal';
 
 export interface TradingCardProps {
   player: {
     id: string;
+    playerNumber?: number | null;
     fullName: string;
     displayName?: string | null;
     photoUrl?: string | null;
@@ -59,13 +60,20 @@ export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProp
           </div>
         )}
 
-        {/* Category Pill Ribbon */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5">
-          <span className="px-2.5 py-1 bg-black/75 backdrop-blur-md rounded-full text-[10px] font-black uppercase tracking-wider text-purple-300 border border-purple-500/30">
-            {player.playerCategory || 'Regular'}
-          </span>
+        {/* Category & Player Number Pill Ribbon */}
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5">
+            {player.playerNumber && player.playerNumber > 0 ? (
+              <span className="px-2.5 py-1 bg-amber-400 text-slate-950 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm">
+                PLAYER {formatPlayerNumber(player.playerNumber)}
+              </span>
+            ) : null}
+            <span className="px-2.5 py-1 bg-black/75 backdrop-blur-md rounded-full text-[10px] font-black uppercase tracking-wider text-purple-300 border border-purple-500/30">
+              {player.playerCategory || 'Regular'}
+            </span>
+          </div>
           {player.isVerified && (
-            <span className="p-1 bg-emerald-500 text-white rounded-full shadow-xs" title="Verified Profile">
+            <span className="p-1 bg-emerald-500 text-white rounded-full shadow-xs shrink-0" title="Verified Profile">
               <ShieldCheck className="w-3 h-3" />
             </span>
           )}

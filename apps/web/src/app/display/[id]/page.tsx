@@ -24,7 +24,7 @@ import {
   VolumeX,
   MessageSquare
 } from 'lucide-react';
-import { AuctionStatus } from '@auctionos/shared';
+import { AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
@@ -39,7 +39,8 @@ import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar
 import {
   GuestJoinModal,
   GuestChatSession,
-  loadStoredGuestSession
+  loadStoredGuestSession,
+  ensureGuestSessionForTournament
 } from '@/components/chat/GuestJoinModal';
 
 export default function PublicAuctionDisplayPage() {
@@ -57,9 +58,22 @@ export default function PublicAuctionDisplayPage() {
   const celebratedPurchaseIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (snapshot?.tournamentId) {
-      setGuestSession(loadStoredGuestSession(snapshot.tournamentId));
+    const tid = snapshot?.tournamentId;
+    if (!tid) return;
+    let cancelled = false;
+    const stored = loadStoredGuestSession(tid);
+    if (stored) {
+      setGuestSession(stored);
+      return;
     }
+    ensureGuestSessionForTournament(tid)
+      .then((res) => {
+        if (!cancelled && res) setGuestSession(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [snapshot?.tournamentId]);
 
   useEffect(() => {
@@ -344,9 +358,16 @@ export default function PublicAuctionDisplayPage() {
                   </div>
                 )}
 
-                <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white rounded-full text-xs font-black uppercase tracking-wider shadow-lg border border-red-300/40">
-                  <Crown className="w-3.5 h-3.5 text-yellow-300 fill-current" />
-                  <span>LOT #{currentLot.sequenceOrder} • {player.category || 'MARQUEE'}</span>
+                <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-[#FF183D] to-[#D40026] text-white rounded-full text-xs font-black uppercase tracking-wider shadow-lg border border-red-300/40">
+                    <Crown className="w-3.5 h-3.5 text-yellow-300 fill-current" />
+                    <span>LOT #{currentLot.sequenceOrder} • {player.category || 'MARQUEE'}</span>
+                  </div>
+                  {player.playerNumber && player.playerNumber > 0 ? (
+                    <span className="px-3 py-1 bg-amber-400 text-slate-950 rounded-full text-xs font-black uppercase tracking-wider shadow-lg border border-amber-200/60">
+                      PLAYER {formatPlayerNumber(player.playerNumber)}
+                    </span>
+                  ) : null}
                 </div>
               </div>
 

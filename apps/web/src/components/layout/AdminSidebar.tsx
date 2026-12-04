@@ -77,6 +77,16 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
       icon: LayoutDashboard,
       active: pathname === '/dashboard'
     },
+    ...(user?.role !== 'TEAM_OWNER'
+      ? [
+          {
+            label: 'Auctioneer Hub',
+            href: '/auctioneer',
+            icon: Gavel,
+            active: pathname === '/auctioneer'
+          }
+        ]
+      : []),
     ...(tournamentId
       ? [
           {

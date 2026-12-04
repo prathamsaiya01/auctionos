@@ -101,16 +101,10 @@ export default function LoginPage() {
             setMultiTournamentUser({ user, token });
           }
         } else if (user.role === 'AUCTIONEER' || user.role === 'ASSISTANT_AUCTIONEER') {
-          const memberships = user.tournamentMemberships || [];
-          const singleAuctionId =
-            memberships.length === 1 ? memberships[0]?.tournament?.auctions?.[0]?.id : null;
-          if (singleAuctionId) {
-            router.push(`/auctions/${singleAuctionId}/auctioneer`);
-          } else {
-            router.push('/dashboard');
-          }
+          // Always route Auctioneers to the dedicated Auctioneer Selection Dashboard first
+          router.push('/auctioneer');
         } else {
-          // Admin / Host / Multi-tournament Organizer
+          // Host / Multi-tournament Organizer
           router.push('/dashboard');
         }
       }

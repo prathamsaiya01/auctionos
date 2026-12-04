@@ -408,10 +408,10 @@ export default function HomePage() {
 
           {/* Mobile Menu Hamburger Toggle */}
           <div className="lg:hidden flex items-center gap-2">
-            <Link href={`/display/${DEFAULT_AUCTION_ID}`} target="_blank">
-              <button className="px-2.5 py-1.5 bg-red-600 text-white rounded-xl text-[11px] font-black uppercase flex items-center gap-1">
+            <Link href="/leagues">
+              <button className="px-2.5 py-1.5 bg-red-600 text-white rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer">
                 <Radio className="w-3 h-3 animate-pulse" />
-                <span>Watch</span>
+                <span>Spectator</span>
               </button>
             </Link>
             <button
@@ -519,23 +519,18 @@ export default function HomePage() {
             Explore live auction bidding, search the complete player pool, inspect franchise squads and purse comparisons, and download official SOLD posters — no account required.
           </p>
 
-          {/* PRIMARY CTAS: CONTINUE AS GUEST & DIRECT LOGINS */}
+          {/* PRIMARY CTAS: SPECTATOR DISCOVERY & DIRECT LOGINS */}
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-xl mx-auto">
-            <button
-              type="button"
-              onClick={() => {
-                if (!guestSession) {
-                  setShowGuestModal(true);
-                } else {
-                  scrollToSection('live-arena');
-                }
-              }}
-              className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#1677FF] via-blue-500 to-[#1677FF] hover:from-blue-600 hover:to-blue-500 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#1677FF]/40 hover:shadow-[#1677FF]/60 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 border border-blue-400/30 group cursor-pointer"
-            >
-              <Zap className="w-4 h-4 text-yellow-300 fill-yellow-300" />
-              <span>{guestSession ? `LIVE ARENA (${guestSession.displayName})` : 'CONTINUE AS GUEST'}</span>
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </button>
+            <Link href="/leagues" className="w-full sm:w-auto">
+              <button
+                type="button"
+                className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#1677FF] via-blue-500 to-[#1677FF] hover:from-blue-600 hover:to-blue-500 text-white font-black text-sm uppercase tracking-wider rounded-2xl shadow-xl shadow-[#1677FF]/40 hover:shadow-[#1677FF]/60 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 border border-blue-400/30 group cursor-pointer"
+              >
+                <Zap className="w-4 h-4 text-yellow-300 fill-yellow-300" />
+                <span>Spectator • Explore Live Auctions</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </button>
+            </Link>
 
             <Link href="/owner/login" className="w-full sm:w-auto">
               <button className="w-full px-5 py-4 bg-[#0B2144] hover:bg-[#0E2A56] text-white font-bold text-xs uppercase tracking-wider rounded-2xl border border-blue-500/30 hover:border-[#1677FF] transition-all flex items-center justify-center gap-2">
@@ -611,11 +606,11 @@ export default function HomePage() {
               </p>
             </div>
 
-            <Link href={`/display/${DEFAULT_AUCTION_ID}`} target="_blank">
-              <button className="px-5 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-red-600/30 flex items-center gap-2 transition-all">
+            <Link href="/leagues">
+              <button className="px-5 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-red-600/30 flex items-center gap-2 transition-all cursor-pointer">
                 <Tv className="w-4 h-4" />
-                <span>Watch Live Auction (4K Display)</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Explore Tournaments &amp; Categories</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </Link>
           </div>
@@ -692,14 +687,14 @@ export default function HomePage() {
 
                 {/* Watch CTA */}
                 <div className="md:col-span-3 flex flex-col gap-2.5 justify-center">
-                  <Link href={`/display/${DEFAULT_AUCTION_ID}`} target="_blank" className="w-full">
-                    <button className="w-full py-3.5 bg-[#1677FF] hover:bg-blue-600 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2">
+                  <Link href="/leagues" className="w-full">
+                    <button className="w-full py-3.5 bg-[#1677FF] hover:bg-blue-600 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer">
                       <Radio className="w-4 h-4 animate-pulse" />
-                      <span>Watch Live Auction</span>
+                      <span>Choose Category &amp; Watch</span>
                     </button>
                   </Link>
                   <span className="text-[10px] text-center text-[#AFC4E4]/70">
-                    Opens 4K broadcast display screen
+                    Browse Gokul Cup &amp; live public events
                   </span>
                 </div>
               </div>
@@ -721,10 +716,10 @@ export default function HomePage() {
                     </p>
                   </div>
                 </div>
-                <Link href={`/display/${DEFAULT_AUCTION_ID}`} target="_blank">
-                  <button className="px-5 py-3 bg-[#1677FF] hover:bg-blue-600 text-white font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2">
+                <Link href="/leagues">
+                  <button className="px-5 py-3 bg-[#1677FF] hover:bg-blue-600 text-white font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 cursor-pointer">
                     <Tv className="w-4 h-4" />
-                    <span>Open Spectator Display</span>
+                    <span>Open Spectator Directory</span>
                   </button>
                 </Link>
               </div>
@@ -1384,11 +1379,10 @@ export default function HomePage() {
             </Link>
             <span className="text-gray-700">•</span>
             <Link
-              href={`/display/${DEFAULT_AUCTION_ID}`}
-              target="_blank"
+              href="/leagues"
               className="hover:text-white transition-colors"
             >
-              4K Spectator Stream
+              Spectator Directory
             </Link>
           </div>
         </div>

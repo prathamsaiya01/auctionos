@@ -102,6 +102,9 @@ export class AuctionService {
           select: {
             id: true,
             name: true,
+            parentTournamentId: true,
+            categoryLabel: true,
+            parentTournament: { select: { id: true, name: true } },
             currency: true,
             logoUrl: true,
             bannerUrl: true,
@@ -202,6 +205,7 @@ export class AuctionService {
         bidsCount: activeLot.bids.length,
         player: {
           id: activeLot.player.id,
+          playerNumber: activeLot.player.playerNumber,
           fullName: activeLot.player.fullName,
           displayName: activeLot.player.displayName,
           photoUrl: activeLot.player.photoUrl,
@@ -234,12 +238,13 @@ export class AuctionService {
     }
 
     const nextLots = auction.lots
-      .filter((l) => l.status === LotStatus.QUEUED)
+      .filter((l) => l.status === LotStatus.QUEUED && l.player?.isActive !== false)
       .slice(0, 10)
       .map((l) => ({
         lotId: l.id,
         sequenceOrder: l.sequenceOrder,
         playerId: l.player.id,
+        playerNumber: l.player.playerNumber,
         playerName: l.player.fullName,
         playerRole: l.player.role as any,
         basePrice: Number(l.basePrice),
@@ -265,6 +270,7 @@ export class AuctionService {
       purchaseId: p.id,
       lotId: p.lotId,
       lotNumber: p.lot?.sequenceOrder ?? null,
+      playerNumber: p.player.playerNumber ?? null,
       playerName: p.player.fullName,
       playerPhoto: p.player.photoUrl,
       playerRole: p.player.role as any,
@@ -302,6 +308,9 @@ export class AuctionService {
       auctionId: auction.id,
       tournamentId: auction.tournamentId,
       tournamentName: auction.tournament.name,
+      parentTournamentId: auction.tournament.parentTournamentId || null,
+      parentTournamentName: auction.tournament.parentTournament?.name || null,
+      categoryLabel: auction.tournament.categoryLabel || null,
       tournamentBranding: {
         logoUrl: auction.tournament.logoUrl,
         bannerUrl: auction.tournament.bannerUrl,

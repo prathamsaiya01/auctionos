@@ -11,6 +11,9 @@ router.get('/tournament/:tournamentId/public', PlayerController.publicListByTour
 router.get('/tournament/:tournamentId', authenticate, PlayerController.listByTournament);
 router.post('/', authenticate, PlayerController.create);
 router.get('/:id', authenticate, PlayerController.getById);
+router.patch('/:id', authenticate, PlayerController.update);
 router.patch('/:id/verify', authenticate, PlayerController.verify);
+router.patch('/:id/deactivate', authenticate, PlayerController.toggleActive);
+router.delete('/:id', authenticate, PlayerController.remove);
 
 export default router;

@@ -27,6 +27,7 @@ export interface PlayerParsedRow {
   raw: Record<string, any>;
   mapped: {
     fullName: string;
+    playerNumber?: number | null;
     playerCategory: string;
     role: CricketRole;
     basePrice: number;
@@ -75,6 +76,14 @@ const KNOWN_FRANCHISE_HEADERS: Record<string, string> = {
 };
 
 const KNOWN_PLAYER_HEADERS: Record<string, string> = {
+  player_number: 'player_number',
+  'player number': 'player_number',
+  player_no: 'player_number',
+  'player no': 'player_number',
+  jersey_number: 'player_number',
+  'jersey number': 'player_number',
+  number: 'player_number',
+  '#': 'player_number',
   player_name: 'player_name',
   'player name': 'player_name',
   full_name: 'player_name',
@@ -494,7 +503,7 @@ export class ExcelImportService {
       }),
       prisma.player.findMany({
         where: { tournamentId },
-        select: { fullName: true }
+        select: { fullName: true, playerNumber: true }
       }),
       prisma.tournamentCustomField.findMany({
         where: { tournamentId, importFromExcel: true },
@@ -552,7 +561,11 @@ export class ExcelImportService {
     if (!presentCanonicals.has('base_price')) missingRequiredColumns.push('base_price');
 
     const existingNames = new Set(existingPlayers.map((p) => p.fullName.trim().toLowerCase()));
+    const existingNumbers = new Set(
+      existingPlayers.map((p) => p.playerNumber).filter((n) => typeof n === 'number' && n > 0)
+    );
     const seenInFile = new Set<string>();
+    const seenNumbersInFile = new Set<number>();
 
     const parsedRows: PlayerParsedRow[] = rows.map((raw, idx) => {
       const errors: string[] = [];
@@ -565,6 +578,21 @@ export class ExcelImportService {
       const norm: Record<string, any> = {};
       for (const [h, can] of headerToCanonical.entries()) {
         norm[can] = raw[h];
+      }
+
+      let playerNumber: number | null = null;
+      if (!isBlank(norm.player_number)) {
+        const cleanedNum = String(norm.player_number).replace(/^#/, '').trim();
+        const parsedNum = Number(cleanedNum);
+        if (!Number.isInteger(parsedNum) || parsedNum < 1 || parsedNum > 999999) {
+          errors.push(`player_number '${norm.player_number}' must be a positive integer.`);
+        } else if (existingNumbers.has(parsedNum) || seenNumbersInFile.has(parsedNum)) {
+          isDuplicate = true;
+          errors.push(`Duplicate player_number '#${String(parsedNum).padStart(3, '0')}'.`);
+        } else {
+          playerNumber = parsedNum;
+          seenNumbersInFile.add(parsedNum);
+        }
       }
 
       const fullName = !isBlank(norm.player_name) ? String(norm.player_name).trim() : '';
@@ -736,6 +764,7 @@ export class ExcelImportService {
         raw,
         mapped: {
           fullName,
+          playerNumber,
           playerCategory: resolvedCategory,
           role: resolvedRole,
           basePrice,
@@ -869,6 +898,7 @@ export class ExcelImportService {
 
     const ws = workbook.addWorksheet('Players');
     const cols: Array<{ header: string; key: string; width: number }> = [
+      { header: 'player_number', key: 'player_number', width: 14 },
       { header: 'player_name', key: 'player_name', width: 24 },
       { header: 'category', key: 'category', width: 16 },
       { header: 'role', key: 'role', width: 18 },

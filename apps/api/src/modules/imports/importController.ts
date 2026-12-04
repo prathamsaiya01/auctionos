@@ -5,6 +5,7 @@ import { requireHostTournamentAccess } from '../../middleware/tournamentAccess';
 import { ExcelImportService } from './importService';
 import ExcelJS from 'exceljs';
 import { TournamentService } from '../tournaments/tournamentService';
+import { resolveUniquePlayerNumber } from '../players/playerNumberHelper';
 
 interface UploadJobEntry {
   importType: 'PLAYER' | 'FRANCHISE';
@@ -423,9 +424,11 @@ export class ImportController {
       await prisma.$transaction(async (tx) => {
         for (const row of validRows) {
           const p = row.mapped;
+          const assignedNumber = await resolveUniquePlayerNumber(tx, tournamentId, p.playerNumber ?? null);
           const player = await tx.player.create({
             data: {
               tournamentId,
+              playerNumber: assignedNumber,
               fullName: p.fullName,
               displayName: p.fullName.split(' ')[0],
               dateOfBirth: p.dateOfBirth ? new Date(p.dateOfBirth) : null,

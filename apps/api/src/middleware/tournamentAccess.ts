@@ -208,6 +208,51 @@ export async function resolvePublicOrMemberTournament(
     include: {
       organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
       settings: true,
+      parentTournament: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logoUrl: true,
+          sport: true,
+          season: true,
+          organizerName: true,
+          childAuctions: {
+            where: {
+              isPublic: true,
+              status: { notIn: ['DRAFT', 'ARCHIVED'] }
+            },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              categoryLabel: true,
+              status: true,
+              scheduledAt: true,
+              _count: { select: { teams: true, players: true } },
+              auctions: { select: { id: true, status: true, mode: true }, take: 1 }
+            },
+            orderBy: { createdAt: 'asc' }
+          }
+        }
+      },
+      childAuctions: {
+        where: {
+          isPublic: true,
+          status: { notIn: ['DRAFT', 'ARCHIVED'] }
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          categoryLabel: true,
+          status: true,
+          scheduledAt: true,
+          _count: { select: { teams: true, players: true } },
+          auctions: { select: { id: true, status: true, mode: true }, take: 1 }
+        },
+        orderBy: { createdAt: 'asc' }
+      },
       customFields: {
         where: { isVisible: true },
         orderBy: { displayOrder: 'asc' }

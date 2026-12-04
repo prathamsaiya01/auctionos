@@ -10,8 +10,10 @@ router.get('/public/:id', TournamentController.publicGetById);
 router.get('/public/:id/custom-fields', TournamentController.listCustomFields);
 
 // Authenticated Multi-Tournament Host Routes
+router.get('/auctioneer-hub', authenticate, TournamentController.auctioneerHub);
 router.get('/', authenticate, TournamentController.list);
 router.post('/', authenticate, TournamentController.create);
+router.post('/:id/category-auctions', authenticate, TournamentController.addCategoryAuction);
 router.get('/:id', authenticate, TournamentController.getById);
 router.patch('/:id', authenticate, TournamentController.update);
 router.get('/:id/validation', authenticate, TournamentController.validateReadiness);

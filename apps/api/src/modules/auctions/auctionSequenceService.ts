@@ -47,12 +47,14 @@ export class AuctionSequenceService {
             player: {
               select: {
                 id: true,
+                playerNumber: true,
                 fullName: true,
                 playerCategory: true,
                 role: true,
                 basePrice: true,
                 photoUrl: true,
-                city: true
+                city: true,
+                isActive: true
               }
             }
           },
@@ -71,7 +73,11 @@ export class AuctionSequenceService {
       groupMap.set(c, []);
     }
 
-    for (const lot of auction.lots) {
+    const activeLots = auction.lots.filter(
+      (l) => l.status !== LotStatus.WITHDRAWN && l.player?.isActive !== false
+    );
+
+    for (const lot of activeLots) {
       const rawCat = (lot.player?.playerCategory || 'Regular').trim();
       const catLabel = canonicalLabelByLower.get(rawCat.toLowerCase()) || rawCat;
       if (!groupMap.has(catLabel)) {
@@ -84,7 +90,9 @@ export class AuctionSequenceService {
         status: lot.status,
         basePrice: Number(lot.basePrice),
         playerId: lot.player.id,
+        playerNumber: lot.player.playerNumber,
         fullName: lot.player.fullName,
+        isActive: lot.player.isActive,
         category: catLabel,
         role: lot.player.role,
         photoUrl: lot.player.photoUrl,
@@ -102,8 +110,8 @@ export class AuctionSequenceService {
       auctionStatus: auction.status,
       sequenceLocked: auction.sequenceLocked,
       randomizedAt: auction.randomizedAt ? auction.randomizedAt.toISOString() : null,
-      totalLots: auction.lots.length,
-      queuedCount: auction.lots.filter((l) => l.status === LotStatus.QUEUED).length,
+      totalLots: activeLots.length,
+      queuedCount: activeLots.filter((l) => l.status === LotStatus.QUEUED).length,
       categories
     };
   }
@@ -131,7 +139,7 @@ export class AuctionSequenceService {
         },
         lots: {
           include: {
-            player: { select: { id: true, fullName: true, playerCategory: true } }
+            player: { select: { id: true, fullName: true, playerCategory: true, isActive: true } }
           },
           orderBy: { sequenceOrder: 'asc' }
         }
@@ -155,7 +163,7 @@ export class AuctionSequenceService {
       );
     }
 
-    const queuedLots = auction.lots.filter((l) => l.status === LotStatus.QUEUED);
+    const queuedLots = auction.lots.filter((l) => l.status === LotStatus.QUEUED && l.player?.isActive !== false);
     if (queuedLots.length === 0) {
       throw new Error('No eligible queued players available to randomize.');
     }

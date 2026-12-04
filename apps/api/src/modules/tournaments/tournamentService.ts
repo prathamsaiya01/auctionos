@@ -84,6 +84,11 @@ export class TournamentService {
       include: {
         settings: true,
         auctions: { include: { rules: true }, take: 1 },
+        childAuctions: {
+          include: {
+            _count: { select: { teams: true, players: true } }
+          }
+        },
         _count: { select: { teams: true, players: true } }
       }
     });
@@ -94,8 +99,10 @@ export class TournamentService {
     const initialPurse = Number(t.settings?.initialPurse || 0);
     const minSquad = t.settings?.minSquadLimit || 0;
     const maxSquad = t.settings?.maxSquadLimit || 0;
-    const teamsCount = t._count.teams;
-    const playersCount = t._count.players;
+    const childTeams = (t.childAuctions || []).reduce((acc, c) => acc + c._count.teams, 0);
+    const childPlayers = (t.childAuctions || []).reduce((acc, c) => acc + c._count.players, 0);
+    const teamsCount = t.isEventSeries ? Math.max(t._count.teams, childTeams) : t._count.teams;
+    const playersCount = t.isEventSeries ? Math.max(t._count.players, childPlayers) : t._count.players;
 
     const ownerMembershipsCount = await prisma.teamMembership.count({
       where: { team: { tournamentId }, status: 'APPROVED' }
@@ -110,8 +117,10 @@ export class TournamentService {
       },
       {
         key: 'categories',
-        label: `Auction Categories (${categories.length} enabled)`,
-        passed: categories.length >= 1,
+        label: t.isEventSeries
+          ? `Category Auctions Configured (${t.childAuctions.length} auctions)`
+          : `Auction Categories (${categories.length} enabled)`,
+        passed: t.isEventSeries ? t.childAuctions.length >= 1 : categories.length >= 1,
         required: true
       },
       {
@@ -123,14 +132,14 @@ export class TournamentService {
       {
         key: 'franchises',
         label: `Franchises Registered (${teamsCount} franchises)`,
-        passed: teamsCount >= 2,
-        required: true
+        passed: t.isEventSeries ? true : teamsCount >= 2,
+        required: !t.isEventSeries
       },
       {
         key: 'players',
         label: `Player Pool Imported/Added (${playersCount} players)`,
-        passed: playersCount >= 1,
-        required: true
+        passed: t.isEventSeries ? true : playersCount >= 1,
+        required: !t.isEventSeries
       },
       {
         key: 'owners',

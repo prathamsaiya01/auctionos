@@ -63,6 +63,7 @@ export class PublicController {
               player: {
                 select: {
                   id: true,
+                  playerNumber: true,
                   fullName: true,
                   role: true,
                   photoUrl: true

@@ -5,8 +5,9 @@ import {
   requireHostTournamentAccess,
   resolvePublicOrMemberTournament
 } from '../../middleware/tournamentAccess';
-import { createPlayerSchema } from '@auctionos/shared';
+import { createPlayerSchema, updatePlayerSchema, LotStatus, AuctionStatus } from '@auctionos/shared';
 import { formatPlayerStatistics, toNullableInt, toNullableNumber } from './playerSerializer';
+import { resolveUniquePlayerNumber } from './playerNumberHelper';
 
 export class PlayerController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
@@ -15,17 +16,27 @@ export class PlayerController {
       const access = await requireHostTournamentAccess(req, res, tournamentId);
       if (!access) return;
 
-      const { role, category, search, isVerified } = req.query;
+      const { role, category, search, isVerified, includeInactive } = req.query;
 
       const where: any = { tournamentId };
+      if (includeInactive !== 'true') {
+        // Show all players cleanly to host unless explicitly filtering active-only
+      }
+      if (req.query.isActive === 'true') where.isActive = true;
+      else if (req.query.isActive === 'false') where.isActive = false;
 
       if (role) where.role = String(role);
       if (category) where.playerCategory = String(category);
       if (isVerified !== undefined) where.isVerified = isVerified === 'true';
       if (search) {
+        const s = String(search).trim();
+        const numericCandidate = Number(s.replace(/^#/, ''));
         where.OR = [
-          { fullName: { contains: String(search), mode: 'insensitive' } },
-          { city: { contains: String(search), mode: 'insensitive' } }
+          { fullName: { contains: s, mode: 'insensitive' } },
+          { city: { contains: s, mode: 'insensitive' } },
+          ...(Number.isInteger(numericCandidate) && numericCandidate > 0
+            ? [{ playerNumber: numericCandidate }]
+            : [])
         ];
       }
 
@@ -33,12 +44,17 @@ export class PlayerController {
         where,
         include: {
           stats: true,
+          lots: {
+            select: { id: true, status: true, sequenceOrder: true, auctionId: true },
+            orderBy: { sequenceOrder: 'desc' },
+            take: 1
+          },
           purchases: {
             where: { isReversed: false },
             include: { team: { select: { id: true, name: true, abbreviation: true, color: true } } }
           }
         },
-        orderBy: { fullName: 'asc' }
+        orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
       });
 
       const formatted = players.map((p) => ({
@@ -52,7 +68,18 @@ export class PlayerController {
       }));
 
       res.json({ success: true, data: formatted });
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.code === 'P2002') {
+        res.status(409).json({
+          success: false,
+          message: err?.statusCode === 409 ? err.message : 'Player number already exists in this auction.'
+        });
+        return;
+      }
+      if (err?.statusCode === 400) {
+        res.status(400).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
     }
   }
@@ -68,15 +95,20 @@ export class PlayerController {
 
       const { role, category, search, isVerified } = req.query;
 
-      const where: any = { tournamentId: access.tournament.id };
+      const where: any = { tournamentId: access.tournament.id, isActive: true };
 
       if (role) where.role = String(role);
       if (category) where.playerCategory = String(category);
       if (isVerified !== undefined) where.isVerified = isVerified === 'true';
       if (search) {
+        const s = String(search).trim();
+        const numericCandidate = Number(s.replace(/^#/, ''));
         where.OR = [
-          { fullName: { contains: String(search), mode: 'insensitive' } },
-          { city: { contains: String(search), mode: 'insensitive' } }
+          { fullName: { contains: s, mode: 'insensitive' } },
+          { city: { contains: s, mode: 'insensitive' } },
+          ...(Number.isInteger(numericCandidate) && numericCandidate > 0
+            ? [{ playerNumber: numericCandidate }]
+            : [])
         ];
       }
 
@@ -85,6 +117,8 @@ export class PlayerController {
         select: {
           id: true,
           tournamentId: true,
+          playerNumber: true,
+          isActive: true,
           fullName: true,
           displayName: true,
           age: true,
@@ -124,7 +158,7 @@ export class PlayerController {
             orderBy: { sequenceOrder: 'desc' }
           }
         },
-        orderBy: { fullName: 'asc' }
+        orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
       });
 
       const formatted = players.map((p) => {
@@ -158,7 +192,18 @@ export class PlayerController {
       });
 
       res.json({ success: true, data: formatted });
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.code === 'P2002') {
+        res.status(409).json({
+          success: false,
+          message: err?.statusCode === 409 ? err.message : 'Player number already exists in this auction.'
+        });
+        return;
+      }
+      if (err?.statusCode === 400) {
+        res.status(400).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
     }
   }
@@ -213,7 +258,18 @@ export class PlayerController {
           }))
         }
       });
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.code === 'P2002') {
+        res.status(409).json({
+          success: false,
+          message: err?.statusCode === 409 ? err.message : 'Player number already exists in this auction.'
+        });
+        return;
+      }
+      if (err?.statusCode === 400) {
+        res.status(400).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
     }
   }
@@ -256,64 +312,87 @@ export class PlayerController {
         auctioneerNotes: s.auctioneerNotes ? String(s.auctioneerNotes) : null
       };
 
-      const player = await prisma.player.create({
-        data: {
-          tournamentId: data.tournamentId,
-          fullName: data.fullName,
-          displayName: data.displayName || data.fullName.split(' ')[0],
-          dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
-          age: data.age || null,
-          mobileNumber: data.mobileNumber || null,
-          whatsappNumber: data.whatsappNumber || data.mobileNumber || null,
-          email: data.email || null,
-          city: data.city || null,
-          state: data.state || null,
-          photoUrl: data.photoUrl || null,
-          role: data.role as any,
-          battingStyle: data.battingStyle as any,
-          bowlingStyle: data.bowlingStyle as any,
-          playerCategory: data.playerCategory,
-          previousTeam: data.previousTeam || null,
-          notes: data.notes || null,
-          customFieldsJson: data.customFieldsJson ?? undefined,
-          basePrice: BigInt(data.basePrice),
-          isVerified: true,
-          stats: {
-            create: statsCreateData
+      const player = await prisma.$transaction(async (tx) => {
+        const assignedNumber = await resolveUniquePlayerNumber(tx, data.tournamentId, data.playerNumber);
+
+        const created = await tx.player.create({
+          data: {
+            tournamentId: data.tournamentId,
+            playerNumber: assignedNumber,
+            fullName: data.fullName,
+            displayName: data.displayName || data.fullName.split(' ')[0],
+            dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
+            age: data.age || null,
+            mobileNumber: data.mobileNumber || null,
+            whatsappNumber: data.whatsappNumber || data.mobileNumber || null,
+            email: data.email || null,
+            city: data.city || null,
+            state: data.state || null,
+            photoUrl: data.photoUrl || null,
+            role: data.role as any,
+            battingStyle: data.battingStyle as any,
+            bowlingStyle: data.bowlingStyle as any,
+            playerCategory: data.playerCategory,
+            previousTeam: data.previousTeam || null,
+            notes: data.notes || null,
+            customFieldsJson: data.customFieldsJson ?? undefined,
+            basePrice: BigInt(data.basePrice),
+            isVerified: true,
+            isActive: true,
+            stats: {
+              create: statsCreateData
+            },
+            consents: {
+              create: {
+                consentWhatsapp: true,
+                consentSMS: true,
+                consentEmail: true
+              }
+            }
           },
-          consents: {
-            create: {
-              consentWhatsapp: true,
-              consentSMS: true,
-              consentEmail: true
+          include: { stats: true }
+        });
+
+        // Automatically queue in primary tournament auction if present and not already queued
+        const primaryAuction = await tx.auction.findFirst({
+          where: { tournamentId: data.tournamentId },
+          orderBy: { createdAt: 'asc' }
+        });
+        if (primaryAuction) {
+          const lastLot = await tx.auctionLot.findFirst({
+            where: { auctionId: primaryAuction.id },
+            orderBy: { sequenceOrder: 'desc' },
+            select: { sequenceOrder: true }
+          });
+          await tx.auctionLot.create({
+            data: {
+              auctionId: primaryAuction.id,
+              playerId: created.id,
+              sequenceOrder: (lastLot?.sequenceOrder || 0) + 1,
+              basePrice: created.basePrice,
+              currentBid: BigInt(0),
+              status: 'QUEUED'
+            }
+          });
+        }
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: data.tournamentId,
+            actorId: req.user?.id || null,
+            action: 'PLAYER_CREATED',
+            details: {
+              playerId: created.id,
+              playerNumber: assignedNumber,
+              fullName: created.fullName,
+              playerCategory: created.playerCategory,
+              basePrice: Number(created.basePrice)
             }
           }
-        },
-        include: { stats: true }
-      });
+        });
 
-      // Automatically queue in primary tournament auction if present and not already queued
-      const primaryAuction = await prisma.auction.findFirst({
-        where: { tournamentId: data.tournamentId },
-        orderBy: { createdAt: 'asc' }
+        return created;
       });
-      if (primaryAuction) {
-        const lastLot = await prisma.auctionLot.findFirst({
-          where: { auctionId: primaryAuction.id },
-          orderBy: { sequenceOrder: 'desc' },
-          select: { sequenceOrder: true }
-        });
-        await prisma.auctionLot.create({
-          data: {
-            auctionId: primaryAuction.id,
-            playerId: player.id,
-            sequenceOrder: (lastLot?.sequenceOrder || 0) + 1,
-            basePrice: player.basePrice,
-            currentBid: BigInt(0),
-            status: 'QUEUED'
-          }
-        });
-      }
 
       res.status(201).json({
         success: true,
@@ -324,7 +403,18 @@ export class PlayerController {
           basePrice: Number(player.basePrice)
         }
       });
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.code === 'P2002') {
+        res.status(409).json({
+          success: false,
+          message: err?.statusCode === 409 ? err.message : 'Player number already exists in this auction.'
+        });
+        return;
+      }
+      if (err?.statusCode === 400) {
+        res.status(400).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
     }
   }
@@ -356,8 +446,335 @@ export class PlayerController {
           basePrice: Number(player.basePrice)
         }
       });
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 || err?.code === 'P2002') {
+        res.status(409).json({
+          success: false,
+          message: err?.statusCode === 409 ? err.message : 'Player number already exists in this auction.'
+        });
+        return;
+      }
+      if (err?.statusCode === 400) {
+        res.status(400).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/players/:id
+   * Edit player details with strict protection for post-start numbering & completed auction records.
+   */
+  static async update(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const data = updatePlayerSchema.parse(req.body);
+
+      const existing = await prisma.player.findUnique({
+        where: { id },
+        include: {
+          stats: true,
+          purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true } },
+          lots: {
+            include: { auction: { select: { id: true, status: true, startedAt: true } } },
+            orderBy: { sequenceOrder: 'desc' }
+          }
+        }
+      });
+
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Player not found.' });
+        return;
+      }
+
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
+      if (!access) return;
+
+      const isSold = existing.purchases.length > 0 || existing.lots.some((l) => l.status === LotStatus.SOLD);
+      const isOnStageActive = existing.lots.some((l) => l.status === LotStatus.ACTIVE);
+      const hasAuctionStarted = existing.lots.some(
+        (l) =>
+          l.auction &&
+          (l.auction.startedAt !== null ||
+            l.auction.status === AuctionStatus.LIVE ||
+            l.auction.status === AuctionStatus.PAUSED ||
+            l.auction.status === AuctionStatus.COMPLETED)
+      );
+
+      if (data.playerNumber !== undefined && data.playerNumber !== existing.playerNumber) {
+        if (hasAuctionStarted || isSold || isOnStageActive) {
+          res.status(400).json({
+            success: false,
+            message: 'Player numbers cannot be modified after the auction has started or player has been sold.'
+          });
+          return;
+        }
+      }
+
+      if (isSold) {
+        if (
+          (data.basePrice !== undefined && BigInt(data.basePrice) !== existing.basePrice) ||
+          (data.playerCategory !== undefined && data.playerCategory !== existing.playerCategory)
+        ) {
+          res.status(400).json({
+            success: false,
+            message: 'Cannot modify category or base price for an already SOLD player.'
+          });
+          return;
+        }
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const nextNumber =
+          data.playerNumber !== undefined && data.playerNumber !== existing.playerNumber
+            ? await resolveUniquePlayerNumber(tx, existing.tournamentId, data.playerNumber, existing.id)
+            : existing.playerNumber;
+
+        const updatePayload: any = {
+          updatedById: req.user?.id || null,
+          ...(nextNumber !== existing.playerNumber ? { playerNumber: nextNumber } : {}),
+          ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+          ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
+          ...(data.dateOfBirth !== undefined
+            ? { dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null }
+            : {}),
+          ...(data.age !== undefined ? { age: data.age } : {}),
+          ...(data.mobileNumber !== undefined ? { mobileNumber: data.mobileNumber } : {}),
+          ...(data.whatsappNumber !== undefined ? { whatsappNumber: data.whatsappNumber } : {}),
+          ...(data.email !== undefined ? { email: data.email || null } : {}),
+          ...(data.city !== undefined ? { city: data.city } : {}),
+          ...(data.state !== undefined ? { state: data.state } : {}),
+          ...(data.photoUrl !== undefined ? { photoUrl: data.photoUrl || null } : {}),
+          ...(data.role !== undefined ? { role: data.role as any } : {}),
+          ...(data.battingStyle !== undefined ? { battingStyle: data.battingStyle as any } : {}),
+          ...(data.bowlingStyle !== undefined ? { bowlingStyle: data.bowlingStyle as any } : {}),
+          ...(data.playerCategory !== undefined ? { playerCategory: data.playerCategory } : {}),
+          ...(data.previousTeam !== undefined ? { previousTeam: data.previousTeam } : {}),
+          ...(data.notes !== undefined ? { notes: data.notes } : {}),
+          ...(data.customFieldsJson !== undefined ? { customFieldsJson: data.customFieldsJson ?? undefined } : {}),
+          ...(data.basePrice !== undefined ? { basePrice: BigInt(data.basePrice) } : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {})
+        };
+
+        const saved = await tx.player.update({
+          where: { id: existing.id },
+          data: updatePayload,
+          include: { stats: true }
+        });
+
+        // Keep queued lot basePrice synced before bidding starts
+        if (data.basePrice !== undefined && !isSold && !isOnStageActive) {
+          await tx.auctionLot.updateMany({
+            where: { playerId: existing.id, status: LotStatus.QUEUED },
+            data: { basePrice: BigInt(data.basePrice) }
+          });
+        }
+
+        if (data.stats) {
+          const s = data.stats;
+          const statsUpdate = {
+            matches: s.matches !== undefined ? toNullableInt(s.matches) : undefined,
+            innings: s.innings !== undefined ? toNullableInt(s.innings) : undefined,
+            runs: s.runs !== undefined ? toNullableInt(s.runs) : undefined,
+            highestScore: s.highestScore !== undefined ? toNullableInt(s.highestScore) : undefined,
+            battingAverage: s.battingAverage !== undefined ? toNullableNumber(s.battingAverage) : undefined,
+            strikeRate: s.strikeRate !== undefined ? toNullableNumber(s.strikeRate) : undefined,
+            wickets: s.wickets !== undefined ? toNullableInt(s.wickets) : undefined,
+            bowlingAverage: s.bowlingAverage !== undefined ? toNullableNumber(s.bowlingAverage) : undefined,
+            economy: s.economy !== undefined ? toNullableNumber(s.economy) : undefined,
+            catches: s.catches !== undefined ? toNullableInt(s.catches) : undefined,
+            stumpings: s.stumpings !== undefined ? toNullableInt(s.stumpings) : undefined,
+            achievements: s.achievements !== undefined ? (s.achievements ? String(s.achievements) : null) : undefined,
+            auctioneerNotes: s.auctioneerNotes !== undefined ? (s.auctioneerNotes ? String(s.auctioneerNotes) : null) : undefined
+          };
+          await tx.playerStatistics.upsert({
+            where: { playerId: existing.id },
+            update: statsUpdate,
+            create: { playerId: existing.id, ...statsUpdate }
+          });
+        }
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: existing.tournamentId,
+            actorId: req.user?.id || null,
+            action: 'PLAYER_UPDATED',
+            details: {
+              playerId: existing.id,
+              playerNumber: saved.playerNumber,
+              previousName: existing.fullName,
+              newName: saved.fullName,
+              previousCategory: existing.playerCategory,
+              newCategory: saved.playerCategory,
+              previousBasePrice: Number(existing.basePrice),
+              newBasePrice: Number(saved.basePrice)
+            }
+          }
+        });
+
+        return saved;
+      });
+
+      const refreshed = await prisma.player.findUnique({
+        where: { id: updated.id },
+        include: { stats: true }
+      });
+
+      res.json({
+        success: true,
+        message: 'Player updated successfully.',
+        data: {
+          ...refreshed,
+          stats: formatPlayerStatistics(refreshed?.stats),
+          basePrice: Number(refreshed?.basePrice || 0)
+        }
+      });
+    } catch (err: any) {
+      const status = err?.statusCode === 409 || err?.code === 'P2002' ? 409 : 400;
+      res.status(status).json({ success: false, message: err.message || 'Failed to update player.' });
+    }
+  }
+
+  /**
+   * PATCH /api/v1/players/:id/deactivate
+   * Soft deactivate or reactivate a player without losing historical auction/lot records.
+   */
+  static async toggleActive(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const desiredActive = typeof req.body?.isActive === 'boolean' ? req.body.isActive : false;
+
+      const existing = await prisma.player.findUnique({
+        where: { id },
+        include: {
+          purchases: { where: { isReversed: false }, select: { id: true } },
+          lots: { select: { id: true, status: true } }
+        }
+      });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Player not found.' });
+        return;
+      }
+
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
+      if (!access) return;
+
+      if (!desiredActive) {
+        if (existing.lots.some((l) => l.status === LotStatus.ACTIVE)) {
+          res.status(400).json({
+            success: false,
+            message: 'Cannot deactivate a player while actively on the live bidding stage.'
+          });
+          return;
+        }
+        if (existing.purchases.length > 0) {
+          res.status(400).json({
+            success: false,
+            message: 'Cannot deactivate an already SOLD player.'
+          });
+          return;
+        }
+      }
+
+      const saved = await prisma.$transaction(async (tx) => {
+        const updated = await tx.player.update({
+          where: { id: existing.id },
+          data: { isActive: desiredActive, updatedById: req.user?.id || null }
+        });
+
+        await tx.auctionLot.updateMany({
+          where: {
+            playerId: existing.id,
+            status: desiredActive ? LotStatus.WITHDRAWN : LotStatus.QUEUED
+          },
+          data: { status: desiredActive ? LotStatus.QUEUED : LotStatus.WITHDRAWN }
+        });
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: existing.tournamentId,
+            actorId: req.user?.id || null,
+            action: desiredActive ? 'PLAYER_REACTIVATED' : 'PLAYER_DEACTIVATED',
+            details: {
+              playerId: existing.id,
+              playerNumber: existing.playerNumber,
+              fullName: existing.fullName
+            }
+          }
+        });
+
+        return updated;
+      });
+
+      res.json({
+        success: true,
+        message: desiredActive ? 'Player reactivated in auction pool.' : 'Player deactivated from auction pool.',
+        data: { ...saved, basePrice: Number(saved.basePrice) }
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Unable to change player status.' });
+    }
+  }
+
+  /**
+   * DELETE /api/v1/players/:id
+   * Permanently remove ONLY unauctioned players with zero bid/purchase history.
+   */
+  static async remove(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const existing = await prisma.player.findUnique({
+        where: { id },
+        include: {
+          purchases: { select: { id: true } },
+          lots: {
+            include: { _count: { select: { bids: true } } }
+          }
+        }
+      });
+
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Player not found.' });
+        return;
+      }
+
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
+      if (!access) return;
+
+      const hasPurchases = existing.purchases.length > 0;
+      const hasBidsOrLiveLot = existing.lots.some(
+        (l) => l._count.bids > 0 || l.status !== LotStatus.QUEUED
+      );
+
+      if (hasPurchases || hasBidsOrLiveLot) {
+        res.status(400).json({
+          success: false,
+          message:
+            'This player has auction/bidding history and cannot be permanently deleted. Use Deactivate instead to preserve audit records.'
+        });
+        return;
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.player.delete({ where: { id: existing.id } });
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: existing.tournamentId,
+            actorId: req.user?.id || null,
+            action: 'PLAYER_DELETED',
+            details: {
+              playerId: existing.id,
+              playerNumber: existing.playerNumber,
+              fullName: existing.fullName
+            }
+          }
+        });
+      });
+
+      res.json({ success: true, message: 'Unauctioned player permanently removed.' });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Failed to delete player.' });
     }
   }
 }

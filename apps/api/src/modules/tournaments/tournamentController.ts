@@ -101,6 +101,18 @@ const addMemberSchema = z.object({
   permissions: z.record(z.boolean()).optional()
 });
 
+const categoryAuctionSchema = z.object({
+  categoryLabel: z.string().min(2, 'Category / Auction label is required'),
+  name: z.string().min(3).optional(),
+  description: z.string().optional(),
+  scheduledAt: z.string().optional().nullable(),
+  initialPurse: z.number().positive().optional(),
+  minSquadSize: z.number().int().min(1).optional(),
+  maxSquadSize: z.number().int().min(1).optional(),
+  isPublic: z.boolean().optional(),
+  status: z.enum(['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'AUCTION_READY']).optional()
+});
+
 function formatSettings(settings: any) {
   if (!settings) return null;
   return {
@@ -156,6 +168,24 @@ export class TournamentController {
         include: {
           organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
           settings: true,
+          parentTournament: { select: { id: true, name: true, slug: true } },
+          childAuctions: {
+            where: {
+              isPublic: true,
+              status: { notIn: [TournamentStatus.DRAFT, TournamentStatus.ARCHIVED] }
+            },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              categoryLabel: true,
+              status: true,
+              scheduledAt: true,
+              _count: { select: { teams: true, players: true } },
+              auctions: { select: { id: true, name: true, status: true, mode: true }, take: 1 }
+            },
+            orderBy: { createdAt: 'asc' }
+          },
           auctions: {
             select: {
               id: true,
@@ -165,15 +195,34 @@ export class TournamentController {
             },
             take: 1
           },
-          _count: { select: { teams: true, players: true, auctions: true } }
+          _count: { select: { teams: true, players: true, auctions: true, childAuctions: true } }
         },
         orderBy: { createdAt: 'desc' }
       });
 
-      const formatted = await Promise.all(raw.map(formatTournamentListItem));
+      const formatted = await Promise.all(
+        raw.map(async (t) => {
+          const base = await formatTournamentListItem(t);
+          return {
+            ...base,
+            childAuctions: (t.childAuctions || []).map((c: any) => ({
+              ...c,
+              lifecycleStage: normalizeLifecycleStage(c.status)
+            }))
+          };
+        })
+      );
+      const topLevelOnly =
+        req.query.includeChildren === 'true'
+          ? formatted
+          : formatted.filter((t) => !t.parentTournamentId);
       const filtered = statusGroup
-        ? formatted.filter((t) => t.lifecycleStage === String(statusGroup).toUpperCase())
-        : formatted;
+        ? topLevelOnly.filter((t) => {
+            const sg = String(statusGroup).toUpperCase();
+            if (t.lifecycleStage === sg) return true;
+            return (t.childAuctions || []).some((c: any) => c.lifecycleStage === sg);
+          })
+        : topLevelOnly;
 
       res.json({ success: true, data: filtered });
     } catch (err) {
@@ -196,7 +245,20 @@ export class TournamentController {
         data: {
           ...t,
           lifecycleStage: normalizeLifecycleStage(t.status),
-          settings: formatSettings(t.settings)
+          settings: formatSettings(t.settings),
+          childAuctions: (t.childAuctions || []).map((c: any) => ({
+            ...c,
+            lifecycleStage: normalizeLifecycleStage(c.status)
+          })),
+          parentTournament: t.parentTournament
+            ? {
+                ...t.parentTournament,
+                childAuctions: (t.parentTournament.childAuctions || []).map((c: any) => ({
+                  ...c,
+                  lifecycleStage: normalizeLifecycleStage(c.status)
+                }))
+              }
+            : null
         }
       });
     } catch (err) {
@@ -242,6 +304,19 @@ export class TournamentController {
         include: {
           organization: { select: { id: true, name: true, slug: true, logoUrl: true } },
           settings: true,
+          parentTournament: { select: { id: true, name: true, slug: true } },
+          childAuctions: {
+            select: {
+              id: true,
+              name: true,
+              categoryLabel: true,
+              status: true,
+              scheduledAt: true,
+              _count: { select: { teams: true, players: true } },
+              auctions: { select: { id: true, name: true, status: true, mode: true }, take: 1 }
+            },
+            orderBy: { createdAt: 'asc' }
+          },
           members: {
             where: { userId: user.id, isActive: true },
             select: { role: true, permissionsJson: true }
@@ -256,12 +331,23 @@ export class TournamentController {
             },
             take: 1
           },
-          _count: { select: { teams: true, players: true, auctions: true } }
+          _count: { select: { teams: true, players: true, auctions: true, childAuctions: true } }
         },
         orderBy: { updatedAt: 'desc' }
       });
 
-      const formatted = await Promise.all(raw.map(formatTournamentListItem));
+      const formatted = await Promise.all(
+        raw.map(async (t) => {
+          const base = await formatTournamentListItem(t);
+          return {
+            ...base,
+            childAuctions: (t.childAuctions || []).map((c: any) => ({
+              ...c,
+              lifecycleStage: normalizeLifecycleStage(c.status)
+            }))
+          };
+        })
+      );
       const filtered =
         stage && String(stage).toUpperCase() !== 'ALL'
           ? formatted.filter((t) => {
@@ -288,6 +374,15 @@ export class TournamentController {
         include: {
           organization: true,
           settings: true,
+          parentTournament: { select: { id: true, name: true, slug: true } },
+          childAuctions: {
+            include: {
+              settings: true,
+              auctions: { select: { id: true, name: true, status: true, mode: true }, take: 1 },
+              _count: { select: { teams: true, players: true } }
+            },
+            orderBy: { createdAt: 'asc' }
+          },
           customFields: { orderBy: { displayOrder: 'asc' } },
           members: {
             where: { isActive: true },
@@ -337,6 +432,11 @@ export class TournamentController {
             ...a,
             rules: a.rules ? { ...a.rules, fixedIncrement: Number(a.rules.fixedIncrement) } : null
           })),
+          childAuctions: (tournament.childAuctions || []).map((c: any) => ({
+            ...c,
+            lifecycleStage: normalizeLifecycleStage(c.status),
+            settings: formatSettings(c.settings)
+          })),
           validation
         }
       });
@@ -370,10 +470,15 @@ export class TournamentController {
             : [{ key: 'OPEN', label: 'Open Pool', enabled: true, order: 1 }];
 
       const tournament = await prisma.$transaction(async (tx) => {
+        const hasChildSpecs = Array.isArray(data.categoryAuctions) && data.categoryAuctions.length > 0;
         const t = await tx.tournament.create({
           data: {
             organizationId: data.organizationId,
             createdById: user.id,
+            parentTournamentId: data.parentTournamentId || null,
+            categoryLabel: data.categoryLabel || null,
+            isEventSeries: Boolean(data.isEventSeries || hasChildSpecs),
+            scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
             name: data.name,
             slug,
             logoUrl: data.logoUrl || null,
@@ -390,7 +495,7 @@ export class TournamentController {
             isTemplate: Boolean(data.isTemplate),
             templateName: data.templateName || null,
             themeJson: data.themeJson ?? undefined,
-            status: TournamentStatus.DRAFT,
+            status: hasChildSpecs ? TournamentStatus.UPCOMING : TournamentStatus.DRAFT,
             settings: {
               create: {
                 initialPurse: BigInt(Math.round(data.initialPurse)),
@@ -424,28 +529,122 @@ export class TournamentController {
           include: { settings: true }
         });
 
-        // Auto-create ready primary Auction room so wizard steps & live desk work seamlessly
-        await tx.auction.create({
-          data: {
-            tournamentId: t.id,
-            name: `${data.name} Auction`,
-            mode: (data.auctionFormat as any) || AuctionMode.HYBRID,
-            status: AuctionStatus.DRAFT,
-            currency: data.currency,
-            countdownSeconds: data.countdownSeconds || 30,
-            bidExtensionSeconds: data.bidExtensionSeconds || 10,
-            extensionThresholdSeconds: data.extensionThresholdSeconds || 5,
-            rules: {
-              create: {
-                incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
-                fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
-                tiersJson: data.bidIncrementRules?.tiers ?? undefined,
-                minSquadLimit: data.minSquadSize,
-                maxSquadLimit: data.maxSquadSize
+        // Auto-create ready primary Auction room when not strictly an Event Series container
+        if (!hasChildSpecs) {
+          await tx.auction.create({
+            data: {
+              tournamentId: t.id,
+              name: `${data.name} Auction`,
+              mode: (data.auctionFormat as any) || AuctionMode.HYBRID,
+              status: AuctionStatus.DRAFT,
+              currency: data.currency,
+              countdownSeconds: data.countdownSeconds || 30,
+              bidExtensionSeconds: data.bidExtensionSeconds || 10,
+              extensionThresholdSeconds: data.extensionThresholdSeconds || 5,
+              rules: {
+                create: {
+                  incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
+                  fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                  tiersJson: data.bidIncrementRules?.tiers ?? undefined,
+                  minSquadLimit: data.minSquadSize,
+                  maxSquadLimit: data.maxSquadSize
+                }
               }
             }
+          });
+        } else {
+          // Create independent Category Auctions under this Parent Series Event
+          for (let idx = 0; idx < data.categoryAuctions!.length; idx++) {
+            const catSpec = data.categoryAuctions![idx];
+            const cleanCat = catSpec.label.trim();
+            const catSlug = `${slug}-${cleanCat.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx + 1}`;
+            const childPurse = BigInt(Math.round(catSpec.initialPurse || data.initialPurse));
+            const childMin = catSpec.minSquadSize || data.minSquadSize;
+            const childMax = catSpec.maxSquadSize || data.maxSquadSize;
+
+            const child = await tx.tournament.create({
+              data: {
+                organizationId: data.organizationId,
+                createdById: user.id,
+                parentTournamentId: t.id,
+                categoryLabel: cleanCat,
+                isEventSeries: false,
+                scheduledAt: catSpec.scheduledAt ? new Date(catSpec.scheduledAt) : null,
+                name: `${data.name} — ${cleanCat}`,
+                slug: catSlug,
+                logoUrl: data.logoUrl || null,
+                bannerUrl: data.bannerUrl || null,
+                description: data.description,
+                organizerName: data.organizerName || null,
+                sport: data.sport,
+                season: data.season,
+                startDate: data.startDate ? new Date(data.startDate) : null,
+                endDate: data.endDate ? new Date(data.endDate) : null,
+                location: data.location,
+                currency: data.currency,
+                isPublic: data.isPublic,
+                status: catSpec.scheduledAt ? TournamentStatus.UPCOMING : TournamentStatus.DRAFT,
+                settings: {
+                  create: {
+                    initialPurse: childPurse,
+                    purseMode: data.purseMode,
+                    minSquadLimit: childMin,
+                    maxSquadLimit: childMax,
+                    categoriesConfigJson: [
+                      {
+                        key: cleanCat.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+                        label: cleanCat,
+                        enabled: true,
+                        order: 1
+                      }
+                    ] as any,
+                    bidIncrementRulesJson: data.bidIncrementRules ?? undefined,
+                    playerOrderMode: data.playerOrderMode || 'CATEGORY_SEQUENCE',
+                    allowUnsoldRound: data.allowUnsoldRound ?? true,
+                    showcaseConfigJson: data.showcaseConfig ?? (DEFAULT_SHOWCASE_CONFIG as any)
+                  }
+                },
+                members: {
+                  create: {
+                    userId: user.id,
+                    role: 'CREATOR',
+                    invitedById: user.id,
+                    permissionsJson: {
+                      canConfigure: true,
+                      canManageTeams: true,
+                      canManagePlayers: true,
+                      canRunAuction: true,
+                      canAdjustPurse: true,
+                      canManageOwners: true
+                    }
+                  }
+                }
+              }
+            });
+
+            await tx.auction.create({
+              data: {
+                tournamentId: child.id,
+                name: cleanCat.toLowerCase().includes('auction') ? cleanCat : `${cleanCat} Auction`,
+                mode: (data.auctionFormat as any) || AuctionMode.HYBRID,
+                status: catSpec.scheduledAt ? AuctionStatus.SCHEDULED : AuctionStatus.DRAFT,
+                currency: data.currency,
+                countdownSeconds: data.countdownSeconds || 30,
+                bidExtensionSeconds: data.bidExtensionSeconds || 10,
+                extensionThresholdSeconds: data.extensionThresholdSeconds || 5,
+                rules: {
+                  create: {
+                    incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
+                    fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                    tiersJson: data.bidIncrementRules?.tiers ?? undefined,
+                    minSquadLimit: childMin,
+                    maxSquadLimit: childMax
+                  }
+                }
+              }
+            });
           }
-        });
+        }
 
         await tx.tournamentAuditLog.create({
           data: {
@@ -463,7 +662,20 @@ export class TournamentController {
           }
         });
 
-        return t;
+        return tx.tournament.findUniqueOrThrow({
+          where: { id: t.id },
+          include: {
+            settings: true,
+            auctions: { select: { id: true, name: true, status: true } },
+            childAuctions: {
+              orderBy: { createdAt: 'asc' },
+              include: {
+                settings: true,
+                auctions: { select: { id: true, name: true, status: true } }
+              }
+            }
+          }
+        });
       });
 
       res.status(201).json({
@@ -472,7 +684,11 @@ export class TournamentController {
         data: {
           ...tournament,
           lifecycleStage: 'DRAFT',
-          settings: formatSettings(tournament.settings)
+          settings: formatSettings(tournament.settings),
+          childAuctions: (tournament.childAuctions || []).map((c: any) => ({
+            ...c,
+            settings: formatSettings(c.settings)
+          }))
         }
       });
     } catch (err) {
@@ -994,6 +1210,242 @@ export class TournamentController {
       });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message || 'Unable to start live auction.' });
+    }
+  }
+
+  /**
+   * POST /api/v1/tournaments/:id/category-auctions
+   * Adds an independent Category Auction instance (e.g. Legends, Men's, Women's) under a Main Event.
+   */
+  static async addCategoryAuction(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const access = await requireHostTournamentAccess(req, res, id, 'canConfigure');
+      if (!access) return;
+
+      const parsed = categoryAuctionSchema.parse(req.body);
+      const parent = await prisma.tournament.findUnique({
+        where: { id },
+        include: { settings: true }
+      });
+      if (!parent) {
+        res.status(404).json({ success: false, message: 'Parent event tournament not found.' });
+        return;
+      }
+
+      const cleanCat = parsed.categoryLabel.trim();
+      const childName = parsed.name?.trim() || `${parent.name} — ${cleanCat}`;
+      const baseSlug = childName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+      const slug = `${baseSlug || 'category-auction'}-${Date.now().toString().slice(-5)}`;
+      const purseBig = BigInt(Math.round(parsed.initialPurse || Number(parent.settings?.initialPurse || 50000)));
+      const minSquad = parsed.minSquadSize || parent.settings?.minSquadLimit || 11;
+      const maxSquad = parsed.maxSquadSize || parent.settings?.maxSquadLimit || 15;
+
+      const created = await prisma.$transaction(async (tx) => {
+        if (!parent.isEventSeries) {
+          await tx.tournament.update({
+            where: { id: parent.id },
+            data: { isEventSeries: true }
+          });
+        }
+
+        const child = await tx.tournament.create({
+          data: {
+            organizationId: parent.organizationId,
+            createdById: req.user!.id,
+            parentTournamentId: parent.id,
+            categoryLabel: cleanCat,
+            isEventSeries: false,
+            scheduledAt: parsed.scheduledAt ? new Date(parsed.scheduledAt) : null,
+            name: childName,
+            slug,
+            logoUrl: parent.logoUrl,
+            bannerUrl: parent.bannerUrl,
+            description: parsed.description ?? parent.description,
+            organizerName: parent.organizerName,
+            sport: parent.sport,
+            season: parent.season,
+            startDate: parent.startDate,
+            endDate: parent.endDate,
+            location: parent.location,
+            currency: parent.currency,
+            isPublic: parsed.isPublic ?? parent.isPublic,
+            status: (parsed.status as any) || (parsed.scheduledAt ? TournamentStatus.UPCOMING : TournamentStatus.DRAFT),
+            settings: {
+              create: {
+                initialPurse: purseBig,
+                purseMode: parent.settings?.purseMode || 'UNIVERSAL',
+                minSquadLimit: minSquad,
+                maxSquadLimit: maxSquad,
+                categoriesConfigJson: [
+                  {
+                    key: cleanCat.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+                    label: cleanCat,
+                    enabled: true,
+                    order: 1
+                  }
+                ] as any,
+                bidIncrementRulesJson: parent.settings?.bidIncrementRulesJson ?? undefined,
+                playerOrderMode: parent.settings?.playerOrderMode || 'CATEGORY_SEQUENCE',
+                allowUnsoldRound: parent.settings?.allowUnsoldRound ?? true,
+                showcaseConfigJson: parent.settings?.showcaseConfigJson ?? (DEFAULT_SHOWCASE_CONFIG as any)
+              }
+            },
+            members: {
+              create: {
+                userId: req.user!.id,
+                role: 'CREATOR',
+                invitedById: req.user!.id,
+                permissionsJson: {
+                  canConfigure: true,
+                  canManageTeams: true,
+                  canManagePlayers: true,
+                  canRunAuction: true,
+                  canAdjustPurse: true,
+                  canManageOwners: true
+                }
+              }
+            }
+          },
+          include: { settings: true }
+        });
+
+        const auc = await tx.auction.create({
+          data: {
+            tournamentId: child.id,
+            name: cleanCat.toLowerCase().includes('auction') ? cleanCat : `${cleanCat} Auction`,
+            mode: AuctionMode.HYBRID,
+            status: parsed.scheduledAt ? AuctionStatus.SCHEDULED : AuctionStatus.DRAFT,
+            currency: parent.currency,
+            rules: {
+              create: {
+                minSquadLimit: minSquad,
+                maxSquadLimit: maxSquad
+              }
+            }
+          }
+        });
+
+        await tx.tournamentAuditLog.create({
+          data: {
+            tournamentId: parent.id,
+            actorId: req.user!.id,
+            action: 'CATEGORY_AUCTION_ADDED',
+            details: { childTournamentId: child.id, categoryLabel: cleanCat, auctionId: auc.id }
+          }
+        });
+
+        return { ...child, auction: auc };
+      });
+
+      res.status(201).json({
+        success: true,
+        message: `${cleanCat} auction created under ${parent.name}.`,
+        data: {
+          ...created,
+          lifecycleStage: normalizeLifecycleStage(created.status),
+          settings: formatSettings(created.settings)
+        }
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Failed to add category auction.' });
+    }
+  }
+
+  /**
+   * GET /api/v1/tournaments/auctioneer-hub
+   * Dedicated post-login Auctioneer Selection Hub returning accessible events & category auctions.
+   */
+  static async auctioneerHub(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = req.user!;
+      if (user.role === UserRole.TEAM_OWNER || user.role === UserRole.TEAM_MANAGER || user.role === UserRole.PLAYER) {
+        res.status(403).json({ success: false, message: 'Host/Auctioneer privileges required.' });
+        return;
+      }
+
+      const where: any = { isTemplate: false };
+      if (user.role !== UserRole.SUPER_ADMIN) {
+        if (user.authorizedTournamentId) {
+          where.OR = [
+            { id: user.authorizedTournamentId },
+            { parentTournamentId: user.authorizedTournamentId },
+            { createdById: user.id },
+            { members: { some: { userId: user.id, isActive: true } } }
+          ];
+        } else if (user.organizationId) {
+          where.OR = [
+            { organizationId: user.organizationId },
+            { createdById: user.id },
+            { members: { some: { userId: user.id, isActive: true } } }
+          ];
+        }
+      }
+
+      const list = await prisma.tournament.findMany({
+        where,
+        include: {
+          parentTournament: { select: { id: true, name: true, season: true, sport: true, logoUrl: true } },
+          settings: true,
+          auctions: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              isPaused: true,
+              mode: true,
+              startedAt: true,
+              endedAt: true,
+              _count: { select: { lots: true } }
+            },
+            orderBy: { createdAt: 'asc' }
+          },
+          _count: { select: { teams: true, players: true, childAuctions: true } }
+        },
+        orderBy: { updatedAt: 'desc' }
+      });
+
+      const operable = list
+        .filter((t) => !t.isEventSeries || t.auctions.length > 0)
+        .filter((t) => t.status !== TournamentStatus.ARCHIVED);
+
+      const items = operable.map((t) => {
+        const auc = t.auctions[0] || null;
+        const stage = normalizeLifecycleStage(t.status);
+        const teamsCount = t._count.teams;
+        const playersCount = t._count.players;
+        const canStart =
+          stage !== 'COMPLETED' &&
+          stage !== 'ARCHIVED' &&
+          teamsCount >= 2 &&
+          playersCount >= 1 &&
+          Boolean(auc?.id);
+
+        return {
+          tournamentId: t.id,
+          name: t.name,
+          categoryLabel: t.categoryLabel || null,
+          parentTournamentId: t.parentTournamentId || null,
+          parentTournamentName: t.parentTournament?.name || null,
+          sport: t.sport,
+          season: t.season,
+          logoUrl: t.logoUrl || t.parentTournament?.logoUrl || null,
+          scheduledAt: t.scheduledAt || t.startDate || null,
+          tournamentStatus: t.status,
+          lifecycleStage: stage,
+          auctionId: auc?.id || null,
+          auctionName: auc?.name || `${t.name} Auction`,
+          auctionStatus: auc?.status || AuctionStatus.DRAFT,
+          isPaused: Boolean(auc?.isPaused),
+          playersCount,
+          teamsCount,
+          canStart
+        };
+      });
+
+      res.json({ success: true, data: items });
+    } catch (err) {
+      next(err);
     }
   }
 }

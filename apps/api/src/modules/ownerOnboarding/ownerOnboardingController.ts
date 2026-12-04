@@ -1226,6 +1226,7 @@ export class OwnerOnboardingController {
             player: {
               select: {
                 id: true,
+                playerNumber: true,
                 fullName: true,
                 displayName: true,
                 photoUrl: true,
@@ -1251,9 +1252,10 @@ export class OwnerOnboardingController {
           }
         }),
         prisma.player.findMany({
-          where: { tournamentId: auction.tournamentId },
+          where: { tournamentId: auction.tournamentId, isActive: true },
           select: {
             id: true,
+            playerNumber: true,
             fullName: true,
             displayName: true,
             photoUrl: true,
@@ -1373,6 +1375,7 @@ export class OwnerOnboardingController {
 
         return {
           playerId: lot.player.id,
+          playerNumber: lot.player.playerNumber,
           lotId: lot.id,
           lotNumber: lot.sequenceOrder,
           fullName: lot.player.fullName,
@@ -1397,6 +1400,7 @@ export class OwnerOnboardingController {
           const activePurchase = p.purchases[0] || null;
           return {
             playerId: p.id,
+            playerNumber: p.playerNumber,
             lotId: null,
             lotNumber: nextExtraOrder++,
             fullName: p.fullName,

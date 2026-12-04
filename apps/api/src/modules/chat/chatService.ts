@@ -14,6 +14,14 @@ import {
 import { config } from '../../config/env';
 import { getIO } from '../../sockets/socketServer';
 import { verifyHostTournamentAccess } from '../../middleware/tournamentAccess';
+import {
+  publishRedisChannel,
+  subscribeRedisChannel
+} from '../../config/redis';
+
+const PUBSUB_CHAT_CHANNEL = 'auctionos:chat:broadcast';
+const CHAT_INSTANCE_ID = crypto.randomUUID();
+let chatPubSubReady = false;
 
 export interface GuestTokenPayload {
   type: 'GUEST_CHAT';
@@ -43,6 +51,42 @@ const MAX_HISTORY_LIMIT = 100;
 const MAX_MESSAGE_LENGTH = 500;
 
 export class ChatService {
+  static init() {
+    if (chatPubSubReady) return;
+    chatPubSubReady = true;
+    subscribeRedisChannel(PUBSUB_CHAT_CHANNEL, (raw) => {
+      try {
+        const parsed = JSON.parse(raw) as {
+          originInstanceId: string;
+          tournamentId: string;
+          event: string;
+          data: any;
+        };
+        if (!parsed || parsed.originInstanceId === CHAT_INSTANCE_ID || !parsed.tournamentId) return;
+        getIO().to(SOCKET_ROOMS.tournament(parsed.tournamentId)).emit(parsed.event, parsed.data);
+      } catch {
+        // Ignore malformed pubsub payload
+      }
+    });
+  }
+
+  private static emitRoomEvent(tournamentId: string, event: string, data: any) {
+    try {
+      getIO().to(SOCKET_ROOMS.tournament(tournamentId)).emit(event, data);
+    } catch {
+      // Socket server may be absent in unit scripts
+    }
+    publishRedisChannel(
+      PUBSUB_CHAT_CHANNEL,
+      JSON.stringify({
+        originInstanceId: CHAT_INSTANCE_ID,
+        tournamentId,
+        event,
+        data
+      })
+    );
+  }
+
   /**
    * Validates and normalizes display name (2..30 chars trimmed, no HTML/control chars)
    */
@@ -464,19 +508,15 @@ export class ChatService {
 
     const formatted = ChatService.formatMessage(created);
 
-    try {
-      const io = getIO();
-      io.to(SOCKET_ROOMS.tournament(tournamentId)).emit(SOCKET_EVENTS.CHAT_MESSAGE, formatted);
-      if (isAnnouncement) {
-        io.to(SOCKET_ROOMS.tournament(tournamentId)).emit(SOCKET_EVENTS.CHAT_STATE_UPDATED, {
-          tournamentId,
-          isChatEnabled,
-          slowModeSeconds: settings?.slowModeSeconds ?? 0,
-          pinnedAnnouncement: formatted
-        });
-      }
-    } catch {
-      // Socket server not initialized in isolated unit scripts
+    ChatService.emitRoomEvent(tournamentId, SOCKET_EVENTS.CHAT_MESSAGE, formatted);
+    if (isAnnouncement) {
+      ChatService.emitRoomEvent(tournamentId, SOCKET_EVENTS.CHAT_STATE_UPDATED, {
+        tournamentId,
+        isChatEnabled,
+        isReactionsEnabled: (settings as any)?.isReactionsEnabled ?? true,
+        slowModeSeconds: settings?.slowModeSeconds ?? 0,
+        pinnedAnnouncement: formatted
+      });
     }
 
     return formatted;
@@ -511,13 +551,8 @@ export class ChatService {
       });
 
       const formatted = ChatService.formatMessage(created);
-      try {
-        const io = getIO();
-        io.to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(SOCKET_EVENTS.CHAT_MESSAGE, formatted);
-        io.to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(SOCKET_EVENTS.CHAT_SYSTEM_EVENT, formatted);
-      } catch {
-        // Ignore when IO not booted
-      }
+      ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.CHAT_MESSAGE, formatted);
+      ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.CHAT_SYSTEM_EVENT, formatted);
       return formatted;
     } catch (err: any) {
       // Unique constraint P2002 on (tournamentId, eventKey) guarantees idempotency silently
@@ -610,20 +645,18 @@ export class ChatService {
       pinnedAnnouncement: pinned ? ChatService.formatMessage(pinned) : null
     };
 
+    ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.CHAT_STATE_UPDATED, roomState);
+    ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, {
+      tournamentId: params.tournamentId,
+      isChatEnabled: updated.isChatEnabled,
+      isReactionsEnabled: updated.isReactionsEnabled,
+      slowModeSeconds: updated.slowModeSeconds,
+      updatedAt: new Date().toISOString()
+    });
     try {
-      const io = getIO();
-      const room = SOCKET_ROOMS.tournament(params.tournamentId);
-      io.to(room).emit(SOCKET_EVENTS.CHAT_STATE_UPDATED, roomState);
-      io.to(room).emit(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, {
-        tournamentId: params.tournamentId,
-        isChatEnabled: updated.isChatEnabled,
-        isReactionsEnabled: updated.isReactionsEnabled,
-        slowModeSeconds: updated.slowModeSeconds,
-        updatedAt: new Date().toISOString()
-      });
       const { ReactionService } = await import('./reactionService');
       const reactionState = await ReactionService.getRoomState(params.tournamentId);
-      io.to(room).emit(SOCKET_EVENTS.REACTION_STATE, reactionState);
+      ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.REACTION_STATE, reactionState);
     } catch {
       // Ignore outside socket runtime
     }
@@ -669,14 +702,10 @@ export class ChatService {
       }
     });
 
-    try {
-      getIO().to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(SOCKET_EVENTS.CHAT_MESSAGE_DELETED, {
-        tournamentId: params.tournamentId,
-        messageId: existing.id
-      });
-    } catch {
-      // Ignore outside socket runtime
-    }
+    ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.CHAT_MESSAGE_DELETED, {
+      tournamentId: params.tournamentId,
+      messageId: existing.id
+    });
 
     return ChatService.formatMessage(updated);
   }

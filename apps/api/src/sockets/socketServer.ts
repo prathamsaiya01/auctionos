@@ -34,10 +34,13 @@ export function setupSocketServer(httpServer: HttpServer): Server {
 
   ioInstance = io;
 
-  // Initialize persistent Redis reaction state + cross-instance pub/sub bridge
+  // Initialize persistent Redis reaction & chat cross-instance pub/sub bridges
   import('../modules/chat/reactionService')
     .then(({ ReactionService }) => ReactionService.init())
     .catch((err) => console.error('[Socket] Failed to initialize ReactionService:', err));
+  import('../modules/chat/chatService')
+    .then(({ ChatService }) => ChatService.init())
+    .catch((err) => console.error('[Socket] Failed to initialize ChatService:', err));
 
   // Socket Auth Middleware
   io.use(async (socket: AuthenticatedSocket, next) => {
@@ -168,9 +171,23 @@ export function setupSocketServer(httpServer: HttpServer): Server {
       }
     });
 
-    socket.on(SOCKET_EVENTS.AUCTION_LEAVE, (data: { auctionId: string }) => {
+    socket.on(SOCKET_EVENTS.AUCTION_LEAVE, async (data: { auctionId: string; tournamentId?: string }) => {
       if (data?.auctionId) {
         socket.leave(SOCKET_ROOMS.auction(data.auctionId));
+        socket.leave(SOCKET_ROOMS.auctionPublic(data.auctionId));
+        socket.leave(SOCKET_ROOMS.auctionAdmins(data.auctionId));
+        if (data.tournamentId) {
+          socket.leave(SOCKET_ROOMS.tournament(data.tournamentId));
+          socket.leave(SOCKET_ROOMS.tournamentChat(data.tournamentId));
+        } else {
+          const auc = await prisma.auction
+            .findUnique({ where: { id: data.auctionId }, select: { tournamentId: true } })
+            .catch(() => null);
+          if (auc?.tournamentId) {
+            socket.leave(SOCKET_ROOMS.tournament(auc.tournamentId));
+            socket.leave(SOCKET_ROOMS.tournamentChat(auc.tournamentId));
+          }
+        }
       }
     });
 
@@ -252,6 +269,7 @@ export function setupSocketServer(httpServer: HttpServer): Server {
     socket.on(SOCKET_EVENTS.CHAT_LEAVE, (data: { tournamentId: string }) => {
       if (data?.tournamentId) {
         socket.leave(SOCKET_ROOMS.tournamentChat(data.tournamentId));
+        socket.leave(SOCKET_ROOMS.tournament(data.tournamentId));
       }
     });
 

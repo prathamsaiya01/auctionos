@@ -70,6 +70,9 @@ export class AuthController {
                 select: {
                   id: true,
                   name: true,
+                  parentTournamentId: true,
+                  categoryLabel: true,
+                  parentTournament: { select: { id: true, name: true } },
                   logoUrl: true,
                   season: true,
                   sport: true,
@@ -226,6 +229,9 @@ export class AuthController {
                 select: {
                   id: true,
                   name: true,
+                  parentTournamentId: true,
+                  categoryLabel: true,
+                  parentTournament: { select: { id: true, name: true } },
                   logoUrl: true,
                   season: true,
                   sport: true,

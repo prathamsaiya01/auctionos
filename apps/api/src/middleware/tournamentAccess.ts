@@ -230,7 +230,7 @@ export async function resolvePublicOrMemberTournament(
               status: true,
               scheduledAt: true,
               _count: { select: { teams: true, players: true } },
-              auctions: { select: { id: true, status: true, mode: true }, take: 1 }
+              auctions: { select: { id: true, status: true, isPaused: true, mode: true }, take: 1 }
             },
             orderBy: { createdAt: 'asc' }
           }
@@ -249,7 +249,7 @@ export async function resolvePublicOrMemberTournament(
           status: true,
           scheduledAt: true,
           _count: { select: { teams: true, players: true } },
-          auctions: { select: { id: true, status: true, mode: true }, take: 1 }
+          auctions: { select: { id: true, status: true, isPaused: true, mode: true }, take: 1 }
         },
         orderBy: { createdAt: 'asc' }
       },
@@ -258,7 +258,7 @@ export async function resolvePublicOrMemberTournament(
         orderBy: { displayOrder: 'asc' }
       },
       auctions: {
-        select: { id: true, name: true, status: true, mode: true, countdownSeconds: true },
+        select: { id: true, name: true, status: true, isPaused: true, mode: true, countdownSeconds: true },
         orderBy: { createdAt: 'asc' }
       },
       _count: { select: { teams: true, players: true, auctions: true } }

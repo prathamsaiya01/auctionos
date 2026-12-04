@@ -280,7 +280,7 @@ export class ImportController {
         });
 
         return created;
-      });
+      }, { maxWait: 10000, timeout: 60000 });
 
       job.confirmed = true;
 
@@ -538,7 +538,7 @@ export class ImportController {
             }
           }
         });
-      });
+      }, { maxWait: 10000, timeout: 60000 });
 
       job.confirmed = true;
 

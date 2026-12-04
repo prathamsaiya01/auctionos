@@ -64,6 +64,40 @@ export function resolveEffectiveLifecycleStage(
   return normalizeLifecycleStage(tournamentStatus);
 }
 
+export type ScheduleBadgeStatus =
+  | 'LIVE NOW'
+  | 'PAUSED'
+  | 'STARTING SOON'
+  | 'UPCOMING'
+  | 'COMPLETED'
+  | 'NOT YET SCHEDULED';
+
+export function resolveScheduleStatus(
+  tournamentStatus: string,
+  auctionStatus?: string | null,
+  isPaused?: boolean,
+  scheduledAt?: Date | string | null
+): ScheduleBadgeStatus {
+  const stage = resolveEffectiveLifecycleStage(tournamentStatus, auctionStatus, isPaused);
+  if (stage === 'LIVE') return 'LIVE NOW';
+  if (stage === 'PAUSED') return 'PAUSED';
+  if (stage === 'COMPLETED') return 'COMPLETED';
+
+  if (scheduledAt) {
+    const msUntil = new Date(scheduledAt).getTime() - Date.now();
+    if (Number.isFinite(msUntil) && msUntil <= 24 * 60 * 60 * 1000 && msUntil > -2 * 60 * 60 * 1000) {
+      return 'STARTING SOON';
+    }
+    return 'UPCOMING';
+  }
+
+  if (tournamentStatus === 'AUCTION_READY' || auctionStatus === 'SCHEDULED') {
+    return 'UPCOMING';
+  }
+
+  return 'NOT YET SCHEDULED';
+}
+
 export class TournamentService {
   static async recordAudit(
     tournamentId: string,

@@ -18,7 +18,9 @@ import {
   DEFAULT_CRICKET_CATEGORIES,
   DEFAULT_SHOWCASE_CONFIG,
   normalizeLifecycleStage,
-  resolveEffectiveLifecycleStage
+  resolveEffectiveLifecycleStage,
+  resolveScheduleStatus,
+  ScheduleBadgeStatus
 } from './tournamentService';
 
 const updateTournamentSchema = z.object({
@@ -145,6 +147,34 @@ async function formatTournamentListItem(t: any) {
   };
 }
 
+/**
+ * Derive aggregate Event Series lifecycleStage and scheduleStatus from child category auctions.
+ */
+function resolveEventSeriesRollup(
+  baseStage: string,
+  baseScheduleStatus: ScheduleBadgeStatus,
+  childAuctions: Array<{ lifecycleStage?: string; scheduleStatus?: ScheduleBadgeStatus }>
+): { lifecycleStage: string; scheduleStatus: ScheduleBadgeStatus } {
+  if (!childAuctions || childAuctions.length === 0) {
+    return { lifecycleStage: baseStage, scheduleStatus: baseScheduleStatus };
+  }
+  if (childAuctions.some((c) => c.lifecycleStage === 'LIVE')) {
+    return { lifecycleStage: 'LIVE', scheduleStatus: 'LIVE NOW' };
+  }
+  if (childAuctions.some((c) => c.lifecycleStage === 'PAUSED')) {
+    return { lifecycleStage: 'PAUSED', scheduleStatus: 'PAUSED' };
+  }
+  if (childAuctions.every((c) => c.lifecycleStage === 'COMPLETED')) {
+    return { lifecycleStage: 'COMPLETED', scheduleStatus: 'COMPLETED' };
+  }
+  return {
+    lifecycleStage: 'UPCOMING',
+    scheduleStatus: childAuctions.some((c) => c.scheduleStatus === 'STARTING SOON')
+      ? 'STARTING SOON'
+      : 'UPCOMING'
+  };
+}
+
 export class TournamentController {
   static async publicList(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -183,7 +213,7 @@ export class TournamentController {
               status: true,
               scheduledAt: true,
               _count: { select: { teams: true, players: true } },
-              auctions: { select: { id: true, name: true, status: true, mode: true }, take: 1 }
+              auctions: { select: { id: true, name: true, status: true, isPaused: true, mode: true }, take: 1 }
             },
             orderBy: { createdAt: 'asc' }
           },
@@ -192,6 +222,7 @@ export class TournamentController {
               id: true,
               name: true,
               status: true,
+              isPaused: true,
               _count: { select: { lots: true } }
             },
             take: 1
@@ -204,12 +235,45 @@ export class TournamentController {
       const formatted = await Promise.all(
         raw.map(async (t) => {
           const base = await formatTournamentListItem(t);
+          const formattedChildren = (t.childAuctions || []).map((c: any) => {
+            const childAuc = c.auctions?.[0];
+            const childStage = resolveEffectiveLifecycleStage(c.status, childAuc?.status, childAuc?.isPaused);
+            return {
+              ...c,
+              lifecycleStage: childStage,
+              scheduleStatus: resolveScheduleStatus(c.status, childAuc?.status, childAuc?.isPaused, c.scheduledAt)
+            };
+          });
+
+          const baseSchedule = resolveScheduleStatus(
+            t.status,
+            t.auctions?.[0]?.status,
+            t.auctions?.[0]?.isPaused,
+            t.scheduledAt || t.startDate
+          );
+          const rolledUp = t.isEventSeries
+            ? resolveEventSeriesRollup(base.lifecycleStage, baseSchedule, formattedChildren)
+            : { lifecycleStage: base.lifecycleStage, scheduleStatus: baseSchedule };
+          const effectiveStage = rolledUp.lifecycleStage;
+          const scheduleStatus = rolledUp.scheduleStatus;
+
+          const aggTeams = t.isEventSeries
+            ? formattedChildren.reduce((acc: number, c: any) => acc + (c._count?.teams || 0), 0) || t._count.teams
+            : t._count.teams;
+          const aggPlayers = t.isEventSeries
+            ? formattedChildren.reduce((acc: number, c: any) => acc + (c._count?.players || 0), 0) || t._count.players
+            : t._count.players;
+
           return {
             ...base,
-            childAuctions: (t.childAuctions || []).map((c: any) => ({
-              ...c,
-              lifecycleStage: normalizeLifecycleStage(c.status)
-            }))
+            lifecycleStage: effectiveStage,
+            scheduleStatus,
+            _count: {
+              ...t._count,
+              teams: aggTeams,
+              players: aggPlayers
+            },
+            childAuctions: formattedChildren
           };
         })
       );
@@ -241,23 +305,45 @@ export class TournamentController {
       }
 
       const t = access.tournament;
+      const primaryAuc = t.auctions?.[0];
+      const formattedChildren = (t.childAuctions || []).map((c: any) => {
+        const cAuc = c.auctions?.[0];
+        return {
+          ...c,
+          lifecycleStage: resolveEffectiveLifecycleStage(c.status, cAuc?.status, cAuc?.isPaused),
+          scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt)
+        };
+      });
+      const baseStage = resolveEffectiveLifecycleStage(t.status, primaryAuc?.status, (primaryAuc as any)?.isPaused);
+      const baseSchedule = resolveScheduleStatus(
+        t.status,
+        primaryAuc?.status,
+        (primaryAuc as any)?.isPaused,
+        (t as any).scheduledAt || (t as any).startDate
+      );
+      const rolledUp = t.isEventSeries
+        ? resolveEventSeriesRollup(baseStage, baseSchedule, formattedChildren)
+        : { lifecycleStage: baseStage, scheduleStatus: baseSchedule };
+
       res.json({
         success: true,
         data: {
           ...t,
-          lifecycleStage: normalizeLifecycleStage(t.status),
+          lifecycleStage: rolledUp.lifecycleStage,
+          scheduleStatus: rolledUp.scheduleStatus,
           settings: formatSettings(t.settings),
-          childAuctions: (t.childAuctions || []).map((c: any) => ({
-            ...c,
-            lifecycleStage: normalizeLifecycleStage(c.status)
-          })),
+          childAuctions: formattedChildren,
           parentTournament: t.parentTournament
             ? {
                 ...t.parentTournament,
-                childAuctions: (t.parentTournament.childAuctions || []).map((c: any) => ({
-                  ...c,
-                  lifecycleStage: normalizeLifecycleStage(c.status)
-                }))
+                childAuctions: (t.parentTournament.childAuctions || []).map((c: any) => {
+                  const cAuc = c.auctions?.[0];
+                  return {
+                    ...c,
+                    lifecycleStage: resolveEffectiveLifecycleStage(c.status, cAuc?.status, cAuc?.isPaused),
+                    scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt)
+                  };
+                })
               }
             : null
         }

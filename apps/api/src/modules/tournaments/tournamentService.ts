@@ -52,6 +52,18 @@ export function normalizeLifecycleStage(status: string): 'DRAFT' | 'UPCOMING' | 
   }
 }
 
+export function resolveEffectiveLifecycleStage(
+  tournamentStatus: string,
+  auctionStatus?: string | null,
+  isPaused?: boolean
+): 'DRAFT' | 'UPCOMING' | 'LIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED' {
+  if (tournamentStatus === 'ARCHIVED') return 'ARCHIVED';
+  if (auctionStatus === 'COMPLETED') return 'COMPLETED';
+  if (auctionStatus === 'LIVE') return isPaused ? 'PAUSED' : 'LIVE';
+  if (auctionStatus === 'PAUSED') return 'PAUSED';
+  return normalizeLifecycleStage(tournamentStatus);
+}
+
 export class TournamentService {
   static async recordAudit(
     tournamentId: string,

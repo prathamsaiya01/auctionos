@@ -384,12 +384,42 @@ export class AuctionService {
       throw new Error(`Tournament prerequisites incomplete: ${failed.join('; ')}`);
     }
 
+    // Auto-create queued lots if active players exist without AuctionLot rows
+    let orderedLots = auction.lots;
+    if (orderedLots.length === 0) {
+      const activePlayers = await prisma.player.findMany({
+        where: { tournamentId: auction.tournamentId, isActive: true },
+        orderBy: [{ playerNumber: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true, basePrice: true }
+      });
+      if (activePlayers.length > 0) {
+        await prisma.$transaction(
+          activePlayers.map((p, idx) =>
+            prisma.auctionLot.create({
+              data: {
+                auctionId,
+                playerId: p.id,
+                sequenceOrder: idx + 1,
+                basePrice: p.basePrice,
+                currentBid: BigInt(0),
+                status: LotStatus.QUEUED
+              }
+            })
+          )
+        );
+        orderedLots = await prisma.auctionLot.findMany({
+          where: { auctionId },
+          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          orderBy: { sequenceOrder: 'asc' }
+        });
+      }
+    }
+
     // Auto-randomize within categories on genuine first start if not yet randomized,
     // and lock sequence so live order cannot be tampered with mid-auction
-    let orderedLots = auction.lots;
-    const touchedLotsCount = auction.lots.filter((l) => l.status !== LotStatus.QUEUED).length;
+    const touchedLotsCount = orderedLots.filter((l) => l.status !== LotStatus.QUEUED).length;
     if (!auction.sequenceLocked) {
-      if (!auction.randomizedAt && touchedLotsCount === 0) {
+      if (!auction.randomizedAt && touchedLotsCount === 0 && orderedLots.length > 0) {
         await AuctionSequenceService.randomizeWithinCategories({
           auctionId,
           actorId,
@@ -422,11 +452,16 @@ export class AuctionService {
     let newlyActivatedLot = false;
     if (!activeLot) {
       const firstQueued = orderedLots.find((l) => l.status === LotStatus.QUEUED);
-      if (!firstQueued) {
+      if (firstQueued) {
+        activeLot = firstQueued;
+        newlyActivatedLot = true;
+      } else if (
+        auction.status !== AuctionStatus.LIVE &&
+        auction.status !== AuctionStatus.PAUSED &&
+        !orderedLots.some((l) => l.status === LotStatus.SOLD || l.status === LotStatus.UNSOLD)
+      ) {
         throw new Error('No queued player lots remain in this tournament to start live bidding.');
       }
-      activeLot = firstQueued;
-      newlyActivatedLot = true;
     }
 
     const updatedAuction = await prisma.$transaction(async (tx) => {

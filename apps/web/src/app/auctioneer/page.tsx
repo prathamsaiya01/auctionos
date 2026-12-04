@@ -56,7 +56,7 @@ export default function AuctioneerSelectionDashboardPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'LIVE' | 'READY' | 'COMPLETED'>('ALL');
   const [startingId, setStartingId] = useState<string | null>(null);
-  const [startError, setStartError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<{ tournamentId: string; message: string } | null>(null);
 
   useEffect(() => {
     if (!token && typeof window !== 'undefined' && !localStorage.getItem('auctionos_token')) {
@@ -125,28 +125,34 @@ export default function AuctioneerSelectionDashboardPage() {
       await refetch();
       router.push(`/auctions/${targetAuctionId}/auctioneer`);
     } catch (err: any) {
-      setStartError(err?.message || `Unable to start ${item.auctionName}.`);
+      setStartError({
+        tournamentId: item.tournamentId,
+        message: err?.message || `Unable to start ${item.auctionName}.`
+      });
     } finally {
       setStartingId(null);
     }
   };
 
   const renderStatusBadge = (item: AuctioneerHubItem) => {
-    if (item.lifecycleStage === 'LIVE' && !item.isPaused) {
+    const isCompleted = item.lifecycleStage === 'COMPLETED' || item.auctionStatus === 'COMPLETED';
+    const isPaused = !isCompleted && (item.lifecycleStage === 'PAUSED' || item.isPaused);
+    const isLive = !isCompleted && !isPaused && (item.lifecycleStage === 'LIVE' || item.auctionStatus === 'LIVE');
+    if (isLive) {
       return (
         <Badge variant="live" size="xs" dot>
           LIVE
         </Badge>
       );
     }
-    if (item.lifecycleStage === 'PAUSED' || item.isPaused) {
+    if (isPaused) {
       return (
         <Badge variant="warning" size="xs">
           PAUSED
         </Badge>
       );
     }
-    if (item.lifecycleStage === 'COMPLETED') {
+    if (isCompleted) {
       return (
         <Badge variant="success" size="xs">
           COMPLETED
@@ -252,7 +258,7 @@ export default function AuctioneerSelectionDashboardPage() {
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{startError}</span>
+                <span>{startError.message}</span>
               </span>
               <button
                 type="button"
@@ -308,10 +314,11 @@ export default function AuctioneerSelectionDashboardPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                     {group.items.map((item) => {
-                      const isLive = item.lifecycleStage === 'LIVE' && !item.isPaused;
-                      const isPaused = item.lifecycleStage === 'PAUSED' || item.isPaused;
-                      const isCompleted = item.lifecycleStage === 'COMPLETED';
+                      const isCompleted = item.lifecycleStage === 'COMPLETED' || item.auctionStatus === 'COMPLETED';
+                      const isPaused = !isCompleted && (item.lifecycleStage === 'PAUSED' || item.isPaused);
+                      const isLive = !isCompleted && !isPaused && (item.lifecycleStage === 'LIVE' || item.auctionStatus === 'LIVE');
                       const displayTitle = item.categoryLabel || item.auctionName || item.name;
+                      const cardError = startError?.tournamentId === item.tournamentId ? startError.message : null;
 
                       return (
                         <div
@@ -373,6 +380,13 @@ export default function AuctioneerSelectionDashboardPage() {
                               )}
                             </div>
                           </div>
+
+                          {cardError && (
+                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                              <span>{cardError}</span>
+                            </div>
+                          )}
 
                           <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
                             {isLive && item.auctionId ? (

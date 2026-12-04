@@ -17,7 +17,8 @@ import {
   TournamentService,
   DEFAULT_CRICKET_CATEGORIES,
   DEFAULT_SHOWCASE_CONFIG,
-  normalizeLifecycleStage
+  normalizeLifecycleStage,
+  resolveEffectiveLifecycleStage
 } from './tournamentService';
 
 const updateTournamentSchema = z.object({
@@ -133,7 +134,7 @@ async function formatTournamentListItem(t: any) {
 
   return {
     ...t,
-    lifecycleStage: normalizeLifecycleStage(t.status),
+    lifecycleStage: resolveEffectiveLifecycleStage(t.status, auction?.status, auction?.isPaused),
     settings: formatSettings(t.settings),
     categoriesCount: categories.length,
     auctionProgress: {
@@ -423,7 +424,11 @@ export class TournamentController {
         success: true,
         data: {
           ...tournament,
-          lifecycleStage: normalizeLifecycleStage(tournament.status),
+          lifecycleStage: resolveEffectiveLifecycleStage(
+            tournament.status,
+            tournament.auctions?.[0]?.status,
+            tournament.auctions?.[0]?.isPaused
+          ),
           isCreator: access.isCreator,
           memberRole: access.memberRole,
           teams: formattedTeams,
@@ -1411,7 +1416,7 @@ export class TournamentController {
 
       const items = operable.map((t) => {
         const auc = t.auctions[0] || null;
-        const stage = normalizeLifecycleStage(t.status);
+        const stage = resolveEffectiveLifecycleStage(t.status, auc?.status, auc?.isPaused);
         const teamsCount = t._count.teams;
         const playersCount = t._count.players;
         const canStart =

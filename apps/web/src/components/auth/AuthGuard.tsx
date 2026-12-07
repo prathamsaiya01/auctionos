@@ -41,11 +41,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (isLoading && !isPublicRoute) {
     return (
-      <div className="flex h-screen items-center justify-center bg-admin-bg">
-        <div className="flex flex-col items-center gap-4">
-          <AuctionOSLogo variant="mono" size="md" />
-          <div className="w-9 h-9 border-4 border-brand-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-bold text-admin-muted">Authenticating AuctionOS Session...</p>
+      <div className="flex h-screen items-center justify-center royal-stage-bg">
+        <div className="parchment-surface rounded-3xl px-8 py-7 flex flex-col items-center gap-4">
+          <AuctionOSLogo variant="color" size="md" />
+          <div className="w-9 h-9 border-4 border-royal-gold border-t-royal-red rounded-full animate-spin" />
+          <p className="text-xs font-extrabold text-royal-brown uppercase tracking-wider">Authenticating AuctionOS Session...</p>
         </div>
       </div>
     );

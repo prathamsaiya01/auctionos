@@ -31,17 +31,17 @@ export function ConfirmDialog({
   isLoading = false,
 }: ConfirmDialogProps) {
   const icons = {
-    logout: <LogOut className="w-6 h-6 text-red-600" />,
-    alert: <AlertTriangle className="w-6 h-6 text-amber-600" />,
-    info: <Info className="w-6 h-6 text-brand-500" />,
-    success: <CheckCircle2 className="w-6 h-6 text-emerald-600" />,
+    logout: <LogOut className="w-6 h-6 text-royal-red" />,
+    alert: <AlertTriangle className="w-6 h-6 text-royal-warning" />,
+    info: <Info className="w-6 h-6 text-royal-emerald" />,
+    success: <CheckCircle2 className="w-6 h-6 text-royal-success" />,
   };
 
   const iconBgs = {
-    logout: 'bg-red-50 border-red-100',
-    alert: 'bg-amber-50 border-amber-100',
-    info: 'bg-brand-50 border-brand-100',
-    success: 'bg-emerald-50 border-emerald-100',
+    logout: 'bg-red-100 border-royal-red/40',
+    alert: 'bg-amber-100 border-royal-gold/60',
+    info: 'bg-emerald-100 border-royal-emerald/40',
+    success: 'bg-emerald-100 border-royal-success/40',
   };
 
   return (
@@ -53,7 +53,7 @@ export function ConfirmDialog({
           {icons[iconType]}
         </div>
 
-        <h3 className="text-lg font-black text-admin-text tracking-tight">{title}</h3>
+        <h3 className="text-lg font-black text-royal-brown tracking-tight">{title}</h3>
         <p className="text-xs text-admin-muted mt-2 leading-relaxed max-w-xs">{description}</p>
 
         <div className="flex items-center gap-3 w-full mt-6">

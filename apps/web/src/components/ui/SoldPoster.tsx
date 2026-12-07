@@ -370,7 +370,7 @@ export function SoldPoster({
           type="button"
           onClick={handleDownload}
           disabled={isDownloading}
-          className="w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-[0_0_20px_rgba(16,185,129,0.45)] transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+          className="w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-[#FFF7E6] bg-gradient-to-b from-[#075C4C] to-[#073D35] border border-[#F0C56C]/60 hover:brightness-110 shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
         >
           {downloadSuccess ? (
             <>

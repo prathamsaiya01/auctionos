@@ -68,8 +68,8 @@ export function Modal({
           clsx(
             'relative rounded-2xl sm:rounded-3xl shadow-2xl w-full p-4 sm:p-6 md:p-8 z-10 animate-scale-up overflow-hidden max-h-[92vh] flex flex-col',
             isDark
-              ? 'bg-[#040f26]/98 text-white border-2 border-[#126BFF]/60 shadow-[0_0_40px_rgba(18,107,255,0.35)]'
-              : 'bg-white rounded-3xl shadow-2xl border border-admin-border text-admin-text',
+              ? 'bg-gradient-to-b from-royal-maroon to-royal-burgundy text-royal-softCream border-2 border-royal-gold/85 shadow-[0_18px_50px_rgba(20,3,5,0.85)]'
+              : 'parchment-surface shadow-2xl border-2 border-royal-gold/85 text-royal-brown',
             maxWidths[maxWidth]
           )
         )}
@@ -80,7 +80,7 @@ export function Modal({
             className={twMerge(
               clsx(
                 'flex items-start justify-between pb-4 mb-4 shrink-0',
-                isDark ? 'border-b border-[#126BFF]/30' : 'border-b border-admin-border/60'
+                isDark ? 'border-b border-royal-gold/35' : 'border-b border-royal-borderGold/50'
               )
             )}
           >
@@ -90,7 +90,7 @@ export function Modal({
                   className={twMerge(
                     clsx(
                       'text-lg md:text-xl font-black tracking-tight',
-                      isDark ? 'text-white' : 'text-admin-text'
+                      isDark ? 'text-royal-cream' : 'text-royal-brown'
                     )
                   )}
                 >
@@ -100,7 +100,7 @@ export function Modal({
               {subtitle && (
                 <p
                   className={twMerge(
-                    clsx('text-xs mt-1 leading-relaxed', isDark ? 'text-slate-300' : 'text-admin-muted')
+                    clsx('text-xs mt-1 leading-relaxed', isDark ? 'text-royal-parchment/85' : 'text-admin-muted')
                   )}
                 >
                   {subtitle}
@@ -114,8 +114,8 @@ export function Modal({
                   clsx(
                     'min-w-[40px] min-h-[40px] flex items-center justify-center p-2 rounded-xl transition-colors shrink-0',
                     isDark
-                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-blue-500/40'
-                      : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'
+                      ? 'text-royal-parchment hover:text-white hover:bg-royal-burgundy/80 border border-transparent hover:border-royal-gold/50'
+                      : 'text-admin-muted hover:text-royal-red hover:bg-royal-cream'
                   )
                 )}
                 aria-label="Close modal"

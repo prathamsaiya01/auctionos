@@ -37,80 +37,80 @@ export function PublicAuctionResults({
   return (
     <section
       id="results"
-      className="relative z-10 py-12 px-4 sm:px-6 lg:px-8 border-t border-blue-500/15"
+      className="relative z-10 py-10 px-4 sm:px-6 lg:px-8 border-t border-[#B77B28]/35"
     >
       <div className="max-w-6xl mx-auto space-y-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-emerald-400 mb-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-[#F0C56C] mb-1">
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Live Standings &amp; Outcomes</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
+          <h2 className="text-2xl sm:text-3xl font-black text-[#FFF7E6] tracking-tight uppercase font-display">
             Auction Results &amp; Statistics
           </h2>
-          <p className="text-xs sm:text-sm text-[#AFC4E4]">
+          <p className="text-xs sm:text-sm text-[#F4D79D]">
             Official tournament auction summary, top acquisitions, and franchise squad standings.
           </p>
         </div>
 
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-[#0B2144]/80 p-4 rounded-2xl border border-blue-500/20">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#AFC4E4] block">
+          <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-md">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F] block">
               Lot Completion
             </span>
-            <span className="text-2xl font-black text-white tabular-nums mt-1 block">
+            <span className="text-2xl font-black text-[#452016] tabular-nums mt-1 block">
               {soldPlayers.length}{' '}
-              <span className="text-xs font-bold text-emerald-400">Sold</span>
-              <span className="text-xs font-bold text-gray-500 mx-1.5">/</span>
-              <span className="text-sm font-bold text-amber-300">{availablePlayers.length} Left</span>
+              <span className="text-xs font-bold text-[#075C4C]">Sold</span>
+              <span className="text-xs font-bold text-[#8F5312] mx-1.5">/</span>
+              <span className="text-sm font-bold text-[#8D1619]">{availablePlayers.length} Left</span>
             </span>
             {unsoldPlayers.length > 0 && (
-              <span className="text-[10px] text-rose-300 font-bold block mt-1">
+              <span className="text-[10px] text-[#8D1619] font-bold block mt-1">
                 {unsoldPlayers.length} Unsold
               </span>
             )}
           </div>
 
-          <div className="bg-[#0B2144]/80 p-4 rounded-2xl border border-blue-500/20">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#AFC4E4] block">
+          <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-md">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F] block">
               Total League Spend
             </span>
-            <span className="text-2xl font-black text-[#F5C65A] tabular-nums mt-1 block">
+            <span className="text-2xl font-black text-[#8D1619] tabular-nums mt-1 block">
               ₹{totalSpent.toLocaleString()}
             </span>
-            <span className="text-[10px] text-[#AFC4E4] block mt-1">
+            <span className="text-[10px] text-[#6E3B1F] block mt-1">
               Across {teams.length} franchises
             </span>
           </div>
 
-          <div className="col-span-2 bg-gradient-to-r from-[#0B2144] to-[#0E2854] p-4 rounded-2xl border border-[#F5C65A]/30 flex items-center justify-between gap-3">
+          <div className="col-span-2 parchment-card p-4 rounded-2xl border-2 border-[#D99A27] flex items-center justify-between gap-3 shadow-md">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-[#F5C65A] flex items-center gap-1">
-                <Award className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] flex items-center gap-1">
+                <Award className="w-3.5 h-3.5 text-[#D99A27]" />
                 <span>Highest Acquisition</span>
               </span>
               {highestSigning ? (
                 <>
-                  <span className="text-lg sm:text-xl font-black text-white block mt-0.5">
+                  <span className="text-lg sm:text-xl font-black text-[#452016] block mt-0.5 font-display uppercase">
                     {highestSigning.fullName}
                   </span>
-                  <span className="text-xs text-[#AFC4E4]">
+                  <span className="text-xs text-[#6E3B1F]">
                     Acquired by{' '}
-                    <strong className="text-white">
+                    <strong className="text-[#452016]">
                       {highestSigning.soldToTeam?.name || 'Franchise'}
                     </strong>
                   </span>
                 </>
               ) : (
-                <span className="text-sm font-bold text-[#AFC4E4] block mt-1">
+                <span className="text-sm font-bold text-[#6E3B1F] block mt-1">
                   Awaiting first completed sale
                 </span>
               )}
             </div>
             {highestSigning && (
               <div className="text-right shrink-0">
-                <span className="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums">
+                <span className="text-xl sm:text-2xl font-black text-[#075C4C] tabular-nums">
                   ₹{Number(highestSigning.soldPrice || 0).toLocaleString()}
                 </span>
               </div>
@@ -119,11 +119,11 @@ export function PublicAuctionResults({
         </div>
 
         {/* Team-by-Team Summary Table */}
-        <div className="bg-[#0B2144]/75 backdrop-blur-md rounded-3xl border border-blue-500/20 overflow-hidden shadow-xl">
+        <div className="parchment-surface rounded-3xl border-2 border-[#B77B28] overflow-hidden shadow-2xl">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-blue-500/20 bg-[#06152F]/70 text-[10px] font-black uppercase tracking-wider text-[#AFC4E4]">
+                <tr className="border-b border-[#B77B28]/40 bg-[#560D12] text-[10px] font-black uppercase tracking-wider text-[#FFF7E6]">
                   <th className="py-3.5 px-4">Franchise</th>
                   <th className="py-3.5 px-4">Squad</th>
                   <th className="py-3.5 px-4">Total Spent</th>
@@ -132,7 +132,7 @@ export function PublicAuctionResults({
                   <th className="py-3.5 px-4 text-right">Roster</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-blue-500/10 text-xs">
+              <tbody className="divide-y divide-[#B77B28]/25 text-xs">
                 {teams.map((team) => {
                   const purchases: any[] = team.purchases || [];
                   const initialPurse = Number(team.initialPurse || 50000);
@@ -150,7 +150,7 @@ export function PublicAuctionResults({
                   return (
                     <tr
                       key={team.id}
-                      className="hover:bg-blue-500/5 transition-colors"
+                      className="hover:bg-[#FFFDF7] transition-colors"
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
@@ -160,40 +160,40 @@ export function PublicAuctionResults({
                             size="sm"
                           />
                           <div>
-                            <span className="font-black text-white block">{team.name}</span>
-                            <span className="text-[10px] text-[#AFC4E4] uppercase">
+                            <span className="font-black text-[#452016] block">{team.name}</span>
+                            <span className="text-[10px] text-[#6E3B1F] uppercase">
                               {team.abbreviation}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 font-black text-[#F5C65A] tabular-nums">
-                        {squadCount} / 15
+                      <td className="py-3.5 px-4 font-black text-[#8D1619] tabular-nums">
+                        {squadCount} / {team.maxSquadLimit || 15}
                       </td>
-                      <td className="py-3.5 px-4 font-bold text-white tabular-nums">
+                      <td className="py-3.5 px-4 font-bold text-[#452016] tabular-nums">
                         ₹{spentPurse.toLocaleString()}
                       </td>
-                      <td className="py-3.5 px-4 font-black text-emerald-400 tabular-nums">
+                      <td className="py-3.5 px-4 font-black text-[#075C4C] tabular-nums">
                         ₹{remainingPurse.toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4">
                         {topPurchase ? (
                           <div>
-                            <span className="font-bold text-white block">
+                            <span className="font-bold text-[#452016] block">
                               {topPurchase.player?.fullName}
                             </span>
-                            <span className="text-[10px] text-emerald-400 font-mono">
+                            <span className="text-[10px] text-[#075C4C] font-mono">
                               ₹{Number(topPurchase.purchasePrice).toLocaleString()}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-gray-500">—</span>
+                          <span className="text-[#8F5312]">—</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <button
                           onClick={() => onSelectTeam(team)}
-                          className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 hover:text-white border border-blue-500/25 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 text-[11px] font-bold inline-flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer shadow-xs"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Squad</span>

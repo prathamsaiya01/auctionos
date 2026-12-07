@@ -176,12 +176,12 @@ export function PlayerShowcaseModal({
     <Modal isOpen={isOpen} onClose={onClose} title={player.fullName} maxWidth="2xl">
       <div className="space-y-5">
         {/* Top Profile Identity Row */}
-        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center p-4 rounded-2xl bg-gradient-to-br from-slate-950 via-[#081A3D] to-[#0D234B] text-white border border-blue-900/50">
-          <div className="w-24 h-24 rounded-2xl overflow-hidden bg-slate-800 border-2 border-amber-400/50 shrink-0 flex items-center justify-center">
+        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center p-4 rounded-2xl bg-gradient-to-br from-[#650F13] via-[#4A0B0F] to-[#2D0609] text-[#FFFDF7] border-2 border-[#B77B28]/70 shadow-lg">
+          <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center">
             {player.photoUrl ? (
               <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
             ) : (
-              <span className="text-3xl font-black text-amber-300">
+              <span className="font-display text-3xl font-black text-[#F0C56C]">
                 {player.fullName?.slice(0, 2).toUpperCase()}
               </span>
             )}
@@ -189,30 +189,30 @@ export function PlayerShowcaseModal({
 
           <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27]/20 text-[#F0C56C] border border-[#F0C56C]/45 text-[10px] font-black uppercase tracking-wider">
                 {player.playerCategory || 'Regular'}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-sky-300 border border-blue-400/40 text-[10px] font-black uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#075C4C]/80 text-[#FFFDF7] border border-[#F0C56C]/35 text-[10px] font-black uppercase tracking-wider">
                 {String(player.role || '').replace('_', ' ')}
               </span>
               {lotNumber && (
-                <span className="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-white/10 text-[#FFF7E6] text-[10px] font-bold">
                   Lot #{lotNumber}
                 </span>
               )}
               {player.isVerified && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6EE7B7]">
                   <ShieldCheck className="w-3.5 h-3.5" /> Verified
                 </span>
               )}
             </div>
 
-            <h3 className="text-xl font-black tracking-tight text-white">{player.fullName}</h3>
+            <h3 className="font-display text-2xl font-black tracking-wide uppercase text-[#FFFDF7]">{player.fullName}</h3>
 
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#F4D79D]">
               {player.city && (
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-sky-400" /> {player.city}
+                  <MapPin className="w-3.5 h-3.5 text-[#F0C56C]" /> {player.city}
                 </span>
               )}
               {player.age && <span>Age: {player.age}</span>}
@@ -223,22 +223,22 @@ export function PlayerShowcaseModal({
                 <span>Bowl: {String(player.bowlingStyle).replace(/_/g, ' ')}</span>
               )}
               {player.previousTeam && (
-                <span className="flex items-center gap-1 text-amber-200">
-                  <Briefcase className="w-3.5 h-3.5 text-amber-400" /> Prev: {player.previousTeam}
+                <span className="flex items-center gap-1 text-[#F0C56C]">
+                  <Briefcase className="w-3.5 h-3.5 text-[#F0C56C]" /> Prev: {player.previousTeam}
                 </span>
               )}
             </div>
           </div>
 
           <div className="text-left sm:text-right shrink-0">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">
+            <span className="text-[10px] uppercase tracking-wider text-[#F4D79D]/80 font-bold block">
               {activePurchase ? 'Sold Price' : 'Base Price'}
             </span>
-            <span className="text-2xl font-black text-amber-300 tabular-nums">
+            <span className="font-display text-2xl font-black text-[#F0C56C] tabular-nums">
               ₹{Number(activePurchase ? activePurchase.purchasePrice : player.basePrice || 0).toLocaleString()}
             </span>
             {activePurchase?.team && (
-              <span className="block text-[11px] font-bold text-emerald-400 mt-0.5">
+              <span className="block text-[11px] font-bold text-[#6EE7B7] mt-0.5">
                 {activePurchase.team.name}
               </span>
             )}
@@ -248,20 +248,20 @@ export function PlayerShowcaseModal({
         {/* Role-Specific Available Statistics (Blank/Null stats hidden automatically — NEVER shown as 0) */}
         {visibleStats.length > 0 && (
           <div>
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-amber-500" />
+            <h4 className="text-xs font-black uppercase tracking-wider text-[#6E3B1F] mb-2.5 flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-[#B77B28]" />
               <span>Performance Statistics ({String(player.role || '').replace('_', ' ')})</span>
             </h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {visibleStats.map((s) => (
                 <div
                   key={s.key}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center"
+                  className="p-3 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/45 text-center"
                 >
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F] block">
                     {s.label}
                   </span>
-                  <span className="text-base font-black text-slate-900 tabular-nums mt-0.5 block">
+                  <span className="font-display text-lg font-black text-[#452016] tabular-nums mt-0.5 block">
                     {String(s.value)}
                   </span>
                 </div>
@@ -273,20 +273,20 @@ export function PlayerShowcaseModal({
         {/* Custom Statements & Tournament Showcase Fields */}
         {visibleStatements.length > 0 && (
           <div>
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 mb-2.5 flex items-center gap-1.5">
-              <Quote className="w-3.5 h-3.5 text-blue-600" />
+            <h4 className="text-xs font-black uppercase tracking-wider text-[#6E3B1F] mb-2.5 flex items-center gap-1.5">
+              <Quote className="w-3.5 h-3.5 text-[#8D1619]" />
               <span>Scouting Report &amp; Custom Fields</span>
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {visibleStatements.map((item) => (
                 <div
                   key={item.key}
-                  className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100"
+                  className="p-3.5 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/50"
                 >
-                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 block mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block mb-1">
                     {item.label}
                   </span>
-                  <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                  <p className="text-xs text-[#452016] leading-relaxed font-medium">
                     {item.value}
                   </p>
                 </div>
@@ -296,7 +296,7 @@ export function PlayerShowcaseModal({
         )}
 
         {visibleStats.length === 0 && visibleStatements.length === 0 && (
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+          <div className="p-4 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 text-center text-xs text-[#6E3B1F]">
             Core player profile loaded cleanly. Detailed match statistics were marked optional and omitted for this lot.
           </div>
         )}

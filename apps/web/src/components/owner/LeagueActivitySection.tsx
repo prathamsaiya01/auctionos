@@ -67,39 +67,39 @@ export function LeagueActivitySection({
   return (
     <div className="space-y-5 animate-fade-in my-3">
       {/* Auction Progress Bar */}
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-3">
+      <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-[9px] font-black uppercase tracking-wider text-sky-300">
+            <span className="px-2 py-0.5 rounded-md bg-[#560D12] border border-[#B77B28]/50 text-[9px] font-black uppercase tracking-wider text-[#F0C56C]">
               LEAGUE INTELLIGENCE • LIVE PROGRESS
             </span>
-            <h3 className="text-base font-black text-white uppercase mt-1">
+            <h3 className="text-base font-black text-[#452016] uppercase mt-1 font-display">
               Tournament Auction Progress ({completionPct}% Processed)
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-            <span className="text-emerald-400">{progress.soldCount} Sold</span>
-            <span className="text-red-400">{progress.activeCount} Active</span>
-            <span className="text-amber-300">{progress.availableCount} Remaining</span>
-            <span className="text-rose-300">{progress.unsoldCount} Unsold</span>
+            <span className="text-[#075C4C]">{progress.soldCount} Sold</span>
+            <span className="text-[#B51E22]">{progress.activeCount} Active</span>
+            <span className="text-[#8F5312]">{progress.availableCount} Remaining</span>
+            <span className="text-[#6E3B1F]">{progress.unsoldCount} Unsold</span>
           </div>
         </div>
 
-        <div className="h-3 w-full rounded-full bg-[#030d22] overflow-hidden border border-blue-500/20 flex">
+        <div className="h-3 w-full rounded-full bg-[#EBD29D] overflow-hidden border border-[#B77B28]/50 flex">
           <div
-            className="h-full bg-emerald-500 transition-all duration-500"
+            className="h-full bg-[#075C4C] transition-all duration-500"
             style={{
               width: `${progress.totalPool > 0 ? (progress.soldCount / progress.totalPool) * 100 : 0}%`
             }}
           />
           <div
-            className="h-full bg-rose-500 transition-all duration-500"
+            className="h-full bg-[#B51E22] transition-all duration-500"
             style={{
               width: `${progress.totalPool > 0 ? (progress.unsoldCount / progress.totalPool) * 100 : 0}%`
             }}
           />
           <div
-            className="h-full bg-sky-500 animate-pulse transition-all duration-500"
+            className="h-full bg-[#D99A27] animate-pulse transition-all duration-500"
             style={{
               width: `${progress.totalPool > 0 ? (progress.activeCount / progress.totalPool) * 100 : 0}%`
             }}
@@ -108,11 +108,11 @@ export function LeagueActivitySection({
       </div>
 
       {/* Authoritative Activity & Purchase History Ledger */}
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-500/20">
+      <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#B77B28]/35">
           <div className="flex items-center gap-2">
-            <History className="w-5 h-5 text-sky-400" />
-            <h3 className="font-black text-base text-white uppercase">
+            <History className="w-5 h-5 text-[#B51E22]" />
+            <h3 className="font-black text-base text-[#452016] uppercase font-display">
               Shared Auction Activity &amp; Purchase History ({filteredActivity.length})
             </h3>
           </div>
@@ -125,8 +125,8 @@ export function LeagueActivitySection({
                 onClick={() => setTypeFilter(t)}
                 className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                   typeFilter === t
-                    ? 'bg-[#126BFF] text-white'
-                    : 'bg-[#030d22] text-slate-300 hover:text-white border border-blue-500/20'
+                    ? 'bg-[#8D1619] text-[#FFF7E6] shadow-xs'
+                    : 'bg-[#FFFDF7] text-[#6E3B1F] hover:text-[#452016] border border-[#B77B28]/50'
                 }`}
               >
                 {t}
@@ -137,7 +137,7 @@ export function LeagueActivitySection({
               value={teamFilter}
               onChange={(e) => setTeamFilter(e.target.value)}
               aria-label="Filter activity by franchise"
-              className="px-3 py-1.5 bg-[#030d22] border border-blue-500/25 rounded-xl text-[11px] font-bold text-white focus:outline-none cursor-pointer"
+              className="px-3 py-1.5 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-[11px] font-bold text-[#452016] focus:outline-none cursor-pointer"
             >
               <option value="ALL">All Franchises</option>
               {teams.map((tm) => (
@@ -150,7 +150,7 @@ export function LeagueActivitySection({
         </div>
 
         {filteredActivity.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-400 bg-[#030d22]/60 rounded-2xl border border-blue-500/15">
+          <div className="py-12 text-center text-xs text-[#6E3B1F] bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/40">
             No matching auction transactions recorded yet.
           </div>
         ) : (
@@ -162,10 +162,10 @@ export function LeagueActivitySection({
               return (
                 <div
                   key={item.id}
-                  className="p-3.5 bg-[#030d22]/90 rounded-2xl border border-blue-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-[#061638] border border-blue-500/30 overflow-hidden shrink-0 flex items-center justify-center font-black text-white text-sm">
+                    <div className="w-11 h-11 rounded-xl bg-[#3B090D] border border-[#B77B28]/60 overflow-hidden shrink-0 flex items-center justify-center font-black text-[#FFF7E6] text-sm">
                       {item.playerPhoto ? (
                         <img
                           src={item.playerPhoto}
@@ -173,11 +173,11 @@ export function LeagueActivitySection({
                           className="w-full h-full object-cover"
                         />
                       ) : isSold ? (
-                        <Gavel className="w-5 h-5 text-emerald-400" />
+                        <Gavel className="w-5 h-5 text-emerald-300" />
                       ) : isUnsold ? (
-                        <XCircle className="w-5 h-5 text-rose-400" />
+                        <XCircle className="w-5 h-5 text-rose-300" />
                       ) : (
-                        <RotateCcw className="w-5 h-5 text-amber-400" />
+                        <RotateCcw className="w-5 h-5 text-[#F0C56C]" />
                       )}
                     </div>
 
@@ -186,25 +186,25 @@ export function LeagueActivitySection({
                         <span
                           className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase ${
                             isSold
-                              ? 'bg-emerald-500/20 text-emerald-300'
+                              ? 'bg-[#075C4C] text-[#FFF7E6]'
                               : isUnsold
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-[#B51E22] text-[#FFF7E6]'
+                              : 'bg-[#D99A27] text-[#452016]'
                           }`}
                         >
                           {item.type}
                         </span>
                         {item.lotNumber && (
-                          <span className="text-[10px] font-mono font-bold text-sky-400">
+                          <span className="text-[10px] font-mono font-bold text-[#8D1619]">
                             LOT #{item.lotNumber}
                           </span>
                         )}
-                        <h4 className="font-black text-sm text-white truncate">
+                        <h4 className="font-black text-sm text-[#452016] truncate">
                           {item.playerName}
                         </h4>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6E3B1F] mt-0.5">
                         {item.playerRole && (
                           <span>{String(item.playerRole).replace(/_/g, ' ')}</span>
                         )}
@@ -233,14 +233,14 @@ export function LeagueActivitySection({
                             size="sm"
                           />
                         )}
-                        <span className="text-xs font-bold text-white">{item.teamName}</span>
+                        <span className="text-xs font-bold text-[#452016]">{item.teamName}</span>
                       </div>
                     )}
 
                     {item.amount !== null && item.amount !== undefined && (
                       <span
                         className={`font-mono font-black text-sm tabular-nums ${
-                          isSold ? 'text-emerald-400' : 'text-slate-300'
+                          isSold ? 'text-[#075C4C]' : 'text-[#6E3B1F]'
                         }`}
                       >
                         ₹{Number(item.amount).toLocaleString()}

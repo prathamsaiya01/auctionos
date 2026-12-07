@@ -288,7 +288,7 @@ export default function PlayersPage() {
   };
 
   return (
-    <div className="flex min-h-screen w-full max-w-full bg-admin-secondary overflow-x-hidden">
+    <div className="flex min-h-screen w-full max-w-full royal-stage-bg text-[#FFF7E6] overflow-x-hidden">
       <AdminSidebar tournamentId={tournamentId} />
 
       <main className="flex-1 w-full flex flex-col min-w-0 max-w-full overflow-x-hidden">
@@ -310,75 +310,75 @@ export default function PlayersPage() {
         <div className="p-3 sm:p-8 space-y-6 w-full min-w-0">
           {/* Top Quick Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between gap-2 min-w-0">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between gap-2 min-w-0">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Total Registered</span>
-                <p className="text-2xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">{metrics.total}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Total Registered</span>
+                <p className="text-2xl font-black text-[#452016] tracking-tight mt-0.5 tabular-nums">{metrics.total}</p>
               </div>
-              <div className="p-2.5 bg-brand-50 text-brand-600 rounded-xl">
+              <div className="p-2.5 bg-[#B51E22]/10 text-[#8D1619] rounded-xl border border-[#B51E22]/25">
                 <Users className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Marquee Stars</span>
-                <p className="text-2xl font-black text-purple-600 tracking-tight mt-0.5 tabular-nums">{metrics.marquee}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Marquee Stars</span>
+                <p className="text-2xl font-black text-[#8D1619] tracking-tight mt-0.5 tabular-nums">{metrics.marquee}</p>
               </div>
-              <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
+              <div className="p-2.5 bg-[#D99A27]/20 text-[#8F5312] rounded-xl border border-[#B77B28]/35">
                 <Sparkles className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Sold to Franchises</span>
-                <p className="text-2xl font-black text-emerald-600 tracking-tight mt-0.5 tabular-nums">{metrics.sold}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Sold to Franchises</span>
+                <p className="text-2xl font-black text-[#075C4C] tracking-tight mt-0.5 tabular-nums">{metrics.sold}</p>
               </div>
-              <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">
+              <div className="p-2.5 bg-[#075C4C]/12 text-[#075C4C] rounded-xl border border-[#075C4C]/25">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Available in Pool</span>
-                <p className="text-2xl font-black text-blue-600 tracking-tight mt-0.5 tabular-nums">{metrics.inPool}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Available in Pool</span>
+                <p className="text-2xl font-black text-[#452016] tracking-tight mt-0.5 tabular-nums">{metrics.inPool}</p>
               </div>
-              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+              <div className="p-2.5 bg-[#B51E22]/10 text-[#8D1619] rounded-xl border border-[#B51E22]/25">
                 <Layers className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between gap-2 min-w-0 sm:col-span-2 md:col-span-1">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between gap-2 min-w-0 sm:col-span-2 md:col-span-1">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Base Valuation</span>
-                <p className="text-xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Base Valuation</span>
+                <p className="text-xl font-black text-[#452016] tracking-tight mt-0.5 tabular-nums">
                   ₹{metrics.totalBaseVal.toLocaleString()}
                 </p>
               </div>
-              <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl">
+              <div className="p-2.5 bg-[#D99A27]/20 text-[#8F5312] rounded-xl border border-[#B77B28]/35">
                 <IndianRupee className="w-5 h-5" />
               </div>
             </div>
           </div>
 
           {/* Filters & View Mode Toolbar */}
-          <div className="bg-white p-3 sm:p-4 rounded-2xl border border-admin-border/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0 max-w-full">
+          <div className="parchment-card p-3 sm:p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0 max-w-full">
             <div className="flex items-center gap-3 w-full lg:flex-1 min-w-0">
               <div className="relative flex-1 min-w-0">
-                <Search className="w-4 h-4 text-admin-muted absolute left-3.5 top-3" />
+                <Search className="w-4 h-4 text-[#8F5312] absolute left-3.5 top-3" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search #001, player name, city..."
-                  className="w-full pl-10 pr-8 py-2 bg-slate-50 border border-admin-border rounded-xl text-xs font-medium text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all"
+                  className="w-full pl-10 pr-8 py-2 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-xs font-medium text-[#452016] placeholder-[#8F5312]/60 focus:outline-none focus:ring-2 focus:ring-[#D99A27] transition-all"
                 />
                 {search && (
                   <button
                     onClick={() => setSearch('')}
-                    className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-600"
+                    className="absolute right-3 top-2.5 text-[#8F5312] hover:text-[#452016] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -390,7 +390,7 @@ export default function PlayersPage() {
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-admin-border rounded-xl text-xs font-bold text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="px-3 py-2 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-xs font-bold text-[#452016] focus:outline-none focus:ring-2 focus:ring-[#D99A27]"
               >
                 <option value="">All Roles</option>
                 <option value="BATSMAN">Batsman</option>
@@ -402,7 +402,7 @@ export default function PlayersPage() {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-admin-border rounded-xl text-xs font-bold text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="px-3 py-2 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-xs font-bold text-[#452016] focus:outline-none focus:ring-2 focus:ring-[#D99A27]"
               >
                 <option value="">All Categories</option>
                 {categoryOptions.map((c) => (
@@ -412,33 +412,33 @@ export default function PlayersPage() {
                 ))}
               </select>
 
-              <div className="flex items-center flex-wrap bg-slate-100 p-1 rounded-xl border border-admin-border text-xs font-bold">
+              <div className="flex items-center flex-wrap bg-[#F4D79D]/60 p-1 rounded-xl border border-[#B77B28]/60 text-xs font-bold">
                 <button
                   onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 rounded-lg transition-all ${
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     statusFilter === 'all'
-                      ? 'bg-white text-brand-600 shadow-xs'
-                      : 'text-admin-muted hover:text-admin-text'
+                      ? 'bg-[#8D1619] text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                 >
                   All ({metrics.total})
                 </button>
                 <button
                   onClick={() => setStatusFilter('pool')}
-                  className={`px-3 py-1 rounded-lg transition-all ${
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     statusFilter === 'pool'
-                      ? 'bg-white text-brand-600 shadow-xs'
-                      : 'text-admin-muted hover:text-admin-text'
+                      ? 'bg-[#8D1619] text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                 >
                   Pool ({metrics.inPool})
                 </button>
                 <button
                   onClick={() => setStatusFilter('sold')}
-                  className={`px-3 py-1 rounded-lg transition-all ${
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     statusFilter === 'sold'
-                      ? 'bg-white text-emerald-600 shadow-xs'
-                      : 'text-admin-muted hover:text-admin-text'
+                      ? 'bg-[#075C4C] text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                 >
                   Sold ({metrics.sold})
@@ -446,10 +446,10 @@ export default function PlayersPage() {
                 {metrics.inactive > 0 && (
                   <button
                     onClick={() => setStatusFilter('inactive')}
-                    className={`px-3 py-1 rounded-lg transition-all ${
+                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                       statusFilter === 'inactive'
-                        ? 'bg-white text-rose-600 shadow-xs'
-                        : 'text-admin-muted hover:text-admin-text'
+                        ? 'bg-[#B51E22] text-[#FFF7E6] shadow-xs'
+                        : 'text-[#6E3B1F] hover:text-[#452016]'
                     }`}
                   >
                     Inactive ({metrics.inactive})
@@ -458,13 +458,13 @@ export default function PlayersPage() {
               </div>
 
               {/* View Mode Toggle */}
-              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-admin-border">
+              <div className="flex items-center bg-[#F4D79D]/60 p-1 rounded-xl border border-[#B77B28]/60">
                 <button
                   onClick={() => setViewMode('grid')}
-                  className={`p-1.5 rounded-lg transition-all ${
+                  className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                     viewMode === 'grid'
-                      ? 'bg-white text-brand-600 shadow-xs'
-                      : 'text-admin-muted hover:text-admin-text'
+                      ? 'bg-[#8D1619] text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                   title="Grid View"
                 >
@@ -472,10 +472,10 @@ export default function PlayersPage() {
                 </button>
                 <button
                   onClick={() => setViewMode('table')}
-                  className={`p-1.5 rounded-lg transition-all ${
+                  className={`p-1.5 rounded-lg transition-all cursor-pointer ${
                     viewMode === 'table'
-                      ? 'bg-white text-brand-600 shadow-xs'
-                      : 'text-admin-muted hover:text-admin-text'
+                      ? 'bg-[#8D1619] text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                   title="Table View"
                 >
@@ -513,10 +513,10 @@ export default function PlayersPage() {
             </div>
           ) : (
             /* Table View */
-            <div className="bg-white rounded-3xl border border-admin-border/80 shadow-xs overflow-hidden">
+            <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50/90 text-admin-muted font-bold uppercase tracking-wider border-b border-admin-border/70">
+                  <thead className="bg-[#560D12] text-[#FFF7E6] font-bold uppercase tracking-wider border-b border-[#B77B28]/40">
                     <tr>
                       <th className="py-4 px-5">Player Profile</th>
                       <th className="py-4 px-4">Role & Batting</th>
@@ -527,14 +527,14 @@ export default function PlayersPage() {
                       <th className="py-4 px-5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-[#B77B28]/25">
                     {players.map((p: any) => {
                       const purchase = p.purchases?.[0];
 
                       return (
                         <tr
                           key={p.id}
-                          className="hover:bg-slate-50/70 transition-colors group cursor-pointer"
+                          className="hover:bg-[#FFFDF7] transition-colors group cursor-pointer"
                           onClick={() => setSelectedPlayer(p)}
                         >
                           <td className="py-3.5 px-5">
@@ -543,33 +543,33 @@ export default function PlayersPage() {
                                 <img
                                   src={p.photoUrl}
                                   alt={p.fullName}
-                                  className="w-10 h-10 rounded-2xl object-cover border border-slate-200 shadow-2xs"
+                                  className="w-10 h-10 rounded-2xl object-cover border border-[#B77B28] shadow-2xs"
                                 />
                               ) : (
-                                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-brand-100 to-indigo-100 text-brand-600 font-black flex items-center justify-center text-sm shadow-2xs">
+                                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#650F13] to-[#8D1619] text-[#F0C56C] font-black flex items-center justify-center text-sm shadow-2xs">
                                   {p.fullName.charAt(0)}
                                 </div>
                               )}
                               <div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   {p.playerNumber && p.playerNumber > 0 ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black">
+                                    <span className="px-2 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black">
                                       {formatPlayerNumber(p.playerNumber)}
                                     </span>
                                   ) : null}
-                                  <p className="font-black text-admin-text text-sm group-hover:text-brand-600 transition-colors">
+                                  <p className="font-black text-[#452016] text-sm group-hover:text-[#8D1619] transition-colors">
                                     {p.fullName}
                                   </p>
                                   {p.isVerified && (
-                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                    <ShieldCheck className="w-3.5 h-3.5 text-[#075C4C] shrink-0" />
                                   )}
                                   {p.isActive === false && (
-                                    <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#B51E22]/15 text-[#8D1619] text-[9px] font-black uppercase">
                                       INACTIVE
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-admin-muted font-medium">
+                                <p className="text-[11px] text-[#6E3B1F] font-medium">
                                   {p.city ? `${p.city} • ` : ''}Age {p.age || '—'}
                                 </p>
                               </div>
@@ -577,55 +577,49 @@ export default function PlayersPage() {
                           </td>
 
                           <td className="py-3.5 px-4">
-                            <span className="font-bold text-admin-text block">{p.role.replace('_', ' ')}</span>
-                            <span className="text-[11px] text-admin-muted font-medium">
+                            <span className="font-bold text-[#452016] block">{p.role.replace('_', ' ')}</span>
+                            <span className="text-[11px] text-[#6E3B1F] font-medium">
                               {p.battingStyle?.replace(/_/g, ' ') || 'Right Hand'}
                             </span>
                           </td>
 
                           <td className="py-3.5 px-4">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                              p.playerCategory === 'Marquee'
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : p.playerCategory === 'A-Grade'
-                                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                : 'bg-slate-50 text-slate-700 border-slate-200'
-                            }`}>
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border bg-[#F4D79D]/60 text-[#452016] border-[#B77B28]/50">
                               {p.playerCategory || 'Regular'}
                             </span>
                           </td>
 
                           <td className="py-3.5 px-4">
                             {p.stats ? (
-                              <div className="flex items-center gap-2 text-[11px] font-bold text-admin-text tabular-nums">
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                              <div className="flex items-center gap-2 text-[11px] font-bold text-[#452016] tabular-nums">
+                                <span className="bg-[#FFFDF7] px-2 py-0.5 rounded-lg border border-[#B77B28]/45">
                                   {p.stats.matches ?? 0} M
                                 </span>
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                                <span className="bg-[#FFFDF7] px-2 py-0.5 rounded-lg border border-[#B77B28]/45">
                                   {p.stats.runs ?? 0} R
                                 </span>
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                                <span className="bg-[#FFFDF7] px-2 py-0.5 rounded-lg border border-[#B77B28]/45">
                                   {p.stats.wickets ?? 0} W
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-admin-muted text-[11px]">No stats logged</span>
+                              <span className="text-[#8F5312] text-[11px]">No stats logged</span>
                             )}
                           </td>
 
-                          <td className="py-3.5 px-4 font-black text-admin-text tabular-nums text-sm">
+                          <td className="py-3.5 px-4 font-black text-[#452016] tabular-nums text-sm">
                             ₹{Number(p.basePrice).toLocaleString()}
                           </td>
 
                           <td className="py-3.5 px-4">
                             {purchase ? (
-                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#075C4C] text-[#FFF7E6] inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[#F0C56C]" />
                                 SOLD: {purchase.team?.abbreviation || purchase.team?.name}
                               </span>
                             ) : (
-                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1">
-                                <Layers className="w-3.5 h-3.5 text-blue-500" />
+                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#FFFDF7] text-[#8D1619] border border-[#B77B28]/55 inline-flex items-center gap-1">
+                                <Layers className="w-3.5 h-3.5 text-[#B77B28]" />
                                 IN POOL
                               </span>
                             )}
@@ -636,24 +630,24 @@ export default function PlayersPage() {
                               {!p.isVerified && (
                                 <button
                                   onClick={() => handleVerify(p.id)}
-                                  className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg text-[11px] font-bold transition-colors"
+                                  className="px-2 py-1 bg-[#D99A27]/25 hover:bg-[#D99A27]/45 text-[#452016] rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
                                 >
                                   Verify
                                 </button>
                               )}
                               <button
                                 onClick={() => openEditModal(p)}
-                                className="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors"
+                                className="p-1.5 text-[#6E3B1F] hover:text-[#8D1619] hover:bg-[#F4D79D]/50 rounded-lg transition-colors cursor-pointer"
                                 title="Edit Player"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => handleToggleDeactivate(p)}
-                                className={`p-1.5 rounded-lg transition-colors ${
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                   p.isActive === false
-                                    ? 'text-emerald-600 hover:bg-emerald-50'
-                                    : 'text-amber-600 hover:bg-amber-50'
+                                    ? 'text-[#075C4C] hover:bg-[#075C4C]/15'
+                                    : 'text-[#8F5312] hover:bg-[#D99A27]/20'
                                 }`}
                                 title={p.isActive === false ? 'Reactivate Player' : 'Deactivate Player'}
                               >
@@ -666,7 +660,7 @@ export default function PlayersPage() {
                               {!(p.purchases && p.purchases.length > 0) && (
                                 <button
                                   onClick={() => setDeleteTarget(p)}
-                                  className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                                  className="p-1.5 text-[#B51E22] hover:bg-[#B51E22]/15 rounded-lg transition-colors cursor-pointer"
                                   title="Delete Unauctioned Player"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -798,7 +792,7 @@ export default function PlayersPage() {
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {visibleStatements.map((stmt) => (
-                          <div key={stmt.key} className="p-3 bg-blue-50/60 border border-blue-100 rounded-xl">
+                          <div key={stmt.key} className="p-3 bg-[#FFF3D6]/75 border border-[#B77B28]/40 rounded-xl">
                             <span className="text-[10px] font-black uppercase text-blue-700 block">{stmt.label}</span>
                             <span className="text-xs font-medium text-slate-700">{stmt.value}</span>
                           </div>
@@ -838,7 +832,7 @@ export default function PlayersPage() {
                   <Badge variant="success">SOLD</Badge>
                 </div>
               ) : (
-                <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl flex items-center justify-between">
+                <div className="p-4 bg-[#FFF3D6]/80 border border-[#B77B28]/45 rounded-2xl flex items-center justify-between">
                   <div className="flex items-center gap-2 text-blue-900 text-xs font-bold">
                     <Layers className="w-4 h-4 text-blue-600" />
                     <span>Currently Available in Tournament Auction Pool</span>

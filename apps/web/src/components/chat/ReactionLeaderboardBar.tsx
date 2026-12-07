@@ -44,9 +44,9 @@ export function ReactionLeaderboardBar({
   if (roomState.isReactionsEnabled === false) {
     return (
       <div
-        className={`rounded-2xl bg-[#071836]/80 border border-slate-600/40 px-3 py-2 text-slate-300 shadow-sm flex items-center justify-between gap-2 ${className}`}
+        className={`rounded-2xl parchment-surface border border-[#B77B28]/60 px-3 py-2 text-[#452016] shadow-sm flex items-center justify-between gap-2 ${className}`}
       >
-        <span className="text-[11px] font-bold text-slate-300">
+        <span className="text-[11px] font-bold text-[#6E3B1F]">
           Reactions are currently disabled by the host.
         </span>
       </div>
@@ -55,12 +55,12 @@ export function ReactionLeaderboardBar({
 
   return (
     <div
-      className={`rounded-2xl bg-[#071836]/90 border border-blue-500/30 px-3 py-2 text-white shadow-md ${className}`}
+      className={`rounded-2xl parchment-surface border-2 border-[#B77B28]/80 px-3 py-2 text-[#452016] shadow-md ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/15 border border-orange-400/30 text-[10px] font-black uppercase tracking-wider text-amber-300 shrink-0">
-            <Flame className="w-3 h-3 text-orange-400" />
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#8D1619] to-[#650F13] border border-[#F0C56C]/50 text-[10px] font-black uppercase tracking-wider text-[#FFF7E6] shrink-0">
+            <Flame className="w-3 h-3 text-[#F0C56C]" />
             <span>
               {roomState.activeReactorsCount > 0
                 ? `${roomState.activeReactorsCount} ${roomState.activeReactorsCount === 1 ? 'person' : 'people'} reacting`
@@ -77,26 +77,26 @@ export function ReactionLeaderboardBar({
                   <motion.div
                     key={def.id}
                     layout
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-[#041024]/85 border border-white/15 text-[11px] font-bold"
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 text-[11px] font-bold shadow-xs"
                     title={`${def.name}: ${entry.count}`}
                   >
-                    <span className="text-[9px] font-black text-amber-300">#{idx + 1}</span>
+                    <span className="text-[9px] font-black text-[#8D1619]">#{idx + 1}</span>
                     <img
                       src={def.assetPath}
                       alt={def.name}
                       className="w-4 h-4 object-contain shrink-0"
                     />
                     {!compact && (
-                      <span className="hidden sm:inline text-[10px] text-slate-200 font-bold truncate max-w-[90px]">
+                      <span className="hidden sm:inline text-[10px] text-[#452016] font-bold truncate max-w-[90px]">
                         {def.shortLabel}
                       </span>
                     )}
                     <motion.span
                       key={entry.count}
-                      initial={{ scale: 1.25, color: '#FACC15' }}
-                      animate={{ scale: 1, color: '#FFFFFF' }}
+                      initial={{ scale: 1.25, color: '#B51E22' }}
+                      animate={{ scale: 1, color: '#075C4C' }}
                       transition={{ duration: 0.25 }}
-                      className="font-black tabular-nums text-white text-[11px]"
+                      className="font-black tabular-nums text-[#075C4C] text-[11px]"
                     >
                       {entry.count}
                     </motion.span>
@@ -105,7 +105,7 @@ export function ReactionLeaderboardBar({
               })}
             </div>
           ) : (
-            <span className="text-[11px] text-slate-400 font-medium">
+            <span className="text-[11px] text-[#6E3B1F] font-medium">
               Tap a sticker in chat to kick off the crowd energy!
             </span>
           )}
@@ -114,9 +114,9 @@ export function ReactionLeaderboardBar({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-[10px] font-black uppercase tracking-wider text-sky-300 flex items-center gap-1 shrink-0 cursor-pointer"
+          className="px-2.5 py-1 rounded-lg bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/50 text-[10px] font-black uppercase tracking-wider text-[#FFF7E6] flex items-center gap-1 shrink-0 cursor-pointer shadow-xs"
         >
-          <Trophy className="w-3 h-3 text-amber-300" />
+          <Trophy className="w-3 h-3 text-[#F0C56C]" />
           <span>{expanded ? 'Hide Board' : `All (${roomState.totalReactions})`}</span>
           {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
         </button>
@@ -130,14 +130,14 @@ export function ReactionLeaderboardBar({
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <div className="mt-2.5 pt-2.5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto pr-1">
+            <div className="mt-2.5 pt-2.5 border-t border-[#B77B28]/35 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto pr-1">
               {fullRanked.map(({ def, count, recentCount }) => (
                 <div
                   key={def.id}
                   className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-xl border text-[10px] ${
                     count > 0
-                      ? 'bg-[#0b2350]/80 border-blue-400/35 text-white'
-                      : 'bg-[#040d21]/60 border-white/10 text-slate-400'
+                      ? 'bg-[#FFFDF7] border-[#B77B28] text-[#452016] shadow-xs'
+                      : 'bg-[#FFF7E6]/60 border-[#B77B28]/25 text-[#8F5312]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -149,7 +149,7 @@ export function ReactionLeaderboardBar({
                     />
                     <span className="truncate font-bold">{def.shortLabel}</span>
                   </div>
-                  <span className="font-black tabular-nums shrink-0 text-amber-300">
+                  <span className="font-black tabular-nums shrink-0 text-[#8D1619]">
                     {count}
                     {recentCount >= 3 ? '🔥' : ''}
                   </span>

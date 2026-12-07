@@ -58,8 +58,8 @@ export function ReactionSelector({
         title="Send Animated Reaction / Sticker"
         className={`px-2.5 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 ${
           open
-            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.5)]'
-            : 'bg-[#081d46] hover:bg-[#0d2a63] text-amber-300 border-blue-500/35'
+            ? 'bg-gradient-to-b from-[#F0C56C] to-[#D99A27] text-[#452016] border-[#FFF7E6] shadow-lg'
+            : 'bg-[#560D12] hover:bg-[#650F13] text-[#F0C56C] border-[#B77B28]/60'
         }`}
       >
         <SmilePlus className="w-4 h-4 shrink-0" />
@@ -73,13 +73,13 @@ export function ReactionSelector({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className="absolute bottom-full left-1.5 right-1.5 sm:left-2 sm:right-auto sm:w-[400px] sm:max-w-[calc(100%-1rem)] mb-2 z-50 rounded-2xl bg-[#071836]/98 border border-blue-400/45 shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl p-3 text-white space-y-2.5"
+            className="absolute bottom-full left-1.5 right-1.5 sm:left-2 sm:right-auto sm:w-[400px] sm:max-w-[calc(100%-1rem)] mb-2 z-50 rounded-2xl bg-[#3B090D]/98 border-2 border-[#B77B28] shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl p-3 text-[#FFF7E6] space-y-2.5"
           >
             {/* Header + Sound Toggle */}
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#B77B28]/35">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-white">
+                <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#FFF7E6]">
                   Live Stadium Stickers (24)
                 </span>
               </div>
@@ -91,8 +91,8 @@ export function ReactionSelector({
                   title={soundEnabled ? 'Mute reaction SFX' : 'Enable optional reaction SFX'}
                   className={`p-1 rounded-lg border text-[10px] cursor-pointer ${
                     soundEnabled
-                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                      : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                      ? 'bg-[#075C4C] border-[#F0C56C]/45 text-[#FFF7E6]'
+                      : 'bg-[#2A0609] border-[#B77B28]/40 text-[#E8C58E] hover:text-white'
                   }`}
                 >
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -101,7 +101,7 @@ export function ReactionSelector({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close reactions panel"
-                  className="p-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
+                  className="p-1 rounded-lg bg-[#2A0609] border border-[#B77B28]/40 hover:bg-[#560D12] text-[#E8C58E] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -111,7 +111,7 @@ export function ReactionSelector({
             {/* Subtle Trending Strip */}
             {roomState.trending.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-orange-400 shrink-0">
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-[#F0C56C] shrink-0">
                   <Flame className="w-3 h-3" />
                   <span>Trending</span>
                 </span>
@@ -123,11 +123,11 @@ export function ReactionSelector({
                       key={def.id}
                       type="button"
                       onClick={() => handleTrigger(def.id)}
-                      className="px-2 py-0.5 rounded-full bg-orange-500/15 hover:bg-orange-500/30 border border-orange-400/35 text-[10px] font-bold text-amber-100 flex items-center gap-1 shrink-0 cursor-pointer"
+                      className="px-2 py-0.5 rounded-full bg-[#B51E22]/35 hover:bg-[#B51E22]/60 border border-[#D99A27]/50 text-[10px] font-bold text-[#FFF7E6] flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <img src={def.assetPath} alt={def.name} className="w-4 h-4 object-contain" />
                       <span>{def.shortLabel}</span>
-                      <span className="text-amber-300 font-black tabular-nums">{t.count}</span>
+                      <span className="text-[#F0C56C] font-black tabular-nums">{t.count}</span>
                     </button>
                   );
                 })}
@@ -143,8 +143,8 @@ export function ReactionSelector({
                   onClick={() => setActiveTab(cat.key)}
                   className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all ${
                     activeTab === cat.key
-                      ? 'bg-[#1677FF] text-white shadow'
-                      : 'bg-[#041024] text-slate-300 hover:bg-white/10'
+                      ? 'bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/60 shadow'
+                      : 'bg-[#2A0609] text-[#E8C58E] border border-[#B77B28]/30 hover:bg-[#560D12]'
                   }`}
                 >
                   {cat.badgeEmoji} {cat.label}
@@ -155,8 +155,8 @@ export function ReactionSelector({
                 onClick={() => setActiveTab('DIALOGUES')}
                 className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all ${
                   activeTab === 'DIALOGUES'
-                    ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow'
-                    : 'bg-[#041024] text-amber-300 hover:bg-white/10'
+                    ? 'bg-gradient-to-r from-[#F0C56C] to-[#D99A27] text-[#452016] shadow'
+                    : 'bg-[#2A0609] text-[#F0C56C] border border-[#B77B28]/30 hover:bg-[#560D12]'
                 }`}
               >
                 💬 Dialogues
@@ -164,7 +164,7 @@ export function ReactionSelector({
             </div>
 
             {reactionError && (
-              <div className="px-2.5 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-[10px] font-bold text-rose-200">
+              <div className="px-2.5 py-1.5 rounded-xl bg-[#B51E22]/25 border border-[#B51E22]/60 text-[10px] font-bold text-[#FFF7E6]">
                 {reactionError}
               </div>
             )}
@@ -182,7 +182,7 @@ export function ReactionSelector({
                       whileTap={{ scale: 0.88 }}
                       onClick={() => handleTrigger(r.id)}
                       title={`${r.name} (${r.emoji})`}
-                      className="group p-2 rounded-xl bg-[#041024]/90 hover:bg-[#0d2758] border border-blue-500/20 hover:border-amber-400/60 flex flex-col items-center justify-between gap-1 cursor-pointer relative transition-colors"
+                      className="group p-2 rounded-xl bg-[#2A0609]/95 hover:bg-[#560D12] border border-[#B77B28]/35 hover:border-[#F0C56C] flex flex-col items-center justify-between gap-1 cursor-pointer relative transition-colors"
                     >
                       <img
                         src={r.assetPath}
@@ -190,11 +190,11 @@ export function ReactionSelector({
                         loading="lazy"
                         className="w-10 h-10 object-contain drop-shadow group-hover:scale-105 transition-transform"
                       />
-                      <span className="text-[9px] font-black text-slate-200 leading-tight text-center line-clamp-1">
+                      <span className="text-[9px] font-black text-[#FFF7E6] leading-tight text-center line-clamp-1">
                         {r.shortLabel}
                       </span>
                       {count > 0 && (
-                        <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[8px] font-black tabular-nums shadow">
+                        <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-[#D99A27] text-[#452016] text-[8px] font-black tabular-nums shadow">
                           {count}
                         </span>
                       )}

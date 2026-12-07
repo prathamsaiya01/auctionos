@@ -7,7 +7,7 @@ import { TournamentWizard } from '@/components/tournaments/TournamentWizard';
 
 export default function NewTournamentPage() {
   return (
-    <div className="flex min-h-screen bg-admin-secondary">
+    <div className="flex min-h-screen royal-stage-bg text-[#FFF7E6]">
       <AdminSidebar />
 
       <main className="flex-1 flex flex-col min-w-0">

@@ -27,7 +27,7 @@ export function PublicPosterPreviewModal({
         <button
           onClick={onClose}
           aria-label="Close poster preview"
-          className="absolute -top-3 -right-3 z-20 p-2 rounded-full bg-[#0B2144] border border-blue-500/40 text-white hover:bg-red-600 transition-colors shadow-xl"
+          className="absolute -top-3 -right-3 z-20 p-2 rounded-full bg-[#3B090D] border-2 border-[#D99A27] text-[#FFF7E6] hover:bg-[#B51E22] transition-colors shadow-xl cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>

@@ -503,45 +503,45 @@ export function SharedLiveChat({
 
   return (
     <div
-      className={`rounded-2xl bg-[#05122c]/95 border border-[#126BFF]/40 shadow-2xl overflow-visible text-white flex flex-col ${className}`}
+      className={`rounded-2xl parchment-surface border-2 border-[#B77B28] shadow-2xl overflow-visible text-[#452016] flex flex-col ${className}`}
     >
       {/* Header Strip (Always visible, click toggles collapse when collapsible) */}
       <div
         onClick={() => collapsible && setIsExpanded((prev) => !prev)}
-        className={`px-4 py-3 bg-[#081b41] rounded-t-2xl ${!isExpanded ? 'rounded-b-2xl' : ''} border-b border-blue-500/25 flex items-center justify-between gap-2 ${
-          collapsible ? 'cursor-pointer hover:bg-[#0a214f] transition-colors' : ''
+        className={`px-4 py-3 bg-gradient-to-b from-[#FFF7E6] to-[#F4D79D]/90 rounded-t-2xl ${!isExpanded ? 'rounded-b-2xl' : ''} border-b border-[#B77B28]/45 flex items-center justify-between gap-2 ${
+          collapsible ? 'cursor-pointer hover:brightness-[1.02] transition-all' : ''
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center shrink-0">
-            <MessageSquare className="w-4 h-4 text-sky-300" />
+          <div className="w-8 h-8 rounded-xl bg-[#452016]/10 border border-[#B77B28]/60 flex items-center justify-center shrink-0">
+            <MessageSquare className="w-4 h-4 text-[#8D1619]" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white truncate">
+              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#452016] truncate font-display">
                 Live Auction Chat
               </h3>
               <span
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
                   socketStatus === 'CONNECTED'
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                    ? 'bg-[#075C4C] text-[#FFF7E6]'
+                    : 'bg-[#D99A27] text-[#452016]'
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    socketStatus === 'CONNECTED' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    socketStatus === 'CONNECTED' ? 'bg-emerald-300 animate-pulse' : 'bg-[#452016]'
                   }`}
                 />
                 <span>{socketStatus === 'CONNECTED' ? 'LIVE' : 'SYNC'}</span>
               </span>
               {!isExpanded && unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-[#FF183D] text-white text-[10px] font-black tabular-nums shadow">
+                <span className="px-2 py-0.5 rounded-full bg-[#B51E22] text-[#FFF7E6] text-[10px] font-black tabular-nums shadow">
                   {unreadCount} new
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-slate-400 truncate">
+            <p className="text-[10px] text-[#6E3B1F] truncate">
               {tournamentName || 'Tournament Shared Room'} · Host, Owners &amp; Audience
             </p>
           </div>
@@ -555,8 +555,8 @@ export function SharedLiveChat({
                 onClick={handleToggleChatEnabled}
                 className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all flex items-center gap-1 ${
                   roomState.isChatEnabled
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40 hover:bg-emerald-500/25'
-                    : 'bg-rose-500/20 text-rose-300 border-rose-400/40 hover:bg-rose-500/30'
+                    ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/45 hover:brightness-110'
+                    : 'bg-[#B51E22] text-[#FFF7E6] border-[#F0C56C]/45 hover:brightness-110'
                 }`}
               >
                 {roomState.isChatEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
@@ -568,8 +568,8 @@ export function SharedLiveChat({
                 onClick={handleToggleReactionsEnabled}
                 className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all flex items-center gap-1 ${
                   isReactionsEnabled
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-400/40 hover:bg-amber-500/25'
-                    : 'bg-rose-500/20 text-rose-300 border-rose-400/40 hover:bg-rose-500/30'
+                    ? 'bg-[#D99A27] text-[#452016] border-[#8F5312]/40 hover:brightness-105'
+                    : 'bg-[#B51E22] text-[#FFF7E6] border-[#F0C56C]/45 hover:brightness-110'
                 }`}
               >
                 <Sparkles className="w-3 h-3" />
@@ -580,7 +580,7 @@ export function SharedLiveChat({
                 <button
                   type="button"
                   onClick={() => setShowMutesDrawer((v) => !v)}
-                  className="px-2 py-1 rounded-lg text-[10px] font-black uppercase bg-amber-500/15 text-amber-300 border border-amber-400/40 cursor-pointer"
+                  className="px-2 py-1 rounded-lg text-[10px] font-black uppercase bg-[#D99A27]/25 text-[#6E3B1F] border border-[#B77B28] cursor-pointer"
                 >
                   Muted ({mutedList.length})
                 </button>
@@ -592,10 +592,10 @@ export function SharedLiveChat({
             <button
               type="button"
               onClick={() => setShowGuestModal(true)}
-              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[10px] font-bold text-sky-200 flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#FFFDF7] hover:bg-[#F4D79D]/60 border border-[#B77B28]/60 text-[10px] font-bold text-[#452016] flex items-center gap-1 cursor-pointer"
               title="Change your guest display name"
             >
-              <Edit3 className="w-3 h-3" />
+              <Edit3 className="w-3 h-3 text-[#8D1619]" />
               <span className="max-w-[95px] truncate">{guestSession.displayName}</span>
             </button>
           )}
@@ -605,7 +605,7 @@ export function SharedLiveChat({
               type="button"
               onClick={() => setIsExpanded((prev) => !prev)}
               aria-label={isExpanded ? 'Collapse chat' : 'Expand chat'}
-              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white cursor-pointer"
+              className="p-1.5 rounded-lg bg-[#452016]/10 hover:bg-[#452016]/20 text-[#452016] cursor-pointer"
             >
               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
             </button>
@@ -618,13 +618,13 @@ export function SharedLiveChat({
         <div className="flex flex-col h-[390px] sm:h-[430px] relative">
           {/* Pinned Host Announcement */}
           {roomState.pinnedAnnouncement && !roomState.pinnedAnnouncement.isDeleted && (
-            <div className="px-3.5 py-2 bg-amber-500/15 border-b border-amber-400/30 flex items-start gap-2 text-xs">
-              <Pin className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+            <div className="px-3.5 py-2 bg-[#D99A27]/20 border-b border-[#B77B28]/40 flex items-start gap-2 text-xs">
+              <Pin className="w-3.5 h-3.5 text-[#8D1619] shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 block">
+                <span className="text-[9px] font-black uppercase tracking-wider text-[#8D1619] block">
                   Pinned Host Announcement · {roomState.pinnedAnnouncement.senderName}
                 </span>
-                <p className="text-xs text-amber-100 font-semibold break-words">
+                <p className="text-xs text-[#452016] font-semibold break-words">
                   {roomState.pinnedAnnouncement.message}
                 </p>
               </div>
@@ -633,17 +633,17 @@ export function SharedLiveChat({
 
           {/* Muted Participants Drawer (Host Only) */}
           {mode === 'HOST' && showMutesDrawer && mutedList.length > 0 && (
-            <div className="px-3.5 py-2 bg-slate-950/90 border-b border-white/10 space-y-1.5 max-h-28 overflow-y-auto">
-              <span className="text-[9px] font-black uppercase text-amber-300 block">
+            <div className="px-3.5 py-2 bg-[#3B090D] text-[#FFF7E6] border-b border-[#B77B28]/40 space-y-1.5 max-h-28 overflow-y-auto">
+              <span className="text-[9px] font-black uppercase text-[#F0C56C] block">
                 Active Mutes ({mutedList.length})
               </span>
               {mutedList.map((m) => (
                 <div key={m.id} className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 truncate">{m.targetDisplayName}</span>
+                  <span className="text-[#FFF7E6] truncate">{m.targetDisplayName}</span>
                   <button
                     type="button"
                     onClick={() => handleUnmute(m.id)}
-                    className="px-2 py-0.5 rounded bg-emerald-600/30 text-emerald-300 text-[10px] font-black uppercase cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[10px] font-black uppercase cursor-pointer"
                   >
                     Unmute
                   </button>
@@ -656,7 +656,7 @@ export function SharedLiveChat({
           <div
             ref={listRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#030c20]/90"
+            className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#FFFDF7]"
           >
             {hasMore && (
               <div className="text-center pb-1">
@@ -664,7 +664,7 @@ export function SharedLiveChat({
                   type="button"
                   disabled={loadingOlder}
                   onClick={handleLoadOlder}
-                  className="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-[10px] font-black uppercase tracking-wider text-sky-300 cursor-pointer"
+                  className="px-3 py-1 rounded-full bg-[#FFF7E6] hover:bg-[#F4D79D]/60 border border-[#B77B28]/60 text-[10px] font-black uppercase tracking-wider text-[#8D1619] cursor-pointer"
                 >
                   {loadingOlder ? 'Loading history...' : 'Load older messages'}
                 </button>
@@ -672,10 +672,10 @@ export function SharedLiveChat({
             )}
 
             {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                <MessageSquare className="w-9 h-9 text-sky-400/50 mb-2" />
-                <p className="text-xs font-bold text-slate-300">No messages yet in this room</p>
-                <p className="text-[11px] text-slate-500 mt-1">
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#6E3B1F]">
+                <MessageSquare className="w-9 h-9 text-[#B77B28] mb-2 opacity-70" />
+                <p className="text-xs font-bold text-[#452016]">No messages yet in this room</p>
+                <p className="text-[11px] text-[#6E3B1F] mt-1">
                   Live auction events and conversation from Host, Owners &amp; Audience appear here.
                 </p>
               </div>
@@ -692,23 +692,23 @@ export function SharedLiveChat({
                       key={msg.id}
                       className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 ${
                         isSold
-                          ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-100'
+                          ? 'bg-[#075C4C]/12 border-[#075C4C]/40 text-[#073D35]'
                           : isUnsold
-                            ? 'bg-slate-800/70 border-slate-600/40 text-slate-200'
+                            ? 'bg-[#F4D79D]/40 border-[#B77B28]/40 text-[#6E3B1F]'
                             : isReversed
-                              ? 'bg-rose-500/15 border-rose-400/40 text-rose-100'
+                              ? 'bg-[#B51E22]/12 border-[#B51E22]/40 text-[#8D1619]'
                               : isStarted
-                                ? 'bg-amber-500/15 border-amber-400/40 text-amber-100'
-                                : 'bg-blue-500/10 border-blue-400/25 text-sky-100'
+                                ? 'bg-[#D99A27]/20 border-[#B77B28]/50 text-[#452016]'
+                                : 'bg-[#FFF7E6] border-[#B77B28]/40 text-[#452016]'
                       }`}
                     >
                       <div className="mt-0.5 shrink-0">
                         {isSold ? (
-                          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                          <Sparkles className="w-3.5 h-3.5 text-[#075C4C]" />
                         ) : isStarted ? (
-                          <Radio className="w-3.5 h-3.5 text-amber-300" />
+                          <Radio className="w-3.5 h-3.5 text-[#8D1619]" />
                         ) : (
-                          <Gavel className="w-3.5 h-3.5 text-sky-300" />
+                          <Gavel className="w-3.5 h-3.5 text-[#B77B28]" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -716,7 +716,7 @@ export function SharedLiveChat({
                           <span className="text-[9px] font-black uppercase tracking-wider opacity-80">
                             {msg.eventType?.replace(/_/g, ' ') || 'SYSTEM EVENT'}
                           </span>
-                          <span className="text-[9px] font-mono opacity-60 shrink-0">
+                          <span className="text-[9px] font-mono opacity-65 shrink-0">
                             {formatTime(msg.createdAt)}
                           </span>
                         </div>
@@ -737,26 +737,26 @@ export function SharedLiveChat({
                     key={msg.id}
                     className={`group p-2.5 rounded-2xl border transition-colors ${
                       isAnnouncement
-                        ? 'bg-amber-500/15 border-amber-400/40'
+                        ? 'bg-[#D99A27]/20 border-[#B77B28]'
                         : isHostMsg
-                          ? 'bg-red-950/35 border-red-400/30'
+                          ? 'bg-[#B51E22]/10 border-[#B51E22]/35'
                           : isOwnerMsg
-                            ? 'bg-blue-950/50 border-blue-400/30'
-                            : 'bg-[#07193b]/80 border-white/10'
+                            ? 'bg-[#075C4C]/10 border-[#075C4C]/30'
+                            : 'bg-[#FFF7E6]/80 border-[#B77B28]/30'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <span className="text-xs font-black text-white truncate max-w-[140px]">
+                        <span className="text-xs font-black text-[#452016] truncate max-w-[140px]">
                           {msg.senderName}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
                             isHostMsg
-                              ? 'bg-[#FF183D] text-white'
+                              ? 'bg-[#B51E22] text-[#FFF7E6]'
                               : isOwnerMsg
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                                : 'bg-white/10 text-sky-300'
+                                ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                : 'bg-[#F4D79D] text-[#452016]'
                           }`}
                         >
                           {isHostMsg
@@ -766,14 +766,14 @@ export function SharedLiveChat({
                               : 'Audience'}
                         </span>
                         {isAnnouncement && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#D99A27] text-[#452016] text-[9px] font-black uppercase">
                             Announcement
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[9px] font-mono text-slate-400">
+                        <span className="text-[9px] font-mono text-[#8F5312]">
                           {formatTime(msg.createdAt)}
                         </span>
 
@@ -783,7 +783,7 @@ export function SharedLiveChat({
                               type="button"
                               onClick={() => handleDeleteMessage(msg.id)}
                               title="Delete message"
-                              className="p-1 rounded hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 cursor-pointer"
+                              className="p-1 rounded hover:bg-[#B51E22]/20 text-[#8F5312] hover:text-[#8D1619] cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -792,7 +792,7 @@ export function SharedLiveChat({
                                 type="button"
                                 onClick={() => handleMuteSender(msg)}
                                 title={`Mute ${msg.senderName}`}
-                                className="p-1 rounded hover:bg-amber-500/25 text-slate-400 hover:text-amber-300 cursor-pointer"
+                                className="p-1 rounded hover:bg-[#D99A27]/30 text-[#8F5312] hover:text-[#452016] cursor-pointer"
                               >
                                 <VolumeX className="w-3 h-3" />
                               </button>
@@ -802,7 +802,7 @@ export function SharedLiveChat({
                       </div>
                     </div>
 
-                    <p className="text-xs text-slate-100 leading-relaxed break-words">
+                    <p className="text-xs text-[#452016] leading-relaxed break-words">
                       {msg.message}
                     </p>
                   </div>
@@ -816,7 +816,7 @@ export function SharedLiveChat({
             <button
               type="button"
               onClick={() => scrollToBottom(true)}
-              className="absolute bottom-20 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-[#1677FF] hover:bg-blue-500 text-white text-[10px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1.5 cursor-pointer z-20"
+              className="absolute bottom-20 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1.5 cursor-pointer z-20"
             >
               <span>New messages ({unreadCount})</span>
               <ChevronDown className="w-3 h-3" />
@@ -825,12 +825,12 @@ export function SharedLiveChat({
 
           {/* Error Feedback Banner */}
           {chatError && (
-            <div className="px-3.5 py-2 bg-rose-500/20 border-t border-rose-400/40 text-[11px] font-bold text-rose-200 flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2 bg-[#B51E22]/15 border-t border-[#B51E22]/40 text-[11px] font-bold text-[#8D1619] flex items-center justify-between gap-2">
               <span className="truncate">{chatError}</span>
               <button
                 type="button"
                 onClick={() => setChatError(null)}
-                className="text-rose-200 hover:text-white font-black cursor-pointer"
+                className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
               >
                 Dismiss
               </button>
@@ -838,16 +838,16 @@ export function SharedLiveChat({
           )}
 
           {/* Bottom Composer / Guest Name Prompt */}
-          <div className="p-3 bg-[#061638] rounded-b-2xl border-t border-blue-500/25 relative space-y-2">
+          <div className="p-3 bg-[#FFF7E6] rounded-b-2xl border-t border-[#B77B28]/45 relative space-y-2">
             {!isReactionsEnabled && (
-              <div className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/70 text-[10px] font-bold text-slate-300">
+              <div className="px-2.5 py-1 rounded-lg bg-[#F4D79D]/50 border border-[#B77B28]/40 text-[10px] font-bold text-[#6E3B1F]">
                 Reactions are currently disabled.
               </div>
             )}
 
             {needsGuestIdentity ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-xl bg-blue-500/10 border border-blue-400/30">
-                <div className="text-xs text-sky-200 font-semibold">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/55">
+                <div className="text-xs text-[#452016] font-semibold">
                   {roomState.isChatEnabled
                     ? 'Enter your name to participate in live reactions & chat as an Audience Guest.'
                     : 'Chat has been disabled by the host.'}
@@ -860,7 +860,7 @@ export function SharedLiveChat({
                     <button
                       type="button"
                       onClick={() => setShowGuestModal(true)}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#1677FF] to-blue-500 hover:from-blue-600 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 text-[#FFF7E6] text-xs font-black uppercase tracking-wider shrink-0 cursor-pointer shadow"
                     >
                       Join as Guest
                     </button>
@@ -869,20 +869,20 @@ export function SharedLiveChat({
               </div>
             ) : !roomState.isChatEnabled && (mode !== 'HOST' || !asAnnouncement) ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl">
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-[#8D1619] bg-[#B51E22]/10 border border-[#B51E22]/30 rounded-xl">
                   <span>Chat has been disabled by the host.</span>
                   {isReactionsEnabled && (
                     <ReactionSelector tournamentId={tournamentId} onReact={handleSendReaction} />
                   )}
                 </div>
                 {mode === 'HOST' && (
-                  <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-300 cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#6E3B1F] cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={asAnnouncement}
                       onChange={(e) => setAsAnnouncement(e.target.checked)}
                     />
-                    <Megaphone className="w-3 h-3" />
+                    <Megaphone className="w-3 h-3 text-[#8D1619]" />
                     <span>Enable Pinned Host Announcement mode to post while chat is off</span>
                   </label>
                 )}
@@ -890,7 +890,7 @@ export function SharedLiveChat({
             ) : (
               <form onSubmit={handleSendMessage} className="space-y-2">
                 {mode === 'HOST' && (
-                  <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-300 cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#8D1619] cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={asAnnouncement}
@@ -917,19 +917,19 @@ export function SharedLiveChat({
                           : 'Message all owners & audience...'
                         : 'Share your message in the tournament room...'
                     }
-                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#030c20] border border-blue-500/30 focus:border-[#1677FF] focus:outline-none text-xs text-white placeholder-slate-500"
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 focus:border-[#8D1619] focus:outline-none text-xs text-[#452016] placeholder-[#8F5312]/60"
                   />
                   <button
                     type="submit"
                     disabled={sending || !draft.trim()}
-                    className="px-3.5 py-2 rounded-xl bg-[#1677FF] hover:bg-blue-500 disabled:opacity-45 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 disabled:opacity-45 text-[#FFF7E6] text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer shadow"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Send</span>
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <div className="flex items-center justify-between text-[10px] text-[#6E3B1F]">
                   <span>
                     {mode === 'HOST'
                       ? 'Posting as Host Moderator'

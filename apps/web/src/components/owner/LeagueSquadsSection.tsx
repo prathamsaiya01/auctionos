@@ -29,16 +29,16 @@ export function LeagueSquadsSection({
   return (
     <div className="space-y-5 animate-fade-in my-3">
       {/* Header Banner */}
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-blue-500/20 mb-5">
+      <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#B77B28]/35 mb-5">
           <div>
-            <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-[9px] font-black uppercase tracking-wider text-sky-300">
+            <span className="px-2 py-0.5 rounded-md bg-[#560D12] border border-[#B77B28]/50 text-[9px] font-black uppercase tracking-wider text-[#F0C56C]">
               LEAGUE INTELLIGENCE • ALL PARTICIPATING FRANCHISES
             </span>
-            <h3 className="text-lg font-black text-white uppercase tracking-tight mt-1">
+            <h3 className="text-lg font-black text-[#452016] uppercase tracking-tight mt-1 font-display">
               League Franchise Squads ({teams.length})
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6E3B1F]">
               Inspect every competitor&apos;s public squad composition, acquired players, and purse standing.
             </p>
           </div>
@@ -51,14 +51,14 @@ export function LeagueSquadsSection({
             return (
               <div
                 key={team.id}
-                className={`rounded-3xl p-5 border flex flex-col justify-between space-y-4 transition-all ${
+                className={`rounded-3xl p-5 border-2 flex flex-col justify-between space-y-4 transition-all bg-[#FFFDF7] shadow-md ${
                   isMine
-                    ? 'bg-[#081f4d] border-emerald-400/50 shadow-xl'
-                    : 'bg-[#030d22]/90 border-blue-500/25 hover:border-[#126BFF]'
+                    ? 'border-[#075C4C]'
+                    : 'border-[#B77B28]/65 hover:border-[#8D1619]'
                 }`}
               >
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-blue-500/15">
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#B77B28]/30">
                     <div className="flex items-center gap-3 min-w-0">
                       <TeamShield
                         abbreviation={team.abbreviation}
@@ -68,26 +68,26 @@ export function LeagueSquadsSection({
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <h4 className="font-black text-base text-white truncate uppercase">
+                          <h4 className="font-black text-base text-[#452016] truncate uppercase font-display">
                             {team.name}
                           </h4>
                           {isMine && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-black text-emerald-300 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-[#075C4C] border border-[#F0C56C]/45 text-[9px] font-black text-[#FFF7E6] shrink-0">
                               MY TEAM
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-mono font-bold text-sky-400">
+                        <span className="text-xs font-mono font-bold text-[#8D1619]">
                           {team.abbreviation} • {team.squadCount} / {team.maxSquadLimit} Players
                         </span>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-[9px] uppercase font-black text-slate-400 block">
+                      <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">
                         Remaining
                       </span>
-                      <span className="text-lg font-black text-emerald-400 tabular-nums">
+                      <span className="text-lg font-black text-[#075C4C] tabular-nums">
                         ₹{team.remainingPurse.toLocaleString()}
                       </span>
                     </div>
@@ -95,27 +95,27 @@ export function LeagueSquadsSection({
 
                   {/* Role Composition Pills */}
                   <div className="grid grid-cols-4 gap-2 text-center">
-                    <div className="p-2 rounded-xl bg-[#061638] border border-blue-500/20">
-                      <span className="text-[9px] font-black text-slate-400 block">BAT</span>
-                      <span className="text-sm font-black text-white">
+                    <div className="p-2 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
+                      <span className="text-[9px] font-black text-[#6E3B1F] block">BAT</span>
+                      <span className="text-sm font-black text-[#452016]">
                         {team.squadComposition.batsmen}
                       </span>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#061638] border border-blue-500/20">
-                      <span className="text-[9px] font-black text-slate-400 block">BWL</span>
-                      <span className="text-sm font-black text-white">
+                    <div className="p-2 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
+                      <span className="text-[9px] font-black text-[#6E3B1F] block">BWL</span>
+                      <span className="text-sm font-black text-[#452016]">
                         {team.squadComposition.bowlers}
                       </span>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#061638] border border-blue-500/20">
-                      <span className="text-[9px] font-black text-slate-400 block">ALL-R</span>
-                      <span className="text-sm font-black text-white">
+                    <div className="p-2 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
+                      <span className="text-[9px] font-black text-[#6E3B1F] block">ALL-R</span>
+                      <span className="text-sm font-black text-[#452016]">
                         {team.squadComposition.allRounders}
                       </span>
                     </div>
-                    <div className="p-2 rounded-xl bg-[#061638] border border-blue-500/20">
-                      <span className="text-[9px] font-black text-slate-400 block">WK</span>
-                      <span className="text-sm font-black text-white">
+                    <div className="p-2 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
+                      <span className="text-[9px] font-black text-[#6E3B1F] block">WK</span>
+                      <span className="text-sm font-black text-[#452016]">
                         {team.squadComposition.wicketKeepers}
                       </span>
                     </div>
@@ -123,14 +123,14 @@ export function LeagueSquadsSection({
 
                   {/* Top Recent Signings Preview */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-slate-400">
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-[#6E3B1F]">
                       <span>Acquired Players ({team.squadCount})</span>
-                      <span className="text-[#F5C65A]">
+                      <span className="text-[#8D1619]">
                         Spent: ₹{team.spentPurse.toLocaleString()} ({team.spendingPercent}%)
                       </span>
                     </div>
                     {team.purchases.length === 0 ? (
-                      <p className="text-xs text-slate-500 italic py-2">
+                      <p className="text-xs text-[#8F5312] italic py-2">
                         No acquisitions completed yet.
                       </p>
                     ) : (
@@ -138,18 +138,18 @@ export function LeagueSquadsSection({
                         {team.purchases.slice(0, 3).map((pur: any) => (
                           <div
                             key={pur.id}
-                            className="px-3 py-1.5 rounded-xl bg-[#061638] border border-blue-500/15 flex items-center justify-between text-xs"
+                            className="px-3 py-1.5 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/40 flex items-center justify-between text-xs"
                           >
-                            <span className="font-bold text-white truncate">
+                            <span className="font-bold text-[#452016] truncate">
                               {pur.player?.fullName}
                             </span>
-                            <span className="font-mono font-black text-emerald-400 shrink-0">
+                            <span className="font-mono font-black text-[#075C4C] shrink-0">
                               ₹{Number(pur.purchasePrice).toLocaleString()}
                             </span>
                           </div>
                         ))}
                         {team.purchases.length > 3 && (
-                          <p className="text-[10px] text-sky-300 font-bold text-center">
+                          <p className="text-[10px] text-[#8D1619] font-bold text-center">
                             +{team.purchases.length - 3} more players in full squad view
                           </p>
                         )}
@@ -164,7 +164,7 @@ export function LeagueSquadsSection({
                     setRoleFilter('ALL');
                     onOpenTeamModal(team);
                   }}
-                  className="w-full py-2.5 bg-[#126BFF] hover:bg-blue-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 text-[#FFF7E6] rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shadow"
                 >
                   <Eye className="w-4 h-4" />
                   <span>Inspect Full Squad &amp; Compare</span>
@@ -178,17 +178,17 @@ export function LeagueSquadsSection({
       {/* Shared Public Franchise Squad Modal (with Cross-Franchise Comparison Switcher) */}
       {selectedTeamModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C0407]/85 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => onOpenTeamModal(null)}
         >
           <div
-            className="bg-[#0B2144] border border-blue-500/35 rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl text-left space-y-5 relative max-h-[90vh] flex flex-col"
+            className="bg-[#3B090D] border-2 border-[#B77B28] rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl text-left space-y-5 relative max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => onOpenTeamModal(null)}
               aria-label="Close squad inspector"
-              className="absolute right-5 top-5 text-[#AFC4E4] hover:text-white transition-colors p-1.5 rounded-xl bg-[#06152F]/80 border border-blue-500/20 cursor-pointer"
+              className="absolute right-5 top-5 text-[#E8C58E] hover:text-white transition-colors p-1.5 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -206,13 +206,13 @@ export function LeagueSquadsSection({
                     }}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider shrink-0 transition-all flex items-center gap-1.5 border cursor-pointer ${
                       t.id === selectedTeamModal.id
-                        ? 'bg-[#1677FF] text-white border-blue-400 shadow-md'
-                        : 'bg-[#06152F]/80 text-[#AFC4E4] hover:text-white border-blue-500/20'
+                        ? 'bg-[#B51E22] text-[#FFF7E6] border-[#F0C56C]/70 shadow-md'
+                        : 'bg-[#2A0609] text-[#E8C58E] hover:text-white border-[#B77B28]/40'
                     }`}
                   >
                     <span
                       className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: t.color || '#1677FF' }}
+                      style={{ backgroundColor: t.color || '#D99A27' }}
                     />
                     <span>{t.abbreviation}</span>
                     {t.id === myTeamId && <span className="text-[9px] text-emerald-300">(YOU)</span>}
@@ -222,7 +222,7 @@ export function LeagueSquadsSection({
             )}
 
             {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-blue-500/20">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/35">
               <div className="flex items-center gap-3.5">
                 <TeamShield
                   abbreviation={selectedTeamModal.abbreviation}
@@ -231,25 +231,25 @@ export function LeagueSquadsSection({
                 />
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-xl font-black text-white">{selectedTeamModal.name}</h3>
+                    <h3 className="text-xl font-black text-[#FFF7E6] font-display uppercase">{selectedTeamModal.name}</h3>
                     {selectedTeamModal.id === myTeamId && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                      <span className="px-2 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase">
                         MY FRANCHISE
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#AFC4E4] flex items-center gap-1.5 mt-0.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-sky-400" />
+                  <p className="text-xs text-[#E8C58E] flex items-center gap-1.5 mt-0.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#F0C56C]" />
                     <span>Public Tournament Squad View • No private data exposed</span>
                   </p>
                 </div>
               </div>
 
-              <div className="bg-[#06152F] px-4 py-2.5 rounded-2xl border border-blue-500/20 text-right shrink-0">
-                <span className="text-[10px] font-bold uppercase text-[#AFC4E4] block">
+              <div className="bg-[#2A0609] px-4 py-2.5 rounded-2xl border border-[#B77B28]/45 text-right shrink-0">
+                <span className="text-[10px] font-bold uppercase text-[#E8C58E] block">
                   Squad Size
                 </span>
-                <span className="text-lg font-black text-[#F5C65A]">
+                <span className="text-lg font-black text-[#F0C56C]">
                   {selectedTeamModal.squadCount} / {selectedTeamModal.maxSquadLimit} Players
                 </span>
               </div>
@@ -257,27 +257,27 @@ export function LeagueSquadsSection({
 
             {/* Purse & Composition Summary */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="bg-[#06152F] p-3 rounded-2xl border border-blue-500/15">
-                <span className="text-[10px] font-bold uppercase text-[#AFC4E4] block">
+              <div className="bg-[#560D12]/90 p-3 rounded-2xl border border-[#B77B28]/45">
+                <span className="text-[10px] font-bold uppercase text-[#E8C58E] block">
                   Initial Purse
                 </span>
-                <span className="text-sm sm:text-base font-black text-white tabular-nums">
+                <span className="text-sm sm:text-base font-black text-[#FFF7E6] tabular-nums">
                   ₹{selectedTeamModal.initialPurse.toLocaleString()}
                 </span>
               </div>
-              <div className="bg-[#06152F] p-3 rounded-2xl border border-blue-500/15">
-                <span className="text-[10px] font-bold uppercase text-[#AFC4E4] block">
+              <div className="bg-[#560D12]/90 p-3 rounded-2xl border border-[#B77B28]/45">
+                <span className="text-[10px] font-bold uppercase text-[#E8C58E] block">
                   Total Spent ({selectedTeamModal.spendingPercent}%)
                 </span>
-                <span className="text-sm sm:text-base font-black text-[#F5C65A] tabular-nums">
+                <span className="text-sm sm:text-base font-black text-[#F0C56C] tabular-nums">
                   ₹{selectedTeamModal.spentPurse.toLocaleString()}
                 </span>
               </div>
-              <div className="bg-[#06152F] p-3 rounded-2xl border border-blue-500/15">
-                <span className="text-[10px] font-bold uppercase text-[#AFC4E4] block">
+              <div className="bg-[#560D12]/90 p-3 rounded-2xl border border-[#B77B28]/45">
+                <span className="text-[10px] font-bold uppercase text-[#E8C58E] block">
                   Remaining Purse
                 </span>
-                <span className="text-sm sm:text-base font-black text-emerald-400 tabular-nums">
+                <span className="text-sm sm:text-base font-black text-emerald-300 tabular-nums">
                   ₹{selectedTeamModal.remainingPurse.toLocaleString()}
                 </span>
               </div>
@@ -298,8 +298,8 @@ export function LeagueSquadsSection({
                   onClick={() => setRoleFilter(tab.id)}
                   className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
                     roleFilter === tab.id
-                      ? 'bg-[#1677FF] text-white'
-                      : 'bg-[#06152F] text-[#AFC4E4] hover:text-white border border-blue-500/15'
+                      ? 'bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/60'
+                      : 'bg-[#2A0609] text-[#E8C58E] hover:text-white border border-[#B77B28]/40'
                   }`}
                 >
                   {tab.label}
@@ -314,10 +314,10 @@ export function LeagueSquadsSection({
                   {filteredPurchases.map((pur: any) => (
                     <div
                       key={pur.id}
-                      className="p-3 bg-[#06152F] rounded-2xl border border-blue-500/15 flex items-center justify-between gap-3"
+                      className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-[#0B2144] border border-blue-500/30 overflow-hidden shrink-0 flex items-center justify-center font-bold text-white text-sm">
+                        <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
                           {pur.player?.photoUrl ? (
                             <img
                               src={pur.player.photoUrl}
@@ -329,15 +329,15 @@ export function LeagueSquadsSection({
                           )}
                         </div>
                         <div className="min-w-0">
-                          <span className="font-black text-white text-xs block truncate">
+                          <span className="font-black text-[#FFF7E6] text-xs block truncate">
                             {pur.player?.fullName}
                           </span>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] font-bold text-[#AFC4E4] uppercase">
+                            <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
                               {String(pur.player?.role || '').replace(/_/g, ' ')}
                             </span>
                             {pur.player?.playerCategory && (
-                              <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 text-[9px] font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
                                 {pur.player.playerCategory}
                               </span>
                             )}
@@ -345,10 +345,10 @@ export function LeagueSquadsSection({
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className="text-[9px] text-gray-400 uppercase font-bold block">
+                        <span className="text-[9px] text-[#E8C58E] uppercase font-bold block">
                           Paid
                         </span>
-                        <span className="font-mono font-black text-emerald-400 text-xs tabular-nums">
+                        <span className="font-mono font-black text-emerald-300 text-xs tabular-nums">
                           ₹{Number(pur.purchasePrice).toLocaleString()}
                         </span>
                       </div>
@@ -356,8 +356,8 @@ export function LeagueSquadsSection({
                   ))}
                 </div>
               ) : (
-                <div className="p-8 text-center text-xs text-slate-400 bg-[#06152F] rounded-2xl border border-blue-500/15 flex flex-col items-center gap-2">
-                  <Users className="w-7 h-7 text-blue-400/50" />
+                <div className="p-8 text-center text-xs text-[#E8C58E] bg-[#560D12]/70 rounded-2xl border border-[#B77B28]/35 flex flex-col items-center gap-2">
+                  <Users className="w-7 h-7 text-[#F0C56C]/70" />
                   <span>
                     {selectedTeamModal.purchases.length === 0
                       ? 'This franchise has not acquired any players yet.'
@@ -367,15 +367,15 @@ export function LeagueSquadsSection({
               )}
             </div>
 
-            <div className="pt-2 border-t border-blue-500/15 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#AFC4E4] flex items-center gap-1.5">
-                <Wallet className="w-3.5 h-3.5 text-[#F5C65A]" />
+            <div className="pt-2 border-t border-[#B77B28]/30 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-[#E8C58E] flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-[#F0C56C]" />
                 <span>Synced with live auction ledger</span>
               </span>
               <button
                 type="button"
                 onClick={() => onOpenTeamModal(null)}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase rounded-xl transition-colors cursor-pointer"
+                className="px-6 py-2.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 text-[#FFF7E6] font-bold text-xs uppercase rounded-xl transition-all cursor-pointer"
               >
                 Close
               </button>

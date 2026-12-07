@@ -145,7 +145,7 @@ export default function TeamsPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-admin-secondary">
+    <div className="flex min-h-screen royal-stage-bg text-[#FFF7E6]">
       <AdminSidebar tournamentId={tournamentId} />
 
       <main className="flex-1 flex flex-col min-w-0">
@@ -167,46 +167,46 @@ export default function TeamsPage() {
         <div className="p-4 sm:p-8 space-y-6">
           {/* Top Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Franchise Teams</span>
-                <p className="text-2xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">{metrics.totalTeams}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Franchise Teams</span>
+                <p className="text-2xl font-black text-[#452016] tracking-tight mt-0.5 tabular-nums">{metrics.totalTeams}</p>
               </div>
-              <div className="p-2.5 bg-brand-50 text-brand-600 rounded-xl">
+              <div className="p-2.5 bg-[#B51E22]/10 text-[#8D1619] rounded-xl border border-[#B51E22]/25">
                 <Trophy className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Total Purse Budget</span>
-                <p className="text-xl font-black text-admin-text tracking-tight mt-0.5 tabular-nums">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Total Purse Budget</span>
+                <p className="text-xl font-black text-[#452016] tracking-tight mt-0.5 tabular-nums">
                   ₹{metrics.totalAllocated.toLocaleString()}
                 </p>
               </div>
-              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+              <div className="p-2.5 bg-[#D99A27]/20 text-[#8F5312] rounded-xl border border-[#B77B28]/35">
                 <Wallet className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Total Spent</span>
-                <p className="text-xl font-black text-rose-600 tracking-tight mt-0.5 tabular-nums">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Total Spent</span>
+                <p className="text-xl font-black text-[#8D1619] tracking-tight mt-0.5 tabular-nums">
                   ₹{metrics.totalSpent.toLocaleString()}
                 </p>
               </div>
-              <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl">
+              <div className="p-2.5 bg-[#B51E22]/10 text-[#8D1619] rounded-xl border border-[#B51E22]/25">
                 <TrendingDown className="w-5 h-5" />
               </div>
             </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-admin-border/80 shadow-xs flex items-center justify-between">
+            <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Players Acquired</span>
-                <p className="text-2xl font-black text-emerald-600 tracking-tight mt-0.5 tabular-nums">{metrics.totalPlayersAcquired}</p>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Players Acquired</span>
+                <p className="text-2xl font-black text-[#075C4C] tracking-tight mt-0.5 tabular-nums">{metrics.totalPlayersAcquired}</p>
               </div>
-              <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">
+              <div className="p-2.5 bg-[#075C4C]/12 text-[#075C4C] rounded-xl border border-[#075C4C]/25">
                 <UserCheck className="w-5 h-5" />
               </div>
             </div>
@@ -238,19 +238,19 @@ export default function TeamsPage() {
                 return (
                   <div
                     key={team.id}
-                    className="bg-white rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                    className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden"
                   >
                     <div>
                       {/* Color Header Banner */}
                       <div
                         className="p-5 text-white flex items-center justify-between relative overflow-hidden"
-                        style={{ backgroundColor: team.color || '#2563EB' }}
+                        style={{ backgroundColor: team.color || '#8D1619' }}
                       >
                         <div className="flex items-center gap-3.5 z-10">
                           <TeamShield abbreviation={team.abbreviation} color={team.color} size="md" />
                           <div>
-                            <h3 className="font-black text-white text-lg tracking-tight leading-tight">{team.name}</h3>
-                            <span className="text-[11px] font-bold text-white/80 uppercase tracking-widest">
+                            <h3 className="font-black text-white text-lg tracking-tight leading-tight font-display uppercase">{team.name}</h3>
+                            <span className="text-[11px] font-bold text-white/85 uppercase tracking-widest">
                               {team.abbreviation} Franchise
                             </span>
                           </div>
@@ -266,7 +266,7 @@ export default function TeamsPage() {
                               setOwnerPhone('');
                               setShowInviteModal(true);
                             }}
-                            className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/25 shadow-2xs backdrop-blur-xs"
+                            className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/25 shadow-2xs backdrop-blur-xs cursor-pointer"
                             title="Invite Team Owner"
                           >
                             <UserPlus className="w-3.5 h-3.5" />
@@ -283,15 +283,15 @@ export default function TeamsPage() {
                         {/* Purse Gauge Bar */}
                         <div>
                           <div className="flex items-center justify-between text-xs mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-admin-muted">Purse Utilization</span>
-                            <span className="font-black text-admin-text tabular-nums">{spentPct}% Spent</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Purse Utilization</span>
+                            <span className="font-black text-[#452016] tabular-nums">{spentPct}% Spent</span>
                           </div>
-                          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="w-full h-2.5 bg-[#EBD29D] rounded-full overflow-hidden border border-[#B77B28]/40">
                             <div
                               className="h-full rounded-full transition-all duration-500"
                               style={{
                                 width: `${spentPct}%`,
-                                backgroundColor: team.color || '#2563EB'
+                                backgroundColor: team.color || '#8D1619'
                               }}
                             />
                           </div>
@@ -299,19 +299,19 @@ export default function TeamsPage() {
 
                         {/* Purse Metrics Cards */}
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="bg-slate-50 p-3 rounded-2xl border border-admin-border/80">
-                            <span className="text-[10px] font-bold text-admin-muted uppercase tracking-wider block">
+                          <div className="bg-[#FFFDF7] p-3 rounded-2xl border border-[#B77B28]/45 shadow-inner">
+                            <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
                               Remaining Purse
                             </span>
-                            <span className="text-base font-black text-emerald-600 tabular-nums">
+                            <span className="text-base font-black text-[#075C4C] tabular-nums">
                               ₹{Number(team.remainingPurse).toLocaleString()}
                             </span>
                           </div>
-                          <div className="bg-slate-50 p-3 rounded-2xl border border-admin-border/80">
-                            <span className="text-[10px] font-bold text-admin-muted uppercase tracking-wider block">
+                          <div className="bg-[#FFFDF7] p-3 rounded-2xl border border-[#B77B28]/45 shadow-inner">
+                            <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
                               Purse Spent
                             </span>
-                            <span className="text-base font-black text-rose-600 tabular-nums">
+                            <span className="text-base font-black text-[#8D1619] tabular-nums">
                               ₹{Number(team.spentPurse || 0).toLocaleString()}
                             </span>
                           </div>
@@ -319,25 +319,25 @@ export default function TeamsPage() {
 
                         {/* Owner Section */}
                         <div>
-                          <span className="text-[10px] font-bold text-admin-muted uppercase tracking-wider block mb-1.5">
+                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block mb-1.5">
                             Authorized Owner
                           </span>
                           {owner ? (
-                            <div className="flex items-center justify-between p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200/80">
+                            <div className="flex items-center justify-between p-3 bg-[#075C4C]/10 rounded-2xl border border-[#075C4C]/35">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center text-xs">
+                                <div className="w-8 h-8 rounded-xl bg-[#075C4C] text-[#FFF7E6] font-bold flex items-center justify-center text-xs">
                                   {owner.fullName.charAt(0)}
                                 </div>
                                 <div>
-                                  <p className="font-bold text-emerald-950 text-xs">{owner.fullName}</p>
-                                  <p className="text-[10px] text-emerald-700 truncate max-w-[170px]">{owner.email}</p>
+                                  <p className="font-bold text-[#073D35] text-xs">{owner.fullName}</p>
+                                  <p className="text-[10px] text-[#075C4C] truncate max-w-[170px]">{owner.email}</p>
                                 </div>
                               </div>
-                              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <ShieldCheck className="w-4 h-4 text-[#075C4C] shrink-0" />
                             </div>
                           ) : (
-                            <div className="flex items-center justify-between p-3 bg-amber-50/70 rounded-2xl border border-amber-200/80">
-                              <div className="text-[11px] text-amber-900 font-semibold">
+                            <div className="flex items-center justify-between p-3 bg-[#D99A27]/15 rounded-2xl border border-[#B77B28]/45">
+                              <div className="text-[11px] text-[#452016] font-semibold">
                                 No owner onboarded yet.
                               </div>
                               <button
@@ -346,7 +346,7 @@ export default function TeamsPage() {
                                   setGeneratedInvite(null);
                                   setShowInviteModal(true);
                                 }}
-                                className="text-[11px] font-bold text-amber-800 underline hover:text-amber-900"
+                                className="text-[11px] font-black text-[#8D1619] underline hover:text-[#452016] cursor-pointer"
                               >
                                 Send Link
                               </button>
@@ -357,17 +357,17 @@ export default function TeamsPage() {
                     </div>
 
                     {/* Squad Footer with Roster Drawer Trigger */}
-                    <div className="p-4 bg-slate-50/80 border-t border-admin-border flex items-center justify-between">
+                    <div className="p-4 bg-[#F4D79D]/35 border-t border-[#B77B28]/35 flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-admin-muted" />
-                        <span className="text-xs font-bold text-admin-text tabular-nums">
+                        <Users className="w-4 h-4 text-[#8D1619]" />
+                        <span className="text-xs font-bold text-[#452016] tabular-nums">
                           {squadSize} Players Acquired
                         </span>
                       </div>
 
                       <button
                         onClick={() => setSelectedTeamForSquad(team)}
-                        className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1 group"
+                        className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 group cursor-pointer"
                       >
                         <span>View Squad</span>
                         <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />

@@ -50,7 +50,7 @@ export default function NotificationsDeliveryPage() {
   const notifications = reportData?.notifications || [];
 
   return (
-    <div className="flex min-h-screen bg-admin-secondary">
+    <div className="flex min-h-screen royal-stage-bg text-[#FFF7E6]">
       <AdminSidebar tournamentId={tournamentId} />
 
       <main className="flex-1 flex flex-col min-w-0">
@@ -76,55 +76,55 @@ export default function NotificationsDeliveryPage() {
               title="Total Dispatches"
               value={stats.total}
               icon={Send}
-              iconColor="text-brand-600"
-              iconBg="bg-brand-50"
+              iconColor="text-[#8D1619]"
+              iconBg="bg-[#8D1619]/10"
             />
             <MetricCard
               title="Delivered Successfully"
               value={stats.delivered}
               icon={CheckCircle2}
-              iconColor="text-emerald-600"
-              iconBg="bg-emerald-50"
+              iconColor="text-[#075C4C]"
+              iconBg="bg-[#075C4C]/12"
             />
             <MetricCard
               title="Failed / Bounced"
               value={stats.failed}
               icon={AlertCircle}
-              iconColor="text-rose-600"
-              iconBg="bg-rose-50"
+              iconColor="text-[#8D1619]"
+              iconBg="bg-[#8D1619]/12"
             />
             <MetricCard
               title="Queued / Processing"
               value={stats.pending}
               icon={Clock}
-              iconColor="text-amber-600"
-              iconBg="bg-amber-50"
+              iconColor="text-[#9A5B13]"
+              iconBg="bg-[#B77B28]/15"
             />
           </div>
 
           {/* Notifications Log Table */}
-          <div className="bg-white rounded-3xl border border-admin-border/80 shadow-xs overflow-hidden">
-            <div className="p-5 border-b border-admin-border/80 flex items-center justify-between">
+          <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 shadow-xl overflow-hidden text-[#452016]">
+            <div className="p-5 border-b border-[#B77B28]/35 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span className="text-sm font-black text-admin-text">Outbox & Delivery Receipts</span>
-                <p className="text-xs text-admin-muted mt-0.5">Automated transaction alerts sent directly to cricketers' WhatsApp & email</p>
+                <span className="font-display text-base font-black uppercase tracking-wide text-[#452016]">Outbox &amp; Delivery Receipts</span>
+                <p className="text-xs text-[#6E3B1F] mt-0.5">Automated transaction alerts sent directly to cricketers&apos; WhatsApp &amp; email</p>
               </div>
-              <span className="text-xs text-slate-400 font-semibold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-xs text-[#075C4C] font-bold flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#075C4C] animate-pulse" />
                 <span>Auto-refreshes every 4s</span>
               </span>
             </div>
 
             {isLoading ? (
-              <div className="p-12 text-center text-xs font-semibold text-admin-muted">Loading delivery logs...</div>
+              <div className="p-12 text-center text-xs font-semibold text-[#6E3B1F]">Loading delivery logs...</div>
             ) : notifications.length === 0 ? (
-              <div className="p-12 text-center text-xs text-admin-muted">
+              <div className="p-12 text-center text-xs text-[#6E3B1F]">
                 No notification receipts logged yet. When players are sold in the auction room, WhatsApp and Email congratulatory messages will be dispatched and logged here.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-admin-muted font-bold uppercase tracking-wider border-b border-admin-border">
+                  <thead className="bg-[#FFF3D6] text-[#6E3B1F] font-bold uppercase tracking-wider border-b border-[#B77B28]/40">
                     <tr>
                       <th className="py-3.5 px-5">Player</th>
                       <th className="py-3.5 px-4">Channel</th>
@@ -135,31 +135,31 @@ export default function NotificationsDeliveryPage() {
                       <th className="py-3.5 px-5 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-[#B77B28]/20 bg-[#FFFDF7]/75">
                     {notifications.map((n: any) => (
-                      <tr key={n.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-5 font-black text-admin-text">{n.player?.fullName || 'Tournament User'}</td>
+                      <tr key={n.id} className="hover:bg-[#FFFDF7] transition-colors">
+                        <td className="py-3 px-5 font-black text-[#452016]">{n.player?.fullName || 'Tournament User'}</td>
 
                         <td className="py-3 px-4">
                           <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                             n.channel === 'WHATSAPP'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              ? 'bg-[#075C4C]/12 text-[#075C4C] border-[#075C4C]/35'
                               : n.channel === 'EMAIL'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
-                              : 'bg-purple-50 text-purple-700 border-purple-200'
+                              ? 'bg-[#B77B28]/15 text-[#7A4910] border-[#B77B28]/45'
+                              : 'bg-[#8D1619]/12 text-[#8D1619] border-[#8D1619]/35'
                           }`}>
                             {n.channel === 'WHATSAPP' ? (
-                              <Smartphone className="w-3 h-3 text-emerald-600" />
+                              <Smartphone className="w-3 h-3 text-[#075C4C]" />
                             ) : (
-                              <Mail className="w-3 h-3 text-blue-600" />
+                              <Mail className="w-3 h-3 text-[#9A5B13]" />
                             )}
                             {n.channel}
                           </span>
                         </td>
 
-                        <td className="py-3 px-4 font-mono font-medium text-admin-text">{n.recipient}</td>
+                        <td className="py-3 px-4 font-mono font-medium text-[#452016]">{n.recipient}</td>
 
-                        <td className="py-3 px-4 text-slate-600 max-w-xs truncate">{n.message}</td>
+                        <td className="py-3 px-4 text-[#6E3B1F] max-w-xs truncate">{n.message}</td>
 
                         <td className="py-3 px-4">
                           <Badge
@@ -176,7 +176,7 @@ export default function NotificationsDeliveryPage() {
                           </Badge>
                         </td>
 
-                        <td className="py-3 px-4 text-slate-400 text-[11px] tabular-nums">
+                        <td className="py-3 px-4 text-[#6E3B1F] text-[11px] tabular-nums">
                           {new Date(n.createdAt).toLocaleTimeString()}
                         </td>
 

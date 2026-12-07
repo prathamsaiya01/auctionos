@@ -151,57 +151,57 @@ export function CompletePlayerPoolSection({
 
   return (
     <div className="space-y-4 animate-fade-in my-3">
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
+      <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-4">
         {/* Title & Search + Sort */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-blue-500/20">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-[#B77B28]/35">
           <div>
-            <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-[9px] font-black uppercase tracking-wider text-sky-300">
+            <span className="px-2 py-0.5 rounded-md bg-[#560D12] border border-[#B77B28]/50 text-[9px] font-black uppercase tracking-wider text-[#F0C56C]">
               LEAGUE INTELLIGENCE • FULL TOURNAMENT POOL
             </span>
-            <h3 className="font-black text-lg text-white uppercase flex items-center gap-2 mt-1">
-              <Layers className="w-5 h-5 text-sky-400" />
+            <h3 className="font-black text-lg text-[#452016] uppercase flex items-center gap-2 mt-1 font-display">
+              <Layers className="w-5 h-5 text-[#B51E22]" />
               <span>
                 COMPLETE PLAYER POOL ({filteredAndSorted.length} shown • {counts.remaining} remaining)
               </span>
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6E3B1F]">
               Authoritative auction order across all categories. Sold players are separated from the remaining pool automatically.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#8F5312] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search #001, player, lot..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-2 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 w-full sm:w-56"
+                className="pl-8 pr-3 py-2 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-xs text-[#452016] placeholder-[#8F5312]/60 focus:outline-none focus:border-[#8D1619] w-full sm:w-56"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 bg-[#030d22] border border-blue-500/30 rounded-xl px-2.5 py-1.5">
-              <ArrowUpDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl px-2.5 py-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#8D1619] shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort players"
-                className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-[#452016] focus:outline-none cursor-pointer"
               >
-                <option value="LOT_ASC" className="bg-[#061638]">
+                <option value="LOT_ASC">
                   Auction Lot Order
                 </option>
-                <option value="NUMBER_ASC" className="bg-[#061638]">
+                <option value="NUMBER_ASC">
                   Player Number (#001 →)
                 </option>
-                <option value="NAME_ASC" className="bg-[#061638]">
+                <option value="NAME_ASC">
                   Name (A–Z)
                 </option>
-                <option value="PRICE_DESC" className="bg-[#061638]">
+                <option value="PRICE_DESC">
                   Base Price (High → Low)
                 </option>
-                <option value="PRICE_ASC" className="bg-[#061638]">
+                <option value="PRICE_ASC">
                   Base Price (Low → High)
                 </option>
               </select>
@@ -210,10 +210,10 @@ export function CompletePlayerPoolSection({
         </div>
 
         {/* Status, Category & Role Filters */}
-        <div className="bg-[#030d22]/85 p-3.5 rounded-2xl border border-blue-500/20 space-y-3">
+        <div className="bg-[#FFFDF7] p-3.5 rounded-2xl border border-[#B77B28]/50 space-y-3 shadow-inner">
           {/* Status View Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] mr-1">
               Pool Status:
             </span>
             {[
@@ -230,8 +230,8 @@ export function CompletePlayerPoolSection({
                 onClick={() => setStatusView(st.id as StatusView)}
                 className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                   statusView === st.id
-                    ? 'bg-[#126BFF] text-white shadow-sm'
-                    : 'bg-[#061638] text-slate-300 hover:text-white border border-blue-500/20'
+                    ? 'bg-[#8D1619] text-[#FFF7E6] shadow-sm'
+                    : 'bg-[#FFF7E6] text-[#6E3B1F] hover:text-[#452016] border border-[#B77B28]/45'
                 }`}
               >
                 {st.label}
@@ -240,9 +240,9 @@ export function CompletePlayerPoolSection({
           </div>
 
           {/* Category & Role Filters */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-500/15">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#B77B28]/25">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] mr-1">
                 Category:
               </span>
               {[
@@ -257,15 +257,15 @@ export function CompletePlayerPoolSection({
                   onClick={() => setCategoryFilter(cat.id)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                     categoryFilter === cat.id
-                      ? 'bg-[#F5C65A] text-[#06152F] font-black'
-                      : 'bg-[#061638] text-slate-300 hover:text-white border border-blue-500/20'
+                      ? 'bg-[#D99A27] text-[#452016] font-black border border-[#8F5312]/40'
+                      : 'bg-[#FFF7E6] text-[#6E3B1F] hover:text-[#452016] border border-[#B77B28]/45'
                   }`}
                 >
                   {cat.label}
                 </button>
               ))}
 
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 ml-2 mr-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] ml-2 mr-1">
                 Role:
               </span>
               {[
@@ -281,8 +281,8 @@ export function CompletePlayerPoolSection({
                   onClick={() => setRoleFilter(r.id)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                     roleFilter === r.id
-                      ? 'bg-blue-500/35 text-white border border-sky-400'
-                      : 'bg-[#061638] text-slate-300 hover:text-white border border-blue-500/20'
+                      ? 'bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/45'
+                      : 'bg-[#FFF7E6] text-[#6E3B1F] hover:text-[#452016] border border-[#B77B28]/45'
                   }`}
                 >
                   {r.label}
@@ -297,7 +297,7 @@ export function CompletePlayerPoolSection({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-[11px] font-bold text-rose-300 hover:text-white underline cursor-pointer"
+                className="text-[11px] font-bold text-[#B51E22] hover:text-[#452016] underline cursor-pointer"
               >
                 Reset Filters
               </button>
@@ -320,12 +320,12 @@ export function CompletePlayerPoolSection({
                 return (
                   <div
                     key={p.lotId || p.playerId}
-                    className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
+                    className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition-all bg-[#FFFDF7] shadow-sm ${
                       isActive
-                        ? 'bg-[#0b2355] border-red-400/70 shadow-lg shadow-red-950/30'
+                        ? 'border-[#B51E22] ring-2 ring-[#B51E22]/25'
                         : isUnsold
-                        ? 'bg-[#07193b]/80 border-rose-500/30'
-                        : 'bg-[#07193b] border-blue-500/25 hover:border-sky-400/50'
+                        ? 'border-[#B51E22]/45'
+                        : 'border-[#B77B28]/60 hover:border-[#8D1619]'
                     }`}
                   >
                     <div className="space-y-3">
@@ -333,26 +333,26 @@ export function CompletePlayerPoolSection({
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {p.playerNumber && p.playerNumber > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
+                            <span className="px-2 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[9px] font-black uppercase">
                               {formatPlayerNumber(p.playerNumber)}
                             </span>
                           ) : null}
-                          <span className="text-[10px] font-mono font-black text-sky-400">
+                          <span className="text-[10px] font-mono font-black text-[#8D1619]">
                             LOT #{p.lotNumber}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-200 text-[9px] font-black uppercase">
+                          <span className="px-2 py-0.5 rounded-full bg-[#F4D79D]/70 text-[#452016] text-[9px] font-black uppercase border border-[#B77B28]/40">
                             {p.playerCategory || 'Regular'}
                           </span>
                         </div>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                             isActive
-                              ? 'bg-red-500/25 text-red-200 border-red-400 animate-pulse'
+                              ? 'bg-[#B51E22] text-[#FFF7E6] border-[#F0C56C]/50 animate-pulse'
                               : isSold
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/45'
                               : isUnsold
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              ? 'bg-[#B51E22]/15 text-[#8D1619] border-[#B51E22]/40'
+                              : 'bg-[#FFF7E6] text-[#6E3B1F] border-[#B77B28]/50'
                           }`}
                         >
                           {isActive ? 'ACTIVE / BIDDING' : p.auctionStatus}
@@ -362,7 +362,7 @@ export function CompletePlayerPoolSection({
                       {/* Player Identity */}
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-12 h-12 rounded-xl bg-[#030d22] border border-blue-500/30 overflow-hidden shrink-0 flex items-center justify-center font-black text-white text-base">
+                          <div className="w-12 h-12 rounded-xl bg-[#3B090D] border border-[#B77B28]/60 overflow-hidden shrink-0 flex items-center justify-center font-black text-[#F0C56C] text-base">
                             {p.photoUrl ? (
                               <img
                                 src={p.photoUrl}
@@ -374,10 +374,10 @@ export function CompletePlayerPoolSection({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <h4 className="font-black text-sm text-white uppercase truncate">
+                            <h4 className="font-black text-sm text-[#452016] uppercase truncate">
                               {p.fullName}
                             </h4>
-                            <span className="text-[11px] font-bold text-slate-300 block truncate">
+                            <span className="text-[11px] font-bold text-[#6E3B1F] block truncate">
                               {String(p.role).replace(/_/g, ' ')}
                               {p.city ? ` • ${p.city}` : ''}
                             </span>
@@ -385,12 +385,12 @@ export function CompletePlayerPoolSection({
                         </div>
 
                         <div className="text-right shrink-0">
-                          <span className="text-[9px] uppercase font-bold text-slate-400 block">
+                          <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">
                             {isSold ? 'Sold Price' : 'Base Price'}
                           </span>
                           <span
                             className={`text-sm font-black tabular-nums ${
-                              isSold ? 'text-emerald-400' : 'text-[#F5C65A]'
+                              isSold ? 'text-[#075C4C]' : 'text-[#8D1619]'
                             }`}
                           >
                             ₹{Number(isSold ? p.soldPrice : p.basePrice).toLocaleString()}
@@ -399,11 +399,11 @@ export function CompletePlayerPoolSection({
                       </div>
 
                       {isSold && p.winningTeam && (
-                        <div className="px-3 py-1.5 rounded-xl bg-[#030d22] border border-emerald-500/25 flex items-center justify-between text-xs">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase">
+                        <div className="px-3 py-1.5 rounded-xl bg-[#075C4C]/10 border border-[#075C4C]/35 flex items-center justify-between text-xs">
+                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase">
                             Winning Franchise
                           </span>
-                          <span className="font-black text-white flex items-center gap-1.5">
+                          <span className="font-black text-[#452016] flex items-center gap-1.5">
                             <span
                               className="w-2 h-2 rounded-full"
                               style={{ backgroundColor: p.winningTeam.color }}
@@ -418,7 +418,7 @@ export function CompletePlayerPoolSection({
 
                     {/* Private Franchise Watchlist Controls (strictly owner-isolated, hidden for SOLD) */}
                     {!isSold && (
-                      <div className="pt-2.5 border-t border-blue-500/15 flex items-center gap-1.5">
+                      <div className="pt-2.5 border-t border-[#B77B28]/30 flex items-center gap-1.5">
                         <input
                           type="text"
                           placeholder="Private max bid / note..."
@@ -428,7 +428,7 @@ export function CompletePlayerPoolSection({
                               : shortlisted?.notes || ''
                           }
                           onChange={(e) => onChangeNote(p.playerId, e.target.value)}
-                          className="flex-1 px-2.5 py-1 bg-[#030d22] border border-blue-500/20 rounded-lg text-[10px] text-white placeholder-slate-500 focus:outline-none"
+                          className="flex-1 px-2.5 py-1 bg-[#FFF7E6] border border-[#B77B28]/50 rounded-lg text-[10px] text-[#452016] placeholder-[#8F5312]/60 focus:outline-none"
                         />
                         {shortlisted ? (
                           <>
@@ -436,7 +436,7 @@ export function CompletePlayerPoolSection({
                               type="button"
                               disabled={savingShortlistId === p.playerId}
                               onClick={() => onSaveNote(p.playerId)}
-                              className="px-2 py-1 bg-blue-600/30 text-sky-200 rounded-lg text-[10px] font-bold cursor-pointer"
+                              className="px-2 py-1 bg-[#075C4C] text-[#FFF7E6] rounded-lg text-[10px] font-bold cursor-pointer"
                             >
                               Save
                             </button>
@@ -444,10 +444,10 @@ export function CompletePlayerPoolSection({
                               type="button"
                               disabled={savingShortlistId === p.playerId}
                               onClick={() => onToggleShortlist(p.playerId, true)}
-                              className="p-1 text-amber-400 cursor-pointer"
+                              className="p-1 text-[#D99A27] cursor-pointer"
                               title="Remove from private watchlist"
                             >
-                              <Star className="w-3.5 h-3.5 fill-amber-400" />
+                              <Star className="w-3.5 h-3.5 fill-[#D99A27]" />
                             </button>
                           </>
                         ) : (
@@ -455,9 +455,9 @@ export function CompletePlayerPoolSection({
                             type="button"
                             disabled={savingShortlistId === p.playerId}
                             onClick={() => onToggleShortlist(p.playerId, false)}
-                            className="px-2 py-1 bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-1 bg-[#D99A27]/20 hover:bg-[#D99A27]/35 text-[#452016] border border-[#B77B28]/60 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                           >
-                            <Star className="w-3 h-3" />
+                            <Star className="w-3 h-3 text-[#8D1619]" />
                             <span>Target</span>
                           </button>
                         )}
@@ -470,8 +470,8 @@ export function CompletePlayerPoolSection({
 
             {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between pt-3 border-t border-blue-500/15 text-xs">
-                <span className="text-slate-400 font-bold">
+              <div className="flex items-center justify-between pt-3 border-t border-[#B77B28]/30 text-xs">
+                <span className="text-[#6E3B1F] font-bold">
                   Page {page} of {totalPages} ({filteredAndSorted.length} players)
                 </span>
                 <div className="flex items-center gap-2">
@@ -479,7 +479,7 @@ export function CompletePlayerPoolSection({
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 rounded-xl bg-[#030d22] border border-blue-500/25 text-white disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 text-[#452016] disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Prev</span>
@@ -488,7 +488,7 @@ export function CompletePlayerPoolSection({
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-3 py-1.5 rounded-xl bg-[#030d22] border border-blue-500/25 text-white disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 text-[#452016] disabled:opacity-40 flex items-center gap-1 cursor-pointer"
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -498,15 +498,15 @@ export function CompletePlayerPoolSection({
             )}
           </>
         ) : (
-          <div className="py-12 text-center bg-[#030d22]/60 rounded-2xl border border-blue-500/15 space-y-2">
-            <p className="text-sm font-bold text-white">No players match your active filters.</p>
-            <p className="text-xs text-slate-400">
+          <div className="py-12 text-center bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/45 space-y-2">
+            <p className="text-sm font-bold text-[#452016]">No players match your active filters.</p>
+            <p className="text-xs text-[#6E3B1F]">
               Adjust status, category, role, or search filters to view other lots.
             </p>
             <button
               type="button"
               onClick={resetFilters}
-              className="mt-1 px-4 py-2 bg-[#126BFF] text-white rounded-xl text-xs font-bold cursor-pointer"
+              className="mt-1 px-4 py-2 bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFF7E6] rounded-xl text-xs font-bold cursor-pointer"
             >
               Reset Filters
             </button>

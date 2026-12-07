@@ -47,15 +47,15 @@ export function OwnerOverviewSection({
     <div className="space-y-5 animate-fade-in my-3">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* LEFT: MY FRANCHISE PRIVATE WORKSPACE SUMMARY (5 cols) */}
-        <div className="lg:col-span-5 bg-[#061638]/95 border border-emerald-500/40 rounded-3xl p-5 shadow-2xl space-y-4 flex flex-col justify-between">
+        <div className="lg:col-span-5 parchment-surface border-2 border-[#075C4C] rounded-3xl p-5 shadow-2xl space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3" />
+            <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/35">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#075C4C] border border-[#F0C56C]/50 text-[9px] font-black uppercase tracking-wider text-[#FFF7E6] flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3 text-[#F0C56C]" />
                 <span>MY FRANCHISE • PRIVATE POSITION</span>
               </span>
               {purseRank > 0 && (
-                <span className="text-[11px] font-black text-[#F5C65A]">
+                <span className="text-[11px] font-black text-[#8D1619]">
                   Purse Rank #{purseRank} of {allTeams.length}
                 </span>
               )}
@@ -63,41 +63,41 @@ export function OwnerOverviewSection({
 
             {myTeam && (
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-[#030d22] border border-blue-500/20">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">
+                  <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                     Remaining Purse
                   </span>
-                  <span className="text-xl font-black text-emerald-400 tabular-nums">
+                  <span className="text-xl font-black text-[#075C4C] tabular-nums">
                     ₹{myTeam.remainingPurse.toLocaleString()}
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#030d22] border border-blue-500/20">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">
+                  <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                     Private Safe Max Bid
                   </span>
-                  <span className="text-xl font-black text-[#F5C65A] tabular-nums">
+                  <span className="text-xl font-black text-[#8D1619] tabular-nums">
                     ₹{safeMaxBid.toLocaleString()}
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#030d22] border border-blue-500/20">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">
+                  <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                     Squad Progress
                   </span>
-                  <span className="text-lg font-black text-white tabular-nums">
+                  <span className="text-lg font-black text-[#452016] tabular-nums">
                     {myTeam.squadCount} / {myTeam.maxSquadLimit}
                   </span>
-                  <span className="text-[10px] text-sky-300 block">
+                  <span className="text-[10px] text-[#075C4C] font-bold block">
                     {myTeam.remainingSlots} slots remaining
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#030d22] border border-amber-500/30">
-                  <span className="text-[9px] font-black uppercase text-amber-300 block">
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#D99A27] shadow-inner">
+                  <span className="text-[9px] font-black uppercase text-[#8D1619] block">
                     Private Watchlist
                   </span>
-                  <span className="text-lg font-black text-white tabular-nums">
+                  <span className="text-lg font-black text-[#452016] tabular-nums">
                     {privateWatchlistCount} Targets
                   </span>
-                  <span className="text-[10px] text-slate-400 block">Isolated to you only</span>
+                  <span className="text-[10px] text-[#6E3B1F] block">Isolated to you only</span>
                 </div>
               </div>
             )}
@@ -107,7 +107,7 @@ export function OwnerOverviewSection({
             <button
               type="button"
               onClick={() => onNavigateTab('LIVE')}
-              className="py-2.5 bg-gradient-to-r from-[#D40026] to-[#FF183D] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              className="py-2.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 text-[#FFF7E6] rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow hover:brightness-110"
             >
               <span>Live Arena</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -115,29 +115,29 @@ export function OwnerOverviewSection({
             <button
               type="button"
               onClick={() => onNavigateTab('STRATEGY')}
-              className="py-2.5 bg-[#126BFF] hover:bg-blue-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              className="py-2.5 bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/45 text-[#FFF7E6] rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
               <span>AI Strategy</span>
             </button>
           </div>
         </div>
 
         {/* RIGHT: LEAGUE INTELLIGENCE SHARED OVERVIEW (7 cols) */}
-        <div className="lg:col-span-7 bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+        <div className="lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/35">
             <div>
-              <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-[9px] font-black uppercase tracking-wider text-sky-300">
+              <span className="px-2 py-0.5 rounded-md bg-[#560D12] border border-[#B77B28]/50 text-[9px] font-black uppercase tracking-wider text-[#F0C56C]">
                 LEAGUE INTELLIGENCE • COMPETITOR STANDINGS
               </span>
-              <h3 className="text-base font-black text-white uppercase mt-1">
+              <h3 className="text-base font-black text-[#452016] uppercase mt-1 font-display">
                 All Franchises Financial Snapshot
               </h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigateTab('LEAGUE_FINANCIALS')}
-              className="text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1 cursor-pointer"
+              className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 cursor-pointer"
             >
               <span>Full Comparison</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -151,28 +151,28 @@ export function OwnerOverviewSection({
                 <div
                   key={t.id}
                   onClick={() => onInspectLeagueTeam(t)}
-                  className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                  className={`p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all shadow-xs ${
                     isMine
-                      ? 'bg-[#081f4d] border-emerald-400/40'
-                      : 'bg-[#030d22]/85 border-blue-500/20 hover:border-[#126BFF]'
+                      ? 'bg-[#FFFDF7] border-2 border-[#075C4C]'
+                      : 'bg-[#FFFDF7] border-[#B77B28]/50 hover:border-[#8D1619]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <TeamShield abbreviation={t.abbreviation} color={t.color} size="sm" />
                     <div className="min-w-0">
-                      <span className="font-black text-xs text-white truncate block">
+                      <span className="font-black text-xs text-[#452016] truncate block">
                         {t.name} {isMine ? '(YOU)' : ''}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-[#6E3B1F]">
                         {t.squadCount} / {t.maxSquadLimit} Players • Spent ₹{t.spentPurse.toLocaleString()}
                       </span>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-[9px] font-bold uppercase text-slate-400 block">
+                    <span className="text-[9px] font-bold uppercase text-[#6E3B1F] block">
                       Remaining
                     </span>
-                    <span className="text-sm font-black text-emerald-400 tabular-nums">
+                    <span className="text-sm font-black text-[#075C4C] tabular-nums">
                       ₹{t.remainingPurse.toLocaleString()}
                     </span>
                   </div>
@@ -182,17 +182,17 @@ export function OwnerOverviewSection({
           </div>
 
           {/* Quick Jump Footer */}
-          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-blue-500/15">
+          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#B77B28]/30">
             <button
               type="button"
               onClick={() => onNavigateTab('POOL')}
-              className="p-2.5 rounded-xl bg-[#030d22] hover:bg-[#07193b] border border-blue-500/25 text-left transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-[#FFFDF7] hover:bg-[#F4D79D]/50 border border-[#B77B28]/50 text-left transition-colors cursor-pointer"
             >
-              <span className="text-[9px] font-black uppercase text-sky-400 flex items-center gap-1">
+              <span className="text-[9px] font-black uppercase text-[#8D1619] flex items-center gap-1">
                 <Layers className="w-3 h-3" />
                 <span>Remaining Pool</span>
               </span>
-              <span className="text-sm font-black text-white block mt-0.5">
+              <span className="text-sm font-black text-[#452016] block mt-0.5">
                 {progress.availableCount + progress.activeCount + progress.unsoldCount} Players
               </span>
             </button>
@@ -200,13 +200,13 @@ export function OwnerOverviewSection({
             <button
               type="button"
               onClick={() => onNavigateTab('LEAGUE_SQUADS')}
-              className="p-2.5 rounded-xl bg-[#030d22] hover:bg-[#07193b] border border-blue-500/25 text-left transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-[#FFFDF7] hover:bg-[#F4D79D]/50 border border-[#B77B28]/50 text-left transition-colors cursor-pointer"
             >
-              <span className="text-[9px] font-black uppercase text-emerald-400 flex items-center gap-1">
+              <span className="text-[9px] font-black uppercase text-[#075C4C] flex items-center gap-1">
                 <Users className="w-3 h-3" />
                 <span>League Squads</span>
               </span>
-              <span className="text-sm font-black text-white block mt-0.5">
+              <span className="text-sm font-black text-[#452016] block mt-0.5">
                 {allTeams.length} Teams
               </span>
             </button>
@@ -214,13 +214,13 @@ export function OwnerOverviewSection({
             <button
               type="button"
               onClick={() => onNavigateTab('ACTIVITY')}
-              className="p-2.5 rounded-xl bg-[#030d22] hover:bg-[#07193b] border border-blue-500/25 text-left transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-[#FFFDF7] hover:bg-[#F4D79D]/50 border border-[#B77B28]/50 text-left transition-colors cursor-pointer"
             >
-              <span className="text-[9px] font-black uppercase text-[#F5C65A] flex items-center gap-1">
+              <span className="text-[9px] font-black uppercase text-[#B77B28] flex items-center gap-1">
                 <History className="w-3 h-3" />
                 <span>League Activity</span>
               </span>
-              <span className="text-sm font-black text-white block mt-0.5">
+              <span className="text-sm font-black text-[#452016] block mt-0.5">
                 {recentActivity.length} Events
               </span>
             </button>

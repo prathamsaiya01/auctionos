@@ -390,18 +390,12 @@ export default function TeamOwnerLivePage() {
   }, [effectiveRemainingPurse, currentSquadCount, maxSquad, nextBidAmount]);
 
   return (
-    <div className="min-h-screen bg-[#020D25] text-white flex flex-col justify-between select-none overflow-x-hidden relative font-sans stadium-bg pb-6">
-      {/* Stadium Ambient Flares */}
-      <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-[500px] floodlight-left opacity-90" />
-        <div className="absolute top-0 right-0 w-full h-[500px] floodlight-right opacity-90" />
-      </div>
-
+    <div className="min-h-screen royal-stage-bg text-[#FFF7E6] flex flex-col justify-between select-none overflow-x-hidden relative font-sans pb-6">
       <div className="relative z-10 flex flex-col min-h-screen justify-between px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
         {/* ======================================================== */}
         {/* TOP FRANCHISE IDENTITY HEADER                           */}
         {/* ======================================================== */}
-        <header className="pt-4 pb-3 flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-blue-500/20">
+        <header className="pt-4 pb-3 flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-[#B77B28]/40">
           <div className="flex items-center gap-3.5">
             <TeamShield
               abbreviation={userTeam?.abbreviation || 'MY'}
@@ -412,15 +406,15 @@ export default function TeamOwnerLivePage() {
             />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white leading-tight">
+                <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-[#FFF7E6] leading-tight font-display">
                   {userTeam?.teamName || 'Franchise Owner Workspace'}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50">
                   PRIVATE WORKSPACE
                 </span>
               </div>
-              <p className="text-xs text-sky-300 font-semibold mt-0.5">
-                {snapshot?.tournamentName || 'Mumbai Premier League 2027'} • Franchise ID: {userTeam?.abbreviation || 'FRN'}
+              <p className="text-xs text-[#F0C56C] font-semibold mt-0.5">
+                {snapshot?.tournamentName || 'Tournament Auction'} • Franchise ID: {userTeam?.abbreviation || 'FRN'}
               </p>
             </div>
           </div>
@@ -431,7 +425,7 @@ export default function TeamOwnerLivePage() {
                 value={teamId || ''}
                 onChange={(e) => setSelectedTeamId(e.target.value)}
                 aria-label="Switch authorized franchise"
-                className="px-3 py-1.5 rounded-xl bg-[#061638] border border-blue-500/40 text-xs font-bold text-white focus:outline-none focus:border-sky-400"
+                className="px-3 py-1.5 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs font-bold text-[#FFF7E6] focus:outline-none focus:border-[#F0C56C]"
               >
                 {approvedTeams.map((t) => (
                   <option key={t.teamId} value={t.teamId}>
@@ -443,23 +437,23 @@ export default function TeamOwnerLivePage() {
 
             <AuctionOSLogo variant="color" size="xs" className="hidden md:block mr-1 opacity-95" />
 
-            <div className="flex items-center gap-1.5 px-3 py-1 bg-[#061638] border border-blue-500/40 rounded-full text-xs font-black">
+            <div className="flex items-center gap-1.5 px-3 py-1 bg-[#2A0609] border border-[#B77B28]/60 rounded-full text-xs font-black">
               {connectionState === 'CONNECTED' ? (
                 <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-                  <span className="text-emerald-400">SYNCED</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                  <span className="text-emerald-300">SYNCED</span>
                 </>
               ) : (
                 <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" />
-                  <span className="text-amber-400">{connectionState}</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#D99A27] animate-ping" />
+                  <span className="text-[#F0C56C]">{connectionState}</span>
                 </>
               )}
             </div>
 
             <button
               onClick={() => router.push('/')}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#560D12] hover:bg-[#650F13] border border-[#B77B28]/50 text-[#FFF7E6] text-xs font-bold transition-colors cursor-pointer"
             >
               Public Hub
             </button>
@@ -469,7 +463,7 @@ export default function TeamOwnerLivePage() {
                 logout();
                 router.replace('/owner/login');
               }}
-              className="px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 hover:text-white border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#B51E22] hover:bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -481,57 +475,57 @@ export default function TeamOwnerLivePage() {
         {/* FRANCHISE FINANCIAL & SQUAD HUD                         */}
         {/* ======================================================== */}
         <section className="my-3 grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
+          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
               REMAINING PURSE
             </span>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-400 tabular-nums mt-0.5">
+            <div className="text-2xl sm:text-3xl font-black text-[#075C4C] tabular-nums mt-0.5 font-display">
               ₹{effectiveRemainingPurse.toLocaleString()}
             </div>
-            <p className="text-[10px] text-slate-400 mt-1 font-semibold">
+            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
               Initial: ₹{effectiveInitialPurse.toLocaleString()}
             </p>
           </div>
 
-          <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
+          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
               TOTAL SPENT
             </span>
-            <div className="text-2xl sm:text-3xl font-black text-rose-400 tabular-nums mt-0.5">
+            <div className="text-2xl sm:text-3xl font-black text-[#8D1619] tabular-nums mt-0.5 font-display">
               ₹{Math.max(0, totalSpentPurse).toLocaleString()}
             </div>
-            <p className="text-[10px] text-slate-400 mt-1 font-semibold">
+            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
               Across {squadComposition.total} acquisitions
             </p>
           </div>
 
-          <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
+          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
               SQUAD SLOTS
             </span>
-            <div className="text-2xl sm:text-3xl font-black text-white tabular-nums mt-0.5">
+            <div className="text-2xl sm:text-3xl font-black text-[#452016] tabular-nums mt-0.5 font-display">
               {currentSquadCount} / {maxSquad}
             </div>
-            <div className="w-full h-1.5 bg-[#030d22] rounded-full overflow-hidden mt-1.5 border border-white/10">
+            <div className="w-full h-1.5 bg-[#EBD29D] rounded-full overflow-hidden mt-1.5 border border-[#B77B28]/40">
               <div
                 className="h-full rounded-full transition-all duration-300"
                 style={{
                   width: `${squadPct}%`,
-                  backgroundColor: userTeam?.color || '#126BFF'
+                  backgroundColor: userTeam?.color || '#075C4C'
                 }}
               />
             </div>
           </div>
 
-          <div className="bg-[#061638]/90 border border-yellow-500/40 rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-yellow-300 block tracking-wider flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-yellow-400" />
+          <div className="parchment-surface border-2 border-[#D99A27] rounded-2xl p-3.5 shadow-xl">
+            <span className="text-[9px] uppercase font-black text-[#8D1619] block tracking-wider flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-[#D99A27]" />
               <span>AI SAFE MAX BID</span>
             </span>
-            <div className="text-2xl sm:text-3xl font-black text-yellow-300 tabular-nums mt-0.5">
+            <div className="text-2xl sm:text-3xl font-black text-[#452016] tabular-nums mt-0.5 font-display">
               ₹{recommendation.safeMaxBid.toLocaleString()}
             </div>
-            <p className="text-[10px] text-slate-400 mt-1 font-semibold">
+            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
               Protects budget for remaining slots
             </p>
           </div>
@@ -540,10 +534,10 @@ export default function TeamOwnerLivePage() {
         {/* ======================================================== */}
         {/* WORKSPACE NAVIGATION TABS (PRIVATE vs SHARED LEAGUE)     */}
         {/* ======================================================== */}
-        <nav className="my-2 bg-[#061638]/95 border border-[#126BFF]/40 rounded-2xl p-2 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-2 select-none">
+        <nav className="my-2 parchment-surface border-2 border-[#B77B28] rounded-2xl p-2 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-2 select-none">
           {/* MY FRANCHISE — Private Workspace */}
           <div className="flex flex-wrap items-center gap-1">
-            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg mr-0.5 shrink-0">
+            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-[#FFF7E6] bg-[#075C4C] border border-[#F0C56C]/45 rounded-lg mr-0.5 shrink-0">
               My Franchise
             </span>
 
@@ -551,11 +545,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('OVERVIEW')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'OVERVIEW'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <LayoutDashboard className="w-3.5 h-3.5 text-emerald-400" />
+              <LayoutDashboard className="w-3.5 h-3.5" />
               <span>Overview</span>
             </button>
 
@@ -563,11 +557,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('LIVE')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'LIVE'
-                  ? 'bg-gradient-to-r from-[#D40026] to-[#FF183D] text-white shadow-[0_0_15px_rgba(255,24,61,0.7)] border border-red-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFF7E6] shadow border border-[#F0C56C]/60'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Radio className="w-3.5 h-3.5 text-white animate-pulse" />
+              <Radio className="w-3.5 h-3.5 animate-pulse" />
               <span>Live Arena</span>
             </button>
 
@@ -575,11 +569,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('SQUAD')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'SQUAD'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Users className="w-3.5 h-3.5 text-sky-400" />
+              <Users className="w-3.5 h-3.5" />
               <span>My Squad ({squadComposition.total})</span>
             </button>
 
@@ -587,18 +581,18 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('STRATEGY')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'STRATEGY'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Lightbulb className="w-3.5 h-3.5 text-yellow-400" />
+              <Lightbulb className="w-3.5 h-3.5" />
               <span>Strategy</span>
             </button>
           </div>
 
           {/* LEAGUE INTELLIGENCE — Shared Public Tournament View */}
-          <div className="flex flex-wrap items-center gap-1 pt-1.5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-blue-500/20 lg:pl-2">
-            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-sky-300 bg-blue-500/10 border border-blue-400/30 rounded-lg mr-0.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 pt-1.5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-[#B77B28]/35 lg:pl-2">
+            <span className="px-2 py-1 text-[9px] font-black uppercase tracking-widest text-[#FFF7E6] bg-[#560D12] border border-[#B77B28]/50 rounded-lg mr-0.5 shrink-0">
               League Intel
             </span>
 
@@ -606,11 +600,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('LEAGUE_SQUADS')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'LEAGUE_SQUADS'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 text-[#F5C65A]" />
+              <Trophy className="w-3.5 h-3.5" />
               <span>Squads ({leagueTeams.length})</span>
             </button>
 
@@ -618,11 +612,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('LEAGUE_FINANCIALS')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'LEAGUE_FINANCIALS'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+              <Wallet className="w-3.5 h-3.5" />
               <span>Financials</span>
             </button>
 
@@ -630,11 +624,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('POOL')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'POOL'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <Layers className="w-3.5 h-3.5 text-sky-400" />
+              <Layers className="w-3.5 h-3.5" />
               <span>Pool ({remainingPoolCount})</span>
             </button>
 
@@ -642,11 +636,11 @@ export default function TeamOwnerLivePage() {
               onClick={() => setActiveTab('ACTIVITY')}
               className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
                 activeTab === 'ACTIVITY'
-                  ? 'bg-[#126BFF] text-white shadow-[0_0_12px_rgba(18,107,255,0.6)] border border-sky-300/50'
-                  : 'text-slate-300 hover:text-white hover:bg-[#0a2352]'
+                  ? 'bg-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 shadow'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
               }`}
             >
-              <History className="w-3.5 h-3.5 text-amber-300" />
+              <History className="w-3.5 h-3.5" />
               <span>Activity ({leagueActivity.length})</span>
             </button>
           </div>
@@ -675,47 +669,47 @@ export default function TeamOwnerLivePage() {
         {/* TAB 1: LIVE BIDDING ARENA                               */}
         {/* ======================================================== */}
         {activeTab === 'LIVE' && (
-          <main className="dashboard-glow-border bg-[#040f26]/95 rounded-3xl p-4 sm:p-6 shadow-2xl relative my-3">
+          <main className="rounded-3xl p-1 sm:p-2 relative my-3">
             {currentLot && player ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 {/* Left: Player Spotlight (5 cols) */}
-                <div className="lg:col-span-5 bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                <div className="lg:col-span-5 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-blue-500/20">
+                    <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-[#B77B28]/30">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {player.playerNumber && player.playerNumber > 0 ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-400 text-slate-950 shadow-sm">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#D99A27] text-[#452016] shadow-sm">
                             PLAYER {formatPlayerNumber(player.playerNumber)}
                           </span>
                         ) : null}
-                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#FF183D] text-white">
+                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
                           {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
                         </span>
                       </div>
-                      <span className="text-xs font-mono font-bold text-sky-400">
+                      <span className="text-xs font-mono font-bold text-[#8D1619]">
                         Base: ₹{currentLot.basePrice.toLocaleString()}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-4 my-4">
-                      <div className="w-24 h-28 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#020b1f] to-[#0a2352] border-2 border-sky-400 shadow-md shrink-0 flex items-center justify-center">
+                      <div className="w-24 h-28 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#3B090D] to-[#650F13] border-2 border-[#B77B28] shadow-md shrink-0 flex items-center justify-center">
                         {player.photoUrl ? (
                           <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
                         ) : (
-                          <div className="text-4xl font-black text-sky-400">
+                          <div className="text-4xl font-black text-[#F0C56C]">
                             {player.fullName.charAt(0)}
                           </div>
                         )}
                       </div>
 
                       <div>
-                        <h2 className="text-2xl font-black text-white uppercase tracking-tight leading-tight">
+                        <h2 className="text-2xl font-black text-[#452016] uppercase tracking-tight leading-tight font-display">
                           {player.fullName}
                         </h2>
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#126BFF] text-white mt-1">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#075C4C] text-[#FFF7E6] mt-1">
                           {player.role.replace(/_/g, ' ')}
                         </span>
-                        <p className="text-xs text-slate-300 mt-1.5 font-medium">
+                        <p className="text-xs text-[#6E3B1F] mt-1.5 font-medium">
                           {player.city ? `${player.city} • ` : ''}Age {player.age || 28}
                         </p>
                       </div>
@@ -724,61 +718,63 @@ export default function TeamOwnerLivePage() {
                     {/* Stats */}
                     {player.stats && (
                       <div className="grid grid-cols-3 gap-2 text-center pt-2">
-                        <div className="bg-[#07193b] p-2 rounded-xl border border-blue-500/30">
-                          <span className="text-[9px] uppercase font-black text-slate-400 block">Matches</span>
-                          <span className="text-base font-black text-white tabular-nums">{player.stats.matches ?? 42}</span>
+                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
+                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Matches</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.matches ?? 42}</span>
                         </div>
-                        <div className="bg-[#07193b] p-2 rounded-xl border border-blue-500/30">
-                          <span className="text-[9px] uppercase font-black text-slate-400 block">Runs</span>
-                          <span className="text-base font-black text-white tabular-nums">{player.stats.runs ?? 1286}</span>
+                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
+                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Runs</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.runs ?? 1286}</span>
                         </div>
-                        <div className="bg-[#07193b] p-2 rounded-xl border border-blue-500/30">
-                          <span className="text-[9px] uppercase font-black text-slate-400 block">Wickets</span>
-                          <span className="text-base font-black text-white tabular-nums">{player.stats.wickets ?? 38}</span>
+                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
+                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Wickets</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.wickets ?? 38}</span>
                         </div>
                       </div>
                     )}
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-blue-500/20 flex items-center justify-between text-xs text-slate-300">
-                    <span>Batting: <strong className="text-white">{player.battingStyle?.replace(/_/g, ' ') || 'Right Hand'}</strong></span>
-                    <span>Bowling: <strong className="text-white">{player.bowlingStyle?.replace(/_/g, ' ') || 'Right Arm Medium'}</strong></span>
+                  <div className="mt-4 pt-3 border-t border-[#B77B28]/30 flex items-center justify-between text-xs text-[#6E3B1F]">
+                    <span>Batting: <strong className="text-[#452016]">{player.battingStyle?.replace(/_/g, ' ') || 'Right Hand'}</strong></span>
+                    <span>Bowling: <strong className="text-[#452016]">{player.bowlingStyle?.replace(/_/g, ' ') || 'Right Arm Medium'}</strong></span>
                   </div>
                 </div>
 
                 {/* Right: Live Bidding Stage (7 cols) */}
-                <div className="lg:col-span-7 bg-[#06183e]/90 border border-[#126BFF]/50 rounded-2xl p-5 shadow-2xl flex flex-col justify-between space-y-4">
+                <div className="lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between space-y-4">
                   {/* Highest Bid Banner */}
                   <div className="text-center">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">
+                    <span className="inline-block px-4 py-1 rounded-full royal-emerald-banner text-[10px] font-black uppercase tracking-widest text-[#FFF7E6]">
                       CURRENT HIGHEST BID
                     </span>
-                    <div className="text-5xl sm:text-6xl font-black text-white tabular-nums my-1.5 drop-shadow-[0_4px_16px_rgba(18,107,255,0.7)]">
-                      ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
+                    <div className="scoreboard-marquee rounded-2xl py-3 px-4 my-2">
+                      <div className="text-5xl sm:text-6xl font-black text-[#FFF7E6] tabular-nums font-display">
+                        ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
+                      </div>
                     </div>
 
                     {/* Franchise Leader State */}
                     {isHighestBidder ? (
-                      <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-emerald-500/20 border border-emerald-500/50 rounded-full text-emerald-400 text-xs font-black shadow-lg animate-pulse">
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>👑 YOUR FRANCHISE LEADS THIS BID!</span>
+                      <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#075C4C] border border-[#F0C56C]/60 rounded-full text-[#FFF7E6] text-xs font-black shadow-lg animate-pulse">
+                        <CheckCircle2 className="w-4 h-4 text-[#F0C56C]" />
+                        <span>YOUR FRANCHISE LEADS THIS BID!</span>
                       </div>
                     ) : currentLot.highestBidderTeamName ? (
-                      <div className="inline-flex items-center gap-2 px-4 py-1 bg-[#07193b] rounded-full border border-blue-400/40 text-xs font-bold text-white">
+                      <div className="inline-flex items-center gap-2 px-4 py-1 bg-[#FFFDF7] rounded-full border border-[#B77B28]/70 text-xs font-bold text-[#452016]">
                         <span
                           className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: currentLot.highestBidderTeamColor || '#3B82F6' }}
+                          style={{ backgroundColor: currentLot.highestBidderTeamColor || '#8D1619' }}
                         />
                         <span>Held by {currentLot.highestBidderTeamName}</span>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400 font-semibold">
+                      <span className="text-xs text-[#6E3B1F] font-semibold">
                         Opening Base Price • Awaiting First Bid
                       </span>
                     )}
 
                     {shortlistError && (
-                      <div className="mt-2 p-2 bg-rose-500/20 border border-rose-500/40 rounded-xl text-rose-300 text-xs font-bold">
+                      <div className="mt-2 p-2 bg-[#B51E22]/15 border border-[#B51E22]/40 rounded-xl text-[#8D1619] text-xs font-bold">
                         {shortlistError}
                       </div>
                     )}
@@ -786,16 +782,16 @@ export default function TeamOwnerLivePage() {
 
                   {/* Strictly Read-Only Live Floor Status & Private AI Guidance */}
                   <div className="space-y-2.5">
-                    <div className="w-full py-3.5 px-4 rounded-2xl bg-[#051330]/95 border border-blue-400/35 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shadow-inner">
+                    <div className="w-full py-3.5 px-4 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/55 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 shadow-inner">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center text-sky-300 shrink-0">
+                        <div className="w-8 h-8 rounded-xl bg-[#560D12] border border-[#B77B28]/60 flex items-center justify-center text-[#F0C56C] shrink-0">
                           <Gavel className="w-4 h-4" />
                         </div>
                         <div className="text-left">
-                          <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-sky-300">
+                          <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-[#8D1619]">
                             Read-Only Live Monitor
                           </span>
-                          <span className="block text-xs text-slate-300 font-medium">
+                          <span className="block text-xs text-[#6E3B1F] font-medium">
                             {isAuctionPaused
                               ? 'Auction currently paused by Auctioneer'
                               : 'Bidding conducted physically on the floor & recorded by Auctioneer'}
@@ -807,8 +803,8 @@ export default function TeamOwnerLivePage() {
                         <span
                           className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                             recommendation.safeMaxBid >= nextBidAmount && canAfford
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
-                              : 'bg-amber-500/15 text-amber-300 border-amber-400/35'
+                              ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/50'
+                              : 'bg-[#D99A27] text-[#452016] border-[#8F5312]/40'
                           }`}
                         >
                           AI Safe Max: ₹{recommendation.safeMaxBid.toLocaleString()}
@@ -816,39 +812,39 @@ export default function TeamOwnerLivePage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 px-2 font-medium">
+                    <div className="flex items-center justify-between text-[11px] text-[#6E3B1F] px-2 font-medium">
                       <span>
                         Projected purse at next tier:{' '}
-                        <strong className="text-white">
+                        <strong className="text-[#452016]">
                           ₹{Math.max(0, effectiveRemainingPurse - nextBidAmount).toLocaleString()}
                         </strong>
                       </span>
-                      <span className="text-sky-300">
+                      <span className="text-[#8D1619] font-bold">
                         Next Bid Tier: ₹{nextBidAmount.toLocaleString()}
                       </span>
                     </div>
                   </div>
 
                   {/* Bid Timeline */}
-                  <div className="bg-[#051330]/80 rounded-2xl border border-blue-500/20 p-3 max-h-32 overflow-y-auto space-y-1.5">
-                    <span className="text-[9px] uppercase font-black text-slate-400 block tracking-wider">
+                  <div className="bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 p-3 max-h-32 overflow-y-auto space-y-1.5 shadow-inner">
+                    <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
                       LIVE BID TIMELINE ({currentLot.bidHistory.length})
                     </span>
                     {currentLot.bidHistory.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic text-center py-2">
+                      <p className="text-xs text-[#8F5312] italic text-center py-2">
                         No bids placed on this lot yet.
                       </p>
                     ) : (
                       currentLot.bidHistory.slice(0, 3).map((b) => (
                         <div
                           key={b.id}
-                          className="flex items-center justify-between text-xs p-1.5 px-2.5 rounded-lg bg-[#071d47]/80 border border-blue-500/20"
+                          className="flex items-center justify-between text-xs p-1.5 px-2.5 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/35"
                         >
-                          <span className="font-bold text-white flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: b.teamColor || '#3B82F6' }} />
+                          <span className="font-bold text-[#452016] flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: b.teamColor || '#8D1619' }} />
                             {b.teamName}
                           </span>
-                          <span className="font-black text-sky-300 tabular-nums">
+                          <span className="font-black text-[#075C4C] tabular-nums">
                             ₹{b.bidAmount.toLocaleString()}
                           </span>
                         </div>
@@ -858,10 +854,10 @@ export default function TeamOwnerLivePage() {
                 </div>
               </div>
             ) : (
-              <div className="py-20 text-center text-slate-400">
-                <Trophy className="w-16 h-16 mx-auto text-yellow-400/50 mb-3" />
-                <h3 className="text-xl font-black text-white">Live Stage on Standby</h3>
-                <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl py-20 text-center text-[#6E3B1F] shadow-2xl">
+                <Trophy className="w-16 h-16 mx-auto text-[#B77B28] mb-3" />
+                <h3 className="text-xl font-black text-[#452016] font-display uppercase">Live Stage on Standby</h3>
+                <p className="text-xs text-[#6E3B1F] mt-1 max-w-sm mx-auto">
                   The auctioneer will announce the next cricketer shortly. Keep this screen open for synchronized real-time floor updates.
                 </p>
               </div>
@@ -876,41 +872,41 @@ export default function TeamOwnerLivePage() {
           <div className="space-y-4 animate-fade-in my-3">
             {/* Squad Role Breakdown */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-                <span className="text-[9px] uppercase font-black text-slate-400 block">BATSMEN</span>
-                <span className="text-2xl font-black text-white mt-1 tabular-nums">{squadComposition.batsmen}</span>
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+                <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">BATSMEN</span>
+                <span className="text-2xl font-black text-[#452016] mt-1 tabular-nums">{squadComposition.batsmen}</span>
               </div>
-              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-                <span className="text-[9px] uppercase font-black text-slate-400 block">BOWLERS</span>
-                <span className="text-2xl font-black text-white mt-1 tabular-nums">{squadComposition.bowlers}</span>
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+                <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">BOWLERS</span>
+                <span className="text-2xl font-black text-[#452016] mt-1 tabular-nums">{squadComposition.bowlers}</span>
               </div>
-              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-                <span className="text-[9px] uppercase font-black text-slate-400 block">ALL-ROUNDERS</span>
-                <span className="text-2xl font-black text-white mt-1 tabular-nums">{squadComposition.allRounders}</span>
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+                <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">ALL-ROUNDERS</span>
+                <span className="text-2xl font-black text-[#452016] mt-1 tabular-nums">{squadComposition.allRounders}</span>
               </div>
-              <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-2xl p-3.5 shadow-xl">
-                <span className="text-[9px] uppercase font-black text-slate-400 block">WICKET KEEPERS</span>
-                <span className="text-2xl font-black text-white mt-1 tabular-nums">{squadComposition.wicketKeepers}</span>
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
+                <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">WICKET KEEPERS</span>
+                <span className="text-2xl font-black text-[#452016] mt-1 tabular-nums">{squadComposition.wicketKeepers}</span>
               </div>
             </div>
 
             {/* Acquired Players Grid */}
-            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
-                <h3 className="font-black text-base text-white uppercase flex items-center gap-2">
-                  <Users className="w-5 h-5 text-sky-400" />
+            <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/30">
+                <h3 className="font-black text-base text-[#452016] uppercase flex items-center gap-2 font-display">
+                  <Users className="w-5 h-5 text-[#B51E22]" />
                   <span>OFFICIAL ACQUIRED ROSTER ({squadComposition.total} PLAYERS)</span>
                 </h3>
-                <span className="text-xs text-emerald-400 font-bold tabular-nums">
+                <span className="text-xs text-[#075C4C] font-bold tabular-nums">
                   Total Spent: ₹{totalSpentPurse.toLocaleString()}
                 </span>
               </div>
 
               {myAcquiredLots.length === 0 ? (
-                <div className="py-16 text-center text-slate-400">
-                  <Users className="w-12 h-12 mx-auto text-slate-600 mb-2" />
-                  <h4 className="font-bold text-white">No Players Acquired Yet</h4>
-                  <p className="text-xs text-slate-400 mt-1">
+                <div className="py-16 text-center text-[#6E3B1F]">
+                  <Users className="w-12 h-12 mx-auto text-[#B77B28] mb-2" />
+                  <h4 className="font-bold text-[#452016]">No Players Acquired Yet</h4>
+                  <p className="text-xs text-[#6E3B1F] mt-1">
                     Win live auction lots in the bidding arena to build your franchise squad.
                   </p>
                 </div>
@@ -919,18 +915,18 @@ export default function TeamOwnerLivePage() {
                   {myAcquiredLots.map((lot: any, idx: number) => (
                     <div
                       key={lot.lotId || idx}
-                      className="p-3.5 bg-[#07193b] rounded-2xl border border-blue-500/30 flex items-center justify-between gap-3 shadow-md"
+                      className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 flex items-center justify-between gap-3 shadow-sm"
                     >
                       <div>
-                        <h4 className="font-black text-sm text-white uppercase">{lot.playerName}</h4>
-                        <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#126BFF] text-white mt-1">
+                        <h4 className="font-black text-sm text-[#452016] uppercase">{lot.playerName}</h4>
+                        <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6] mt-1">
                           {String(lot.playerRole).replace(/_/g, ' ')}
                         </span>
                       </div>
 
                       <div className="text-right">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">PURCHASE PRICE</span>
-                        <span className="text-base font-black text-emerald-400 tabular-nums">
+                        <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">PURCHASE PRICE</span>
+                        <span className="text-base font-black text-[#075C4C] tabular-nums">
                           ₹{lot.soldPrice.toLocaleString()}
                         </span>
                       </div>
@@ -947,67 +943,67 @@ export default function TeamOwnerLivePage() {
         {/* ======================================================== */}
         {activeTab === 'STRATEGY' && (
           <div className="space-y-4 animate-fade-in my-3 max-w-4xl mx-auto">
-            <div className="bg-[#061638]/90 border border-[#126BFF]/40 rounded-3xl p-6 shadow-2xl space-y-5">
-              <div className="pb-3 border-b border-blue-500/20">
-                <h3 className="font-black text-lg text-white uppercase flex items-center gap-2">
-                  <Lightbulb className="w-5 h-5 text-yellow-400" />
+            <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-6 shadow-2xl space-y-5">
+              <div className="pb-3 border-b border-[#B77B28]/30">
+                <h3 className="font-black text-lg text-[#452016] uppercase flex items-center gap-2 font-display">
+                  <Lightbulb className="w-5 h-5 text-[#B51E22]" />
                   <span>FRANCHISE BIDDING ADVISOR &amp; BUDGET RUNWAY</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-[#6E3B1F] mt-0.5">
                   Real-time algorithmic calculations based on your private purse and remaining squad requirements.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-[#07193b] p-4 rounded-2xl border border-yellow-500/40">
-                  <span className="text-[9px] uppercase font-black text-yellow-300 block">SUGGESTED MAX BID</span>
-                  <div className="text-3xl font-black text-yellow-300 tabular-nums mt-1">
+                <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#D99A27] shadow-inner">
+                  <span className="text-[9px] uppercase font-black text-[#8D1619] block">SUGGESTED MAX BID</span>
+                  <div className="text-3xl font-black text-[#452016] tabular-nums mt-1 font-display">
                     ₹{recommendation.safeMaxBid.toLocaleString()}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-1">
+                  <p className="text-[10px] text-[#6E3B1F] mt-1">
                     Maximum bid to ensure budget for remaining {recommendation.remainingSlotsNeeded} squad slots
                   </p>
                 </div>
 
-                <div className="bg-[#07193b] p-4 rounded-2xl border border-blue-500/30">
-                  <span className="text-[9px] uppercase font-black text-slate-400 block">PURSE AFTER NEXT BID</span>
-                  <div className="text-3xl font-black text-white tabular-nums mt-1">
+                <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50 shadow-inner">
+                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">PURSE AFTER NEXT BID</span>
+                  <div className="text-3xl font-black text-[#452016] tabular-nums mt-1 font-display">
                     ₹{Math.max(0, recommendation.hypotheticalPurseAfterBid).toLocaleString()}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-1">
+                  <p className="text-[10px] text-[#6E3B1F] mt-1">
                     Estimated purse if current tier closes at ₹{nextBidAmount.toLocaleString()}
                   </p>
                 </div>
 
-                <div className="bg-[#07193b] p-4 rounded-2xl border border-blue-500/30">
-                  <span className="text-[9px] uppercase font-black text-slate-400 block">MINIMUM SQUAD STATUS</span>
-                  <div className="text-3xl font-black text-emerald-400 tabular-nums mt-1">
+                <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50 shadow-inner">
+                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">MINIMUM SQUAD STATUS</span>
+                  <div className="text-3xl font-black text-[#075C4C] tabular-nums mt-1 font-display">
                     {squadComposition.total >= 5 ? 'COMPLIANT' : `${squadComposition.total}/5 NEEDED`}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-1">
+                  <p className="text-[10px] text-[#6E3B1F] mt-1">
                     Minimum requirement: 5 players per franchise
                   </p>
                 </div>
               </div>
 
               {/* Advisory Guidelines */}
-              <div className="p-4 bg-[#071d47]/80 rounded-2xl border border-blue-500/30 space-y-2.5">
-                <h4 className="text-xs font-black uppercase text-sky-300 flex items-center gap-1.5">
-                  <Target className="w-4 h-4 text-sky-400" />
+              <div className="p-4 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 space-y-2.5 shadow-inner">
+                <h4 className="text-xs font-black uppercase text-[#8D1619] flex items-center gap-1.5">
+                  <Target className="w-4 h-4 text-[#B51E22]" />
                   <span>SQUAD BALANCE RECOMMENDATION</span>
                 </h4>
-                <ul className="text-xs text-slate-300 space-y-1.5 list-disc pl-4 font-medium">
+                <ul className="text-xs text-[#452016] space-y-1.5 list-disc pl-4 font-medium">
                   <li>
                     Current composition: <strong>{squadComposition.batsmen} Batsmen</strong>, <strong>{squadComposition.bowlers} Bowlers</strong>, <strong>{squadComposition.allRounders} All-Rounders</strong>, <strong>{squadComposition.wicketKeepers} Keepers</strong>.
                   </li>
                   {squadComposition.bowlers === 0 && (
-                    <li className="text-amber-300 font-bold">
-                      ⚠️ Priority target: Acquire at least 2 Bowlers in upcoming lots.
+                    <li className="text-[#8D1619] font-bold">
+                      Priority target: Acquire at least 2 Bowlers in upcoming lots.
                     </li>
                   )}
                   {squadComposition.wicketKeepers === 0 && (
-                    <li className="text-sky-300 font-bold">
-                      ⚡ Priority target: Ensure at least 1 Wicket Keeper is recruited.
+                    <li className="text-[#075C4C] font-bold">
+                      Priority target: Ensure at least 1 Wicket Keeper is recruited.
                     </li>
                   )}
                   <li>
@@ -1016,19 +1012,19 @@ export default function TeamOwnerLivePage() {
                 </ul>
               </div>
               {/* Private Franchise Target Shortlist (Strictly Isolated) */}
-              <div className="p-4 bg-[#051330]/90 rounded-2xl border border-blue-500/25 space-y-3">
+              <div className="p-4 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 space-y-3 shadow-inner">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase text-amber-300 flex items-center gap-1.5">
-                    <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                  <h4 className="text-xs font-black uppercase text-[#8D1619] flex items-center gap-1.5">
+                    <Star className="w-4 h-4 text-[#D99A27] fill-[#D99A27]" />
                     <span>PRIVATE FRANCHISE WATCHLIST ({privateShortlists.length})</span>
                   </h4>
-                  <span className="text-[10px] font-bold text-slate-400">
+                  <span className="text-[10px] font-bold text-[#6E3B1F]">
                     Encrypted to {userTeam?.teamName || 'your franchise'} only
                   </span>
                 </div>
 
                 {privateShortlists.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic py-2">
+                  <p className="text-xs text-[#6E3B1F] italic py-2">
                     No players shortlisted yet. Star players in Upcoming Pool to build your private auction target plan.
                   </p>
                 ) : (
@@ -1036,17 +1032,17 @@ export default function TeamOwnerLivePage() {
                     {privateShortlists.map((entry: any) => (
                       <div
                         key={entry.id}
-                        className="p-3 bg-[#07193b] rounded-xl border border-amber-500/25 flex items-center justify-between gap-2"
+                        className="p-3 bg-[#FFF7E6] rounded-xl border border-[#B77B28]/55 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="font-black text-xs text-white block truncate">
+                          <span className="font-black text-xs text-[#452016] block truncate">
                             {entry.player?.fullName}
                           </span>
-                          <span className="text-[10px] text-sky-300 block">
+                          <span className="text-[10px] text-[#075C4C] font-bold block">
                             {String(entry.player?.role || '').replace(/_/g, ' ')} • Base ₹{Number(entry.player?.basePrice || 0).toLocaleString()}
                           </span>
                           {entry.notes && (
-                            <span className="text-[10px] text-amber-200 block mt-0.5 truncate">
+                            <span className="text-[10px] text-[#6E3B1F] block mt-0.5 truncate">
                               Note: {entry.notes}
                             </span>
                           )}
@@ -1054,7 +1050,7 @@ export default function TeamOwnerLivePage() {
                         <button
                           type="button"
                           onClick={() => handleToggleShortlist(entry.playerId, true)}
-                          className="p-1.5 text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 rounded-lg shrink-0 cursor-pointer"
+                          className="p-1.5 text-[#8D1619] hover:text-white hover:bg-[#B51E22] rounded-lg shrink-0 cursor-pointer"
                           title="Remove from private watchlist"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

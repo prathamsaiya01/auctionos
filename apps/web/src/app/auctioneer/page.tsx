@@ -201,29 +201,29 @@ export default function AuctioneerSelectionDashboardPage() {
 
         <div className="p-4 sm:p-6 md:p-8 space-y-6 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
           {/* Welcome Banner */}
-          <div className="rounded-3xl bg-gradient-to-r from-[#041024] via-[#0B224D] to-[#112E68] text-white p-5 sm:p-7 shadow-xl border border-blue-800/40">
+          <div className="rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4D0B10] to-[#3B090D] text-[#FFF7E6] p-5 sm:p-7 shadow-2xl border-2 border-[#B77B28]">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[10px] font-black uppercase tracking-wider mb-2">
-                  <Gavel className="w-3.5 h-3.5" />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#075C4C] border border-[#F0C56C]/50 text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider mb-2">
+                  <Gavel className="w-3.5 h-3.5 text-[#F0C56C]" />
                   <span>Auctioneer Command Center</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight font-display uppercase text-[#FFF7E6]">
                   Welcome to AuctionOS{user?.fullName ? `, ${user.fullName}` : ''}
                 </h2>
-                <p className="text-xs sm:text-sm text-blue-100/80 mt-1">
+                <p className="text-xs sm:text-sm text-[#F4D79D] mt-1">
                   Select an independent tournament or category auction below (Legends, Men&apos;s, Women&apos;s). Switching categories preserves each room&apos;s players, purses, chat, and reactions independently.
                 </p>
               </div>
 
               <div className="relative w-full md:w-72 shrink-0">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#F0C56C] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search event or auction..."
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder-blue-200/70 focus:outline-none focus:ring-2 focus:ring-amber-400 min-h-[44px]"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#2A0609]/85 border border-[#B77B28]/60 text-xs text-[#FFF7E6] placeholder-[#E8C58E]/60 focus:outline-none focus:ring-2 focus:ring-[#F0C56C] min-h-[44px]"
                 />
               </div>
             </div>
@@ -244,8 +244,8 @@ export default function AuctioneerSelectionDashboardPage() {
                   onClick={() => setFilter(tab.key)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[40px] cursor-pointer ${
                     filter === tab.key
-                      ? 'bg-[#0D234B] text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                      ? 'bg-gradient-to-b from-[#650F13] to-[#3B090D] text-[#FFF7E6] border border-[#D99A27] shadow-xs'
+                      : 'bg-[#FFFDF7] border border-[#D4A762]/70 text-[#6E3B1F] hover:bg-[#FFF7E6] hover:text-[#452016]'
                   }`}
                 >
                   {tab.label}
@@ -255,9 +255,9 @@ export default function AuctioneerSelectionDashboardPage() {
           </div>
 
           {startError && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
+            <div className="p-4 rounded-2xl bg-[#B51E22]/10 border border-[#B51E22]/40 text-[#8D1619] text-xs font-bold flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-[#B51E22] shrink-0" />
                 <span>{startError.message}</span>
               </span>
               <button
@@ -288,16 +288,16 @@ export default function AuctioneerSelectionDashboardPage() {
             <div className="space-y-8">
               {groupedSections.map((group) => (
                 <section key={group.parentId || group.items[0].tournamentId} className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#B77B28]/40">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-blue-50 text-brand-600 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#650F13] to-[#3B090D] border border-[#D99A27]/60 text-[#F0C56C] flex items-center justify-center shrink-0">
                         <Trophy className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-base sm:text-lg font-black text-admin-text uppercase tracking-tight truncate">
+                        <h3 className="text-base sm:text-lg font-black text-[#452016] uppercase tracking-tight truncate font-display">
                           {group.title}
                         </h3>
-                        <p className="text-[11px] font-semibold text-admin-muted">
+                        <p className="text-[11px] font-semibold text-[#6E3B1F]">
                           {group.sport} • Season {group.season} • {group.items.length} {group.items.length === 1 ? 'Auction Instance' : 'Independent Category Auctions'}
                         </p>
                       </div>
@@ -323,15 +323,15 @@ export default function AuctioneerSelectionDashboardPage() {
                       return (
                         <div
                           key={item.tournamentId}
-                          className="bg-white rounded-3xl border border-admin-border p-5 shadow-xs hover:shadow-premium transition-all flex flex-col justify-between gap-4"
+                          className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 p-5 shadow-md hover:shadow-xl transition-all flex flex-col justify-between gap-4"
                         >
                           <div className="space-y-3">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-brand-600 block truncate">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block truncate">
                                   {item.parentTournamentName ? `${item.parentTournamentName}` : `${item.sport} • Season ${item.season}`}
                                 </span>
-                                <h4 className="text-lg font-black text-admin-text leading-snug break-words mt-0.5">
+                                <h4 className="text-lg font-black text-[#452016] leading-snug break-words mt-0.5 font-display uppercase">
                                   {displayTitle}
                                 </h4>
                               </div>
@@ -339,25 +339,25 @@ export default function AuctioneerSelectionDashboardPage() {
                             </div>
 
                             <div className="grid grid-cols-2 gap-2 text-xs">
-                              <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2">
-                                <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <div className="p-2.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/45 flex items-center gap-2 shadow-inner">
+                                <UserCheck className="w-4 h-4 text-[#075C4C] shrink-0" />
                                 <div>
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Players</span>
-                                  <span className="font-black text-slate-900 tabular-nums">{item.playersCount}</span>
+                                  <span className="text-[10px] font-bold text-[#8F5312] uppercase block">Players</span>
+                                  <span className="font-black text-[#452016] tabular-nums">{item.playersCount}</span>
                                 </div>
                               </div>
-                              <div className="p-2.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-2">
-                                <Users className="w-4 h-4 text-blue-600 shrink-0" />
+                              <div className="p-2.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/45 flex items-center gap-2 shadow-inner">
+                                <Users className="w-4 h-4 text-[#B51E22] shrink-0" />
                                 <div>
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Franchises</span>
-                                  <span className="font-black text-slate-900 tabular-nums">{item.teamsCount}</span>
+                                  <span className="text-[10px] font-bold text-[#8F5312] uppercase block">Franchises</span>
+                                  <span className="font-black text-[#452016] tabular-nums">{item.teamsCount}</span>
                                 </div>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-admin-muted">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6E3B1F]">
                               <span className="inline-flex items-center gap-1">
-                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                                <Calendar className="w-3.5 h-3.5 text-[#8F5312]" />
                                 {item.scheduledAt
                                   ? new Date(item.scheduledAt).toLocaleDateString()
                                   : 'Flexible Schedule'}
@@ -365,7 +365,7 @@ export default function AuctioneerSelectionDashboardPage() {
                               {!isCompleted && (
                                 <span
                                   className={`font-bold inline-flex items-center gap-1 ${
-                                    item.canStart ? 'text-emerald-600' : 'text-amber-600'
+                                    item.canStart ? 'text-[#075C4C]' : 'text-[#B51E22]'
                                   }`}
                                 >
                                   {item.canStart ? (
@@ -382,13 +382,13 @@ export default function AuctioneerSelectionDashboardPage() {
                           </div>
 
                           {cardError && (
-                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-1.5">
-                              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                            <div className="p-2.5 rounded-xl bg-[#B51E22]/10 border border-[#B51E22]/40 text-[#8D1619] text-[11px] font-bold flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#B51E22]" />
                               <span>{cardError}</span>
                             </div>
                           )}
 
-                          <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                          <div className="pt-3 border-t border-[#B77B28]/30 flex flex-wrap gap-2">
                             {isLive && item.auctionId ? (
                               <Link href={`/auctions/${item.auctionId}/auctioneer`} className="flex-1 min-w-[140px]">
                                 <Button
@@ -402,9 +402,9 @@ export default function AuctioneerSelectionDashboardPage() {
                               </Link>
                             ) : isPaused ? (
                               <Button
-                                variant="primary"
+                                variant="gold"
                                 size="sm"
-                                className="flex-1 min-w-[140px] min-h-[42px] bg-amber-500 hover:bg-amber-400 text-slate-950"
+                                className="flex-1 min-w-[140px] min-h-[42px]"
                                 loading={startingId === item.tournamentId}
                                 onClick={() => handleStartAuction(item)}
                                 icon={<PauseCircle className="w-4 h-4" />}
@@ -417,7 +417,7 @@ export default function AuctioneerSelectionDashboardPage() {
                                   variant="outline"
                                   size="sm"
                                   className="w-full min-h-[42px]"
-                                  icon={<Trophy className="w-4 h-4 text-amber-500" />}
+                                  icon={<Trophy className="w-4 h-4 text-[#B77B28]" />}
                                 >
                                   View Results
                                 </Button>

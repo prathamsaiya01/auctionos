@@ -82,54 +82,54 @@ export function LeagueFinancialsSection({
       {/* Authoritative League Financial KPI Cards */}
       {highlights && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <div className="bg-[#061638]/95 border border-emerald-500/35 rounded-2xl p-4 shadow-xl">
-            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+          <div className="parchment-surface border-2 border-[#075C4C] rounded-2xl p-4 shadow-xl">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#075C4C] flex items-center gap-1.5">
               <Wallet className="w-3.5 h-3.5" />
               <span>Highest Remaining Purse</span>
             </span>
-            <div className="text-xl font-black text-white mt-1 truncate">
+            <div className="text-xl font-black text-[#452016] mt-1 truncate font-display uppercase">
               {highlights.highestRemaining.name}
             </div>
-            <div className="text-sm font-black text-emerald-400 tabular-nums">
+            <div className="text-sm font-black text-[#075C4C] tabular-nums">
               ₹{highlights.highestRemaining.remainingPurse.toLocaleString()}
             </div>
           </div>
 
-          <div className="bg-[#061638]/95 border border-amber-500/35 rounded-2xl p-4 shadow-xl">
-            <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+          <div className="parchment-surface border-2 border-[#D99A27] rounded-2xl p-4 shadow-xl">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5" />
               <span>Highest Total Spending</span>
             </span>
-            <div className="text-xl font-black text-white mt-1 truncate">
+            <div className="text-xl font-black text-[#452016] mt-1 truncate font-display uppercase">
               {highlights.highestSpending.name}
             </div>
-            <div className="text-sm font-black text-[#F5C65A] tabular-nums">
+            <div className="text-sm font-black text-[#8D1619] tabular-nums">
               ₹{highlights.highestSpending.spentPurse.toLocaleString()} ({highlights.highestSpending.spendingPercent}%)
             </div>
           </div>
 
-          <div className="bg-[#061638]/95 border border-[#126BFF]/45 rounded-2xl p-4 shadow-xl">
-            <span className="text-[10px] font-black uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5" />
+          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-4 shadow-xl">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[#B51E22]" />
               <span>Largest Squad Built</span>
             </span>
-            <div className="text-xl font-black text-white mt-1 truncate">
+            <div className="text-xl font-black text-[#452016] mt-1 truncate font-display uppercase">
               {highlights.largestSquad.name}
             </div>
-            <div className="text-sm font-black text-sky-300 tabular-nums">
+            <div className="text-sm font-black text-[#075C4C] tabular-nums">
               {highlights.largestSquad.squadCount} / {highlights.largestSquad.maxSquadLimit} Players
             </div>
           </div>
 
-          <div className="bg-[#061638]/95 border border-blue-500/30 rounded-2xl p-4 shadow-xl">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-[#F5C65A]" />
+          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-4 shadow-xl">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-[#D99A27]" />
               <span>League Capital Deployed</span>
             </span>
-            <div className="text-xl font-black text-[#F5C65A] mt-1 tabular-nums">
+            <div className="text-xl font-black text-[#8D1619] mt-1 tabular-nums">
               ₹{highlights.totalLeagueSpent.toLocaleString()}
             </div>
-            <div className="text-[11px] font-bold text-emerald-400 tabular-nums">
+            <div className="text-[11px] font-bold text-[#075C4C] tabular-nums">
               Remaining Pool: ₹{highlights.totalLeagueRemaining.toLocaleString()}
             </div>
           </div>
@@ -137,52 +137,52 @@ export function LeagueFinancialsSection({
       )}
 
       {/* Search, Sort & Side-by-Side Comparison Board */}
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-blue-500/20">
+      <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/35">
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-[9px] font-black uppercase tracking-wider text-sky-300">
+              <span className="px-2 py-0.5 rounded-md bg-[#560D12] border border-[#B77B28]/50 text-[9px] font-black uppercase tracking-wider text-[#F0C56C]">
                 LEAGUE INTELLIGENCE • SHARED VIEW
               </span>
             </div>
-            <h3 className="text-lg font-black text-white uppercase tracking-tight mt-1">
+            <h3 className="text-lg font-black text-[#452016] uppercase tracking-tight mt-1 font-display">
               Franchise Purse &amp; Budget Comparison
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6E3B1F]">
               Authoritative real-time purse balances across all participating franchises. Click any franchise to inspect its public squad.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#8F5312] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search franchise..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-2 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 w-full sm:w-44"
+                className="pl-8 pr-3 py-2 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl text-xs text-[#452016] placeholder-[#8F5312]/60 focus:outline-none focus:border-[#8D1619] w-full sm:w-44"
               />
             </div>
 
-            <div className="flex items-center gap-1.5 bg-[#030d22] border border-blue-500/30 rounded-xl px-2.5 py-1.5">
-              <ArrowUpDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-[#FFFDF7] border border-[#B77B28]/60 rounded-xl px-2.5 py-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#8D1619] shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
                 aria-label="Sort franchises"
-                className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer"
+                className="bg-transparent text-xs font-bold text-[#452016] focus:outline-none cursor-pointer"
               >
-                <option value="REMAINING_DESC" className="bg-[#061638]">
+                <option value="REMAINING_DESC">
                   Highest Remaining Purse
                 </option>
-                <option value="SPENT_DESC" className="bg-[#061638]">
+                <option value="SPENT_DESC">
                   Highest Total Spent
                 </option>
-                <option value="SQUAD_DESC" className="bg-[#061638]">
+                <option value="SQUAD_DESC">
                   Largest Squad Size
                 </option>
-                <option value="NAME_ASC" className="bg-[#061638]">
+                <option value="NAME_ASC">
                   Franchise Name (A–Z)
                 </option>
               </select>
@@ -198,10 +198,10 @@ export function LeagueFinancialsSection({
               <div
                 key={team.id}
                 onClick={() => onSelectTeam(team)}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer group space-y-3 ${
+                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer group space-y-3 bg-[#FFFDF7] ${
                   isMine
-                    ? 'bg-[#081f4d] border-emerald-400/50 shadow-lg shadow-emerald-950/30'
-                    : 'bg-[#030d22]/90 border-blue-500/20 hover:border-[#126BFF]'
+                    ? 'border-[#075C4C] shadow-lg'
+                    : 'border-[#B77B28]/55 hover:border-[#8D1619]'
                 }`}
               >
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -213,52 +213,52 @@ export function LeagueFinancialsSection({
                     />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-black text-base text-white group-hover:text-sky-300 transition-colors">
+                        <h4 className="font-black text-base text-[#452016] group-hover:text-[#8D1619] transition-colors font-display uppercase">
                           {team.name}
                         </h4>
-                        <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-[10px] font-black text-sky-300">
+                        <span className="px-2 py-0.5 rounded-md bg-[#F4D79D] text-[10px] font-black text-[#452016]">
                           {team.abbreviation}
                         </span>
                         {isMine && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-black uppercase text-emerald-300">
+                          <span className="px-2 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50 text-[9px] font-black uppercase">
                             MY FRANCHISE
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-[#6E3B1F]">
                         Initial Purse: ₹{team.initialPurse.toLocaleString()} •{' '}
-                        <strong className="text-white">{team.squadCount}</strong> / {team.maxSquadLimit} Acquired ({team.remainingSlots} slots left)
+                        <strong className="text-[#452016]">{team.squadCount}</strong> / {team.maxSquadLimit} Acquired ({team.remainingSlots} slots left)
                       </span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 sm:gap-5 text-left md:text-right items-center">
                     <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 block">
+                      <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                         Total Spent
                       </span>
-                      <span className="text-sm font-black text-[#F5C65A] tabular-nums">
+                      <span className="text-sm font-black text-[#8D1619] tabular-nums">
                         ₹{team.spentPurse.toLocaleString()}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 block">
+                      <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                         Remaining Purse
                       </span>
-                      <span className="text-sm font-black text-emerald-400 tabular-nums">
+                      <span className="text-sm font-black text-[#075C4C] tabular-nums">
                         ₹{team.remainingPurse.toLocaleString()}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 block">
+                      <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
                         Spent %
                       </span>
-                      <span className="text-sm font-black text-white tabular-nums">
+                      <span className="text-sm font-black text-[#452016] tabular-nums">
                         {team.spendingPercent}%
                       </span>
                     </div>
                     <div className="hidden sm:flex justify-end">
-                      <span className="px-3 py-1.5 rounded-xl bg-blue-600/20 group-hover:bg-[#126BFF] text-sky-300 group-hover:text-white border border-blue-500/30 text-[11px] font-bold flex items-center gap-1 transition-colors">
+                      <span className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFF7E6] border border-[#F0C56C]/50 text-[11px] font-bold flex items-center gap-1 transition-all shadow-xs">
                         <Eye className="w-3.5 h-3.5" />
                         <span>Squad</span>
                       </span>
@@ -267,12 +267,12 @@ export function LeagueFinancialsSection({
                 </div>
 
                 {/* Progress Bar */}
-                <div className="h-2.5 w-full rounded-full bg-[#061638] overflow-hidden border border-blue-500/20 flex">
+                <div className="h-2.5 w-full rounded-full bg-[#EBD29D] overflow-hidden border border-[#B77B28]/45 flex">
                   <div
                     className="h-full transition-all duration-500"
                     style={{
                       width: `${team.spendingPercent}%`,
-                      background: `linear-gradient(90deg, ${team.color || '#126BFF'}, #F5C65A)`
+                      background: `linear-gradient(90deg, ${team.color || '#8D1619'}, #D99A27)`
                     }}
                   />
                 </div>

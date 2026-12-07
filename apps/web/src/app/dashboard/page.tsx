@@ -166,39 +166,40 @@ export default function DashboardPage() {
         />
 
         <div className="p-4 sm:p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
-          {/* Role Adaptive Banner */}
-          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-blue-950 to-indigo-950 p-5 sm:p-7 text-white shadow-xl overflow-hidden border border-blue-900/40">
+          {/* Role Adaptive Royal Command Banner */}
+          <div className="relative rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4D0B10] to-[#3B090D] p-5 sm:p-7 text-[#FFF7E6] shadow-2xl overflow-hidden border-2 border-[#B77B28]">
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(240,197,108,0.16),transparent_60%)] pointer-events-none" />
             <div className="relative z-10 max-w-3xl">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-500/15 backdrop-blur-md rounded-full text-xs font-black uppercase tracking-wider text-blue-300 border border-blue-400/20 mb-3">
-                <Sparkles className="w-3.5 h-3.5 text-yellow-300" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#075C4C] rounded-full text-xs font-black uppercase tracking-wider text-[#FFF7E6] border border-[#F0C56C]/50 mb-3 shadow">
+                <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
                 <span>AuctionOS Multi-Tournament Command Hub</span>
               </div>
-              <h2 className="text-2xl md:text-3xl font-black tracking-tight leading-tight">
+              <h2 className="text-2xl md:text-3xl font-black tracking-tight leading-tight font-display uppercase text-[#FFF7E6]">
                 {isOwner
                   ? `Welcome, ${user?.fullName || 'Franchise Owner'}`
                   : isAuctioneer
                     ? `Welcome, ${user?.fullName || 'Lead Auctioneer'}`
                     : 'Multi-Tournament Operations Hub'}
               </h2>
-              <p className="text-blue-100/80 text-xs md:text-sm mt-1.5 leading-relaxed font-medium">
+              <p className="text-[#F4D79D] text-xs md:text-sm mt-1.5 leading-relaxed font-medium">
                 Operate multiple independent leagues with isolated franchises, configurable categories, Universal Purse rules, Excel bulk imports, and live 4K sync.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 mt-5">
                 {!isOwner && (
                   <Link href="/tournaments/new">
-                    <Button variant="primary" size="sm" className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black" icon={<Plus className="w-4 h-4" />}>
+                    <Button variant="gold" size="sm" className="font-black" icon={<Plus className="w-4 h-4" />}>
                       New Tournament Wizard
                     </Button>
                   </Link>
                 )}
                 <Link href={`/auctions/${primaryAuctionId}/${isOwner ? 'owner' : 'auctioneer'}`}>
-                  <Button variant="primary" size="sm" className="bg-blue-600 hover:bg-blue-500 text-white font-bold" icon={<Gavel className="w-4 h-4" />}>
+                  <Button variant="primary" size="sm" className="font-bold" icon={<Gavel className="w-4 h-4" />}>
                     {isOwner ? 'Launch Owner Arena' : 'Launch Lead Auctioneer'}
                   </Button>
                 </Link>
                 <Link href={`/display/${primaryAuctionId}`} target="_blank">
-                  <Button variant="outline" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-white/20" icon={<Tv className="w-4 h-4" />}>
+                  <Button variant="emerald" size="sm" icon={<Tv className="w-4 h-4" />}>
                     4K Spectator Display
                   </Button>
                 </Link>
@@ -216,22 +217,22 @@ export default function DashboardPage() {
 
           {/* Stage Filter Strip */}
           {actionError && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
+            <div className="p-4 rounded-2xl bg-[#B51E22]/10 border border-[#B51E22]/40 text-[#8D1619] text-xs font-bold flex items-center justify-between gap-3">
               <span className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-[#B51E22] shrink-0" />
                 <span>{actionError}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setActionError(null)}
-                className="text-rose-700 hover:text-rose-900 underline shrink-0 cursor-pointer"
+                className="text-[#8D1619] hover:text-[#452016] underline shrink-0 cursor-pointer"
               >
                 Dismiss
               </button>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#B77B28]/35 pb-3">
             <div className="flex flex-wrap gap-1.5">
               {STAGE_TABS.map((tab) => (
                 <button
@@ -240,8 +241,8 @@ export default function DashboardPage() {
                   onClick={() => setStageTab(tab.key)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                     stageTab === tab.key
-                      ? 'bg-[#0D234B] text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-gradient-to-b from-[#650F13] to-[#3B090D] text-[#FFF7E6] border border-[#D99A27] shadow-xs'
+                      : 'bg-[#FFFDF7] border border-[#D4A762]/70 text-[#6E3B1F] hover:bg-[#FFF7E6] hover:text-[#452016]'
                   }`}
                 >
                   {tab.label}
@@ -277,31 +278,31 @@ export default function DashboardPage() {
                 return (
                   <div
                     key={tournament.id}
-                    className="bg-white rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                    className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden"
                   >
                     <div className="p-6 space-y-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                          <div className="w-11 h-11 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
                             {tournament.logoUrl ? (
                               <img src={tournament.logoUrl} alt={tournament.name} className="w-full h-full object-cover" />
                             ) : (
-                              <Trophy className="w-5 h-5 text-brand-600" />
+                              <Trophy className="w-5 h-5 text-[#B51E22]" />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-brand-600 block">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block">
                               {tournament.sport} • Season {tournament.season}
                               {tournament.categoryLabel ? ` • ${tournament.categoryLabel}` : ''}
                             </span>
-                            <h4 className="text-base font-black text-admin-text leading-snug line-clamp-2">{tournament.name}</h4>
+                            <h4 className="text-base font-black text-[#452016] leading-snug line-clamp-2 font-display uppercase">{tournament.name}</h4>
                             {tournament.isEventSeries && Array.isArray(tournament.childAuctions) && tournament.childAuctions.length > 0 && (
-                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black">
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#075C4C]/12 text-[#075C4C] border border-[#075C4C]/35 text-[10px] font-black">
                                 Event Series • {tournament.childAuctions.length} Category Auctions
                               </span>
                             )}
                             {tournament.parentTournament?.name && (
-                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#D99A27]/20 text-[#6E3B1F] border border-[#B77B28]/50 text-[10px] font-bold">
                                 Series: {tournament.parentTournament.name}
                               </span>
                             )}
@@ -313,13 +314,13 @@ export default function DashboardPage() {
                         </Badge>
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 font-medium">
+                      <div className="flex items-center gap-2 text-[11px] text-[#6E3B1F] font-medium">
                         {tournament.isPublic ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+                          <span className="inline-flex items-center gap-1 text-[#075C4C] font-bold">
                             <Globe className="w-3 h-3" /> Public
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-slate-600 font-bold">
+                          <span className="inline-flex items-center gap-1 text-[#6E3B1F] font-bold">
                             <Lock className="w-3 h-3" /> Private
                           </span>
                         )}
@@ -330,29 +331,29 @@ export default function DashboardPage() {
                       </div>
 
                       {/* Counts */}
-                      <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-center text-xs">
+                      <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/45 text-center text-xs shadow-inner">
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Franchises</span>
-                          <span className="font-black text-slate-900">{tournament._count?.teams || 0}</span>
+                          <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Franchises</span>
+                          <span className="font-black text-[#452016]">{tournament._count?.teams || 0}</span>
                         </div>
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Players</span>
-                          <span className="font-black text-slate-900">{tournament._count?.players || 0}</span>
+                          <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Players</span>
+                          <span className="font-black text-[#452016]">{tournament._count?.players || 0}</span>
                         </div>
                         <div>
-                          <span className="text-[9px] font-bold uppercase text-slate-400 block">Categories</span>
-                          <span className="font-black text-slate-900">{tournament.categoriesCount ?? 3}</span>
+                          <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Categories</span>
+                          <span className="font-black text-[#452016]">{tournament.categoriesCount ?? 3}</span>
                         </div>
                       </div>
 
                       {/* Auction Progress */}
                       <div>
-                        <div className="flex justify-between text-[10px] font-bold text-slate-500 mb-1">
+                        <div className="flex justify-between text-[10px] font-bold text-[#6E3B1F] mb-1">
                           <span>Auction Progress</span>
                           <span>{progress.soldLots} / {progress.totalLots} Sold ({progress.percent}%)</span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${progress.percent}%` }} />
+                        <div className="w-full h-2 rounded-full bg-[#EBD29D] overflow-hidden border border-[#B77B28]/40">
+                          <div className="h-full bg-[#075C4C] rounded-full" style={{ width: `${progress.percent}%` }} />
                         </div>
                       </div>
 
@@ -364,8 +365,8 @@ export default function DashboardPage() {
                           onClick={() => handleStartLiveAuction(tournament)}
                           className={`w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 ${
                             stage === 'LIVE'
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                              : 'bg-gradient-to-r from-[#D40026] to-[#FF183D] hover:from-red-700 hover:to-red-600 text-white'
+                              ? 'bg-[#075C4C] hover:bg-[#096E5B] text-[#FFF7E6] border border-[#F0C56C]/50'
+                              : 'bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:brightness-110 text-[#FFF7E6] border border-[#F0C56C]/60'
                           }`}
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
@@ -385,14 +386,14 @@ export default function DashboardPage() {
                       <div className="grid grid-cols-3 gap-1.5">
                         <Link
                           href={`/auctions/${tAuctionId}/auctioneer`}
-                          className="px-2 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-red-200/60"
+                          className="px-2 py-1.5 bg-[#B51E22]/10 hover:bg-[#B51E22]/20 text-[#8D1619] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B51E22]/30"
                         >
                           <Gavel className="w-3 h-3" />
                           <span>Host Desk</span>
                         </Link>
                         <Link
                           href={`/auctions/${tAuctionId}/owner`}
-                          className="px-2 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-blue-200/60"
+                          className="px-2 py-1.5 bg-[#075C4C]/10 hover:bg-[#075C4C]/20 text-[#075C4C] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#075C4C]/30"
                         >
                           <ShieldAlert className="w-3 h-3" />
                           <span>Owner</span>
@@ -400,7 +401,7 @@ export default function DashboardPage() {
                         <Link
                           href={`/display/${tAuctionId}`}
                           target="_blank"
-                          className="px-2 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-slate-200"
+                          className="px-2 py-1.5 bg-[#D99A27]/15 hover:bg-[#D99A27]/30 text-[#452016] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B77B28]/40"
                         >
                           <Tv className="w-3 h-3" />
                           <span>4K TV</span>
@@ -409,18 +410,18 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Footer Management Strip */}
-                    <div className="p-3.5 bg-gray-50/80 border-t border-admin-border flex flex-wrap items-center justify-between gap-2">
+                    <div className="p-3.5 bg-[#F4D79D]/35 border-t border-[#B77B28]/40 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Link href={`/tournaments/${tournament.id}`} className="text-xs font-black text-brand-600 hover:text-brand-700 flex items-center gap-1">
+                        <Link href={`/tournaments/${tournament.id}`} className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1">
                           <span>Open Hub</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </Link>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Link href={`/tournaments/${tournament.id}/setup`} className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1">
+                        <Link href={`/tournaments/${tournament.id}/setup`} className="px-2 py-1 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-lg text-[10px] font-bold text-[#452016] hover:bg-[#FFF7E6] flex items-center gap-1">
                           <Settings className="w-3 h-3" /> Setup
                         </Link>
-                        <Link href={`/tournaments/${tournament.id}/import`} className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-50">
+                        <Link href={`/tournaments/${tournament.id}/import`} className="px-2 py-1 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-lg text-[10px] font-bold text-[#452016] hover:bg-[#FFF7E6]">
                           Import
                         </Link>
                         <button
@@ -432,7 +433,7 @@ export default function DashboardPage() {
                             setDupCopyTeams(false);
                             setDupCopyPlayers(false);
                           }}
-                          className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                          className="px-2 py-1 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-lg text-[10px] font-bold text-[#452016] hover:bg-[#FFF7E6] flex items-center gap-1 cursor-pointer"
                           title="Duplicate configuration or save template"
                         >
                           <Copy className="w-3 h-3" /> Clone
@@ -442,7 +443,7 @@ export default function DashboardPage() {
                             type="button"
                             disabled={busyId === tournament.id}
                             onClick={() => handleArchiveOrRestore(tournament)}
-                            className="px-2 py-1 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-1 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-lg text-[10px] font-bold text-[#452016] hover:bg-[#FFF7E6] flex items-center gap-1 cursor-pointer"
                           >
                             {stage === 'ARCHIVED' ? <RotateCcw className="w-3 h-3" /> : <Archive className="w-3 h-3" />}
                             <span>{stage === 'ARCHIVED' ? 'Restore' : 'Archive'}</span>

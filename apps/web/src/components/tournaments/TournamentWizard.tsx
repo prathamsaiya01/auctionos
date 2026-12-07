@@ -424,7 +424,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
   return (
     <div className="space-y-6">
       {/* 6-Step Progress Stepper */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs">
+      <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-4 shadow-xl">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {STEPS.map((s) => {
             const Icon = s.icon;
@@ -440,15 +440,15 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 }}
                 className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                   isCurrent
-                    ? 'bg-[#0D234B] text-white border-[#0D234B] shadow-md'
+                    ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFFDF7] border-[#F0C56C]/80 shadow-md'
                     : step > s.num
-                      ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#075C4C]/12 text-[#075C4C] border-[#075C4C]/35'
+                      : 'bg-[#FFFDF7] text-[#6E3B1F] border-[#B77B28]/40 hover:bg-[#FFF3D6]'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <div className="min-w-0">
-                  <span className="text-[9px] font-bold uppercase opacity-75 block">Step {s.num}</span>
+                  <span className="text-[9px] font-bold uppercase opacity-80 block">Step {s.num}</span>
                   <span className="text-xs font-black truncate block">{s.label}</span>
                 </div>
               </button>
@@ -458,25 +458,25 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+        <div className="p-4 rounded-2xl bg-[#7A1014] border border-[#F0C56C]/60 text-xs font-bold text-[#FFF7E6] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-[#F0C56C]" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+        <div className="p-4 rounded-2xl bg-[#075C4C] border border-[#F0C56C]/60 text-xs font-bold text-[#FFFDF7] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#F0C56C]" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {/* STEP 1 — BASIC INFORMATION & BRANDING */}
       {step === 1 && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-5">
+        <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 md:p-8 shadow-xl space-y-5">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Step 1: Basic Information &amp; Tournament Identity</h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <h3 className="font-display text-xl font-black uppercase tracking-wide text-[#452016]">Step 1: Basic Information &amp; Tournament Identity</h3>
+            <p className="text-xs text-[#6E3B1F] mt-1">
               Each tournament keeps its own dedicated logo, banner, organizer branding, and public/private visibility.
             </p>
           </div>
@@ -533,21 +533,21 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Description</label>
+            <label className="block text-xs font-bold uppercase tracking-wider text-[#6E3B1F] mb-1.5">Description</label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Overview shown on the tournament hub and public listing..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-xl border border-[#B77B28]/50 bg-[#FFFDF7] px-3.5 py-2.5 text-sm text-[#452016] placeholder-[#9B6B46] focus:outline-none focus:ring-2 focus:ring-[#8D1619]"
             />
           </div>
 
           {/* Visibility Toggle */}
-          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-[#FFFDF7]/90 border border-[#B77B28]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <span className="text-xs font-black text-slate-900 block">Tournament Public Visibility</span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs font-black text-[#452016] block">Tournament Public Visibility</span>
+              <span className="text-xs text-[#6E3B1F]">
                 Public tournaments appear in the AuctionOS Guest Directory once published. Private tournaments require authentication.
               </span>
             </div>
@@ -556,7 +556,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 type="button"
                 onClick={() => setIsPublic(true)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border cursor-pointer ${
-                  isPublic ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-200'
+                  isPublic ? 'bg-[#075C4C] text-[#FFFDF7] border-[#F0C56C]/60' : 'bg-[#FFFDF7] text-[#6E3B1F] border-[#B77B28]/45'
                 }`}
               >
                 <Globe className="w-3.5 h-3.5" /> Public
@@ -565,7 +565,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 type="button"
                 onClick={() => setIsPublic(false)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border cursor-pointer ${
-                  !isPublic ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'
+                  !isPublic ? 'bg-[#4A0B0F] text-[#F0C56C] border-[#B77B28]' : 'bg-[#FFFDF7] text-[#6E3B1F] border-[#B77B28]/45'
                 }`}
               >
                 <Lock className="w-3.5 h-3.5" /> Private / Invitation Only
@@ -575,11 +575,11 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
 
           {/* Multi-Category Event Structure Mode */}
           {!tournamentId && (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+            <div className="p-4 rounded-2xl bg-[#FFFDF7]/90 border border-[#B77B28]/45 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-xs font-black text-slate-900 block">Event &amp; Auction Structure</span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs font-black text-[#452016] block">Event &amp; Auction Structure</span>
+                  <span className="text-xs text-[#6E3B1F]">
                     Run a single standalone auction, or create a Main Event Series with isolated Category Auctions (e.g., Legends, Men&apos;s, Women&apos;s).
                   </span>
                 </div>
@@ -588,7 +588,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                     type="button"
                     onClick={() => setIsEventSeries(false)}
                     className={`px-3 py-2 rounded-xl text-xs font-black border cursor-pointer ${
-                      !isEventSeries ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'
+                      !isEventSeries ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFFDF7] border-[#F0C56C]/70' : 'bg-[#FFFDF7] text-[#6E3B1F] border-[#B77B28]/45'
                     }`}
                   >
                     Single Auction
@@ -597,7 +597,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                     type="button"
                     onClick={() => setIsEventSeries(true)}
                     className={`px-3 py-2 rounded-xl text-xs font-black border cursor-pointer ${
-                      isEventSeries ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'
+                      isEventSeries ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFFDF7] border-[#F0C56C]/70' : 'bg-[#FFFDF7] text-[#6E3B1F] border-[#B77B28]/45'
                     }`}
                   >
                     Multi-Category Event Series
@@ -606,22 +606,22 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
               </div>
 
               {isEventSeries && (
-                <div className="space-y-2.5 pt-3 border-t border-slate-200">
+                <div className="space-y-2.5 pt-3 border-t border-[#B77B28]/35">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-[#452016]">
                       Isolated Category Auctions ({categoryAuctions.length})
                     </span>
                     <button
                       type="button"
                       onClick={() => setCategoryAuctions([...categoryAuctions, { label: '', scheduledAt: '' }])}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-black cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF3D6] hover:bg-[#F4D79D] text-[#8D1619] border border-[#B77B28]/45 text-xs font-black cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Category
                     </button>
                   </div>
 
                   {categoryAuctions.map((row, idx) => (
-                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-xl border border-slate-200">
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/40">
                       <div className="sm:col-span-6">
                         <input
                           type="text"
@@ -632,7 +632,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                             setCategoryAuctions(next);
                           }}
                           placeholder="Category Auction Title (e.g. Legends Auction)"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-900"
+                          className="w-full px-3 py-2 rounded-lg border border-[#B77B28]/40 bg-white text-xs font-bold text-[#452016]"
                         />
                       </div>
                       <div className="sm:col-span-5">
@@ -644,7 +644,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                             next[idx] = { ...next[idx], scheduledAt: e.target.value };
                             setCategoryAuctions(next);
                           }}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                          className="w-full px-3 py-2 rounded-lg border border-[#B77B28]/40 bg-white text-xs font-medium text-[#452016]"
                         />
                       </div>
                       <div className="sm:col-span-1 flex justify-end">
@@ -652,7 +652,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                           <button
                             type="button"
                             onClick={() => setCategoryAuctions(categoryAuctions.filter((_, i) => i !== idx))}
-                            className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            className="p-2 text-[#8D1619] hover:bg-[#8D1619]/10 rounded-lg cursor-pointer"
                             title="Remove Category Auction"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -676,10 +676,10 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
 
       {/* STEP 2 — SPORTS & CATEGORIES */}
       {step === 2 && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-6">
+        <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 md:p-8 shadow-xl space-y-6">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Step 2: Sport Selection &amp; Dynamic Auction Categories</h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <h3 className="font-display text-xl font-black uppercase tracking-wide text-[#452016]">Step 2: Sport Selection &amp; Dynamic Auction Categories</h3>
+            <p className="text-xs text-[#6E3B1F] mt-1">
               Cricket is fully active. Enable, disable, rename, or add categories specific to this tournament (not fixed to 3 categories).
             </p>
           </div>
@@ -697,26 +697,26 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 onClick={() => setSport(sp.id)}
                 className={`p-4 rounded-2xl border text-left transition-all ${
                   sport === sp.id
-                    ? 'bg-blue-50 border-blue-600 shadow-xs'
+                    ? 'bg-[#FFF3D6] border-[#8D1619] ring-1 ring-[#8D1619]/30 shadow-xs'
                     : sp.active
-                      ? 'bg-white border-slate-200 hover:bg-slate-50'
-                      : 'bg-slate-50 border-slate-200 opacity-55 cursor-not-allowed'
+                      ? 'bg-[#FFFDF7] border-[#B77B28]/45 hover:bg-[#FFF3D6]'
+                      : 'bg-[#FFFDF7]/60 border-[#B77B28]/30 opacity-55 cursor-not-allowed'
                 }`}
               >
-                <div className="text-sm font-black text-slate-900">{sp.id}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">{sp.note}</div>
+                <div className="text-sm font-black text-[#452016]">{sp.id}</div>
+                <div className="text-[11px] text-[#6E3B1F] mt-0.5">{sp.note}</div>
               </button>
             ))}
           </div>
 
           <div className="space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+            <h4 className="text-xs font-black uppercase tracking-wider text-[#6E3B1F]">
               Configured Categories ({categories.filter((c) => c.enabled).length} enabled)
             </h4>
             {categories.map((cat, idx) => (
               <div
                 key={cat.key}
-                className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3"
+                className="p-3.5 rounded-2xl border border-[#B77B28]/45 bg-[#FFFDF7] flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3">
                   <input
@@ -727,7 +727,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                       next[idx] = { ...cat, enabled: e.target.checked };
                       setCategories(next);
                     }}
-                    className="w-4 h-4"
+                    className="w-4 h-4 accent-[#8D1619]"
                   />
                   <input
                     type="text"
@@ -737,12 +737,12 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                       next[idx] = { ...cat, label: e.target.value };
                       setCategories(next);
                     }}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900"
+                    className="px-3 py-1.5 rounded-xl border border-[#B77B28]/45 bg-white text-xs font-bold text-[#452016]"
                   />
-                  <span className="text-[10px] font-mono text-slate-400">{cat.key}</span>
+                  <span className="text-[10px] font-mono text-[#6E3B1F]">{cat.key}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="text-[11px] text-slate-500 font-bold">Min Base ₹</label>
+                  <label className="text-[11px] text-[#6E3B1F] font-bold">Min Base ₹</label>
                   <input
                     type="number"
                     value={cat.basePriceMin || 1000}
@@ -751,13 +751,13 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                       next[idx] = { ...cat, basePriceMin: Number(e.target.value) || 0 };
                       setCategories(next);
                     }}
-                    className="w-24 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold"
+                    className="w-24 px-2.5 py-1.5 rounded-xl border border-[#B77B28]/45 bg-white text-xs font-bold text-[#452016]"
                   />
                   {categories.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setCategories(categories.filter((_, i) => i !== idx))}
-                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                      className="p-1.5 rounded-lg text-[#8D1619] hover:bg-[#8D1619]/10 cursor-pointer"
                       title="Remove category"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -773,7 +773,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 placeholder="Add new category (e.g., U19 Icons, Uncapped)..."
                 value={newCatLabel}
                 onChange={(e) => setNewCatLabel(e.target.value)}
-                className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-xs"
+                className="flex-1 rounded-xl border border-[#B77B28]/50 bg-[#FFFDF7] text-[#452016] px-3.5 py-2 text-xs"
               />
               <Button type="button" variant="outline" size="sm" onClick={handleAddCategory} icon={<Plus className="w-4 h-4" />}>
                 Add Category
@@ -794,17 +794,17 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
 
       {/* STEP 3 — AUCTION & UNIVERSAL PURSE CONFIGURATION */}
       {step === 3 && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-6">
+        <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 md:p-8 shadow-xl space-y-6">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Step 3: Universal Purse &amp; Auction Rules Configuration</h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <h3 className="font-display text-xl font-black uppercase tracking-wide text-[#452016]">Step 3: Universal Purse &amp; Auction Rules Configuration</h3>
+            <p className="text-xs text-[#6E3B1F] mt-1">
               Configure purse allocation mode, squad limits, bid increment engine, and live countdown behavior.
             </p>
           </div>
 
           {/* Purse Mode Selector */}
           <div className="space-y-3">
-            <label className="block text-xs font-black uppercase tracking-wider text-slate-600">
+            <label className="block text-xs font-black uppercase tracking-wider text-[#6E3B1F]">
               Purse Allocation Mode
             </label>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -818,11 +818,11 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                   type="button"
                   onClick={() => setPurseMode(m.key as any)}
                   className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    purseMode === m.key ? 'bg-blue-50 border-blue-600 shadow-xs' : 'bg-white border-slate-200'
+                    purseMode === m.key ? 'bg-[#FFF3D6] border-[#8D1619] ring-1 ring-[#8D1619]/30 shadow-xs' : 'bg-[#FFFDF7] border-[#B77B28]/45'
                   }`}
                 >
-                  <div className="text-xs font-black text-slate-900">{m.title}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">{m.desc}</div>
+                  <div className="text-xs font-black text-[#452016]">{m.title}</div>
+                  <div className="text-[11px] text-[#6E3B1F] mt-1">{m.desc}</div>
                 </button>
               ))}
             </div>
@@ -890,12 +890,12 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
             />
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#452016] cursor-pointer">
             <input
               type="checkbox"
               checked={allowUnsoldRound}
               onChange={(e) => setAllowUnsoldRound(e.target.checked)}
-              className="w-4 h-4"
+              className="w-4 h-4 accent-[#8D1619]"
             />
             <span>Enable Accelerated / Unsold Player Re-Auction Round</span>
           </label>
@@ -914,11 +914,11 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
       {/* STEP 4 — FRANCHISE SETUP (MANUAL + EXCEL IMPORT + UNIVERSAL PURSE SYNC) */}
       {step === 4 && tournamentId && (
         <div className="space-y-6">
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-5">
+          <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 shadow-xl space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-black text-slate-900">Step 4: Franchise Setup ({detailData?.teams?.length || 0} Registered)</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="font-display text-xl font-black uppercase tracking-wide text-[#452016]">Step 4: Franchise Setup ({detailData?.teams?.length || 0} Registered)</h3>
+                <p className="text-xs text-[#6E3B1F]">
                   Add franchises manually or upload the Franchise Excel workbook below.
                 </p>
               </div>
@@ -927,14 +927,14 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                   variant="outline"
                   size="sm"
                   onClick={handleApplyUniversalPurseToTeams}
-                  icon={<Wallet className="w-3.5 h-3.5 text-emerald-600" />}
+                  icon={<Wallet className="w-3.5 h-3.5 text-[#075C4C]" />}
                 >
                   Apply ₹{Number(initialPurse).toLocaleString()} Universal Purse To All
                 </Button>
               )}
             </div>
 
-            <form onSubmit={handleQuickAddTeam} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <form onSubmit={handleQuickAddTeam} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end p-4 rounded-2xl bg-[#FFFDF7]/90 border border-[#B77B28]/45">
               <div className="sm:col-span-2">
                 <Input label="Franchise Name *" placeholder="Mumbai Strikers" value={teamName} onChange={(e) => setTeamName(e.target.value)} />
               </div>
@@ -954,12 +954,12 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
             {detailData?.teams?.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {detailData.teams.map((t: any) => (
-                  <div key={t.id} className="p-3.5 rounded-2xl border border-slate-200 bg-white flex items-center justify-between">
+                  <div key={t.id} className="p-3.5 rounded-2xl border border-[#B77B28]/45 bg-[#FFFDF7] flex items-center justify-between">
                     <div>
-                      <span className="text-xs font-black text-slate-900 block">{t.name}</span>
-                      <span className="text-[11px] font-mono text-slate-500">{t.abbreviation}</span>
+                      <span className="text-xs font-black text-[#452016] block">{t.name}</span>
+                      <span className="text-[11px] font-mono text-[#6E3B1F]">{t.abbreviation}</span>
                     </div>
-                    <span className="text-sm font-black text-emerald-700 tabular-nums">
+                    <span className="text-sm font-black text-[#075C4C] tabular-nums">
                       ₹{Number(t.initialPurse).toLocaleString()}
                     </span>
                   </div>
@@ -989,18 +989,18 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
       {step === 5 && tournamentId && (
         <div className="space-y-6">
           {/* Tournament Custom Fields Builder */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
+          <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 shadow-xl space-y-4">
             <div>
-              <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
+              <h3 className="font-display text-lg font-black uppercase tracking-wide text-[#452016] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#B77B28]" />
                 <span>Tournament Custom Player Statements &amp; Showcase Fields (Optional)</span>
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#6E3B1F] mt-0.5">
                 Define tournament-scoped custom fields (e.g., Previous Championship, Strength Highlights, Auctioneer Notes) importable cleanly from Excel.
               </p>
             </div>
 
-            <form onSubmit={handleCreateCustomField} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end p-4 rounded-2xl bg-slate-50 border border-slate-200">
+            <form onSubmit={handleCreateCustomField} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end p-4 rounded-2xl bg-[#FFFDF7]/90 border border-[#B77B28]/45">
               <Input label="Field Label" placeholder="e.g., Captaincy Record" value={cfLabel} onChange={(e) => setCfLabel(e.target.value)} />
               <Select
                 label="Field Type"
@@ -1015,13 +1015,13 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                   { label: 'Single Select', value: 'SINGLE_SELECT' }
                 ]}
               />
-              <div className="flex flex-col gap-1.5 text-xs font-bold text-slate-700 pb-1">
+              <div className="flex flex-col gap-1.5 text-xs font-bold text-[#452016] pb-1">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={cfShowcase} onChange={(e) => setCfShowcase(e.target.checked)} />
+                  <input type="checkbox" checked={cfShowcase} onChange={(e) => setCfShowcase(e.target.checked)} className="accent-[#8D1619]" />
                   <span>Show in Player Showcase</span>
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" checked={cfLive} onChange={(e) => setCfLive(e.target.checked)} />
+                  <input type="checkbox" checked={cfLive} onChange={(e) => setCfLive(e.target.checked)} className="accent-[#8D1619]" />
                   <span>Show on Live Stage</span>
                 </label>
               </div>
@@ -1033,7 +1033,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
             {detailData?.customFields?.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {detailData.customFields.map((cf: any) => (
-                  <span key={cf.id} className="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-900">
+                  <span key={cf.id} className="px-3 py-1.5 rounded-xl bg-[#FFF3D6] border border-[#B77B28]/50 text-xs font-bold text-[#452016]">
                     {cf.label} ({cf.fieldKey}) • {cf.fieldType}
                   </span>
                 ))}
@@ -1042,8 +1042,8 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           </div>
 
           {/* Quick Add Single Player */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <h3 className="text-base font-black text-slate-900">
+          <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 shadow-xl space-y-4">
+            <h3 className="font-display text-lg font-black uppercase tracking-wide text-[#452016]">
               Quick Add Player ({detailData?._count?.players || 0} Total in Pool)
             </h3>
             <form onSubmit={handleQuickAddPlayer} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
@@ -1092,10 +1092,10 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
 
       {/* STEP 6 — REVIEW & PUBLISH */}
       {step === 6 && tournamentId && (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-6">
+        <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/75 p-6 md:p-8 shadow-xl space-y-6">
           <div>
-            <h3 className="text-lg font-black text-slate-900">Step 6: Tournament Readiness Validation &amp; Publish</h3>
-            <p className="text-xs text-slate-500 mt-1">
+            <h3 className="font-display text-xl font-black uppercase tracking-wide text-[#452016]">Step 6: Tournament Readiness Validation &amp; Publish</h3>
+            <p className="text-xs text-[#6E3B1F] mt-1">
               Verify all required setup checks pass before moving your tournament from DRAFT to UPCOMING.
             </p>
           </div>
@@ -1106,17 +1106,17 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
                 key={c.key}
                 className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs font-bold ${
                   c.passed
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    ? 'bg-[#075C4C]/10 border-[#075C4C]/35 text-[#075C4C]'
                     : c.required
-                      ? 'bg-rose-50 border-rose-200 text-rose-900'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                      ? 'bg-[#8D1619]/10 border-[#8D1619]/35 text-[#8D1619]'
+                      : 'bg-[#FFF3D6] border-[#B77B28]/45 text-[#9A5B13]'
                 }`}
               >
                 <span className="flex items-center gap-2">
                   {c.passed ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <CheckCircle2 className="w-4 h-4 text-[#075C4C]" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 text-rose-600" />
+                    <AlertCircle className="w-4 h-4 text-[#8D1619]" />
                   )}
                   <span>{c.label}</span>
                 </span>
@@ -1131,7 +1131,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
             <Button variant="outline" onClick={() => setStep(5)} icon={<ArrowLeft className="w-4 h-4" />}>
               Back
             </Button>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button variant="outline" onClick={() => router.push(`/tournaments/${tournamentId}`)}>
                 Keep as Draft &amp; Open Hub
               </Button>
@@ -1145,7 +1145,6 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
               </Button>
               <Button
                 variant="primary"
-                className="bg-red-600 hover:bg-red-700 text-white"
                 disabled={saving || !detailData?.validation?.isReadyToPublish}
                 onClick={handleStartLiveFromWizard}
                 icon={<Sparkles className="w-4 h-4" />}

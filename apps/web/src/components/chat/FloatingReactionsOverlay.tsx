@@ -247,12 +247,12 @@ function FloatingReactionItem({
       </div>
 
       {item.dialoguePhrase && (
-        <span className="mt-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-[9px] sm:text-[10px] tracking-wider uppercase shadow-lg border border-white/60 whitespace-nowrap">
+        <span className="mt-0.5 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#F0C56C] to-[#D99A27] text-[#452016] font-black text-[9px] sm:text-[10px] tracking-wider uppercase shadow-lg border border-[#FFF7E6]/70 whitespace-nowrap">
           {item.dialoguePhrase}
         </span>
       )}
 
-      <span className="mt-0.5 px-2 py-0.5 rounded-full bg-slate-950/85 border border-white/20 text-[9px] font-black text-white/95 shadow backdrop-blur-xs whitespace-nowrap max-w-[130px] truncate">
+      <span className="mt-0.5 px-2 py-0.5 rounded-full bg-[#3B090D]/90 border border-[#D99A27]/50 text-[9px] font-black text-[#FFF7E6] shadow backdrop-blur-xs whitespace-nowrap max-w-[130px] truncate">
         {item.displayName}
         {item.senderRole === 'HOST'
           ? ' · Host'

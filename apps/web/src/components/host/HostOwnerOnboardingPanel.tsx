@@ -193,20 +193,20 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
   };
 
   return (
-    <div className="space-y-5 text-white">
+    <div className="space-y-5 text-[#452016]">
       {/* Feedback Alert */}
       {feedback && (
         <div
           className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2.5 ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-              : 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+              ? 'bg-[#075C4C] border-[#F0C56C]/60 text-[#FFFDF7]'
+              : 'bg-[#7A1014] border-[#F0C56C]/60 text-[#FFF7E6]'
           }`}
         >
           {feedback.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#F0C56C] shrink-0" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[#F0C56C] shrink-0" />
           )}
           <span>{feedback.text}</span>
         </div>
@@ -215,22 +215,22 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
       {/* Top Grid: Create Owner Account + Pending Franchise Approvals */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* 1. Host Provisions New Owner Account (5 cols) */}
-        <div className="lg:col-span-5 bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+        <div className="lg:col-span-5 parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/35">
             <div className="flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-sky-400" />
-              <h3 className="font-black text-sm uppercase tracking-wider text-white">
+              <UserPlus className="w-5 h-5 text-[#8D1619]" />
+              <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
                 Provision Owner Account
               </h3>
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-sky-300">
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#075C4C]/12 border border-[#075C4C]/30 text-[#075C4C]">
               No OTP / Direct Setup
             </span>
           </div>
 
           <form onSubmit={handleCreateOwner} className="space-y-3">
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-300 block mb-1">
+              <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block mb-1">
                 Franchise Owner Name
               </label>
               <input
@@ -239,12 +239,12 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g. Rohan Sharma"
-                className="w-full px-3.5 py-2.5 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400"
+                className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016] placeholder-[#9B6B46] focus:outline-none focus:border-[#8D1619]"
               />
             </div>
 
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-300 block mb-1">
+              <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block mb-1">
                 Dedicated Franchise Email
               </label>
               <input
@@ -253,19 +253,19 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="owner.franchise@gokulcup.com"
-                className="w-full px-3.5 py-2.5 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400"
+                className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016] placeholder-[#9B6B46] focus:outline-none focus:border-[#8D1619]"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F]">
                   Temporary Password (Min 8 chars)
                 </label>
                 <button
                   type="button"
                   onClick={generateTempPassword}
-                  className="text-[10px] font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                  className="text-[10px] font-bold text-[#8D1619] hover:text-[#B51E22] underline cursor-pointer"
                 >
                   Generate Strong Temp Password
                 </button>
@@ -278,12 +278,12 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                   value={temporaryPassword}
                   onChange={(e) => setTemporaryPassword(e.target.value)}
                   placeholder="Set one-time temporary password"
-                  className="w-full px-3.5 py-2.5 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400 pr-10"
+                  className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016] placeholder-[#9B6B46] focus:outline-none focus:border-[#8D1619] pr-10"
                 />
                 <button
                   type="button"
                   onClick={() => setShowTempPassword(!showTempPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E3B1F] hover:text-[#452016]"
                 >
                   {showTempPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 </button>
@@ -291,13 +291,13 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
             </div>
 
             <div>
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-300 block mb-1">
+              <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block mb-1">
                 Direct Franchise Assignment (Optional)
               </label>
               <select
                 value={preAssignTeamId}
                 onChange={(e) => setPreAssignTeamId(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-[#030d22] border border-blue-500/30 rounded-xl text-xs text-white focus:outline-none focus:border-sky-400"
+                className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016] focus:outline-none focus:border-[#8D1619]"
               >
                 <option value="">Owner selects franchise after first login (Host Approval)</option>
                 {teams.map((t) => (
@@ -311,7 +311,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
             <button
               type="submit"
               disabled={submittingCreate}
-              className="w-full py-3 bg-[#126BFF] hover:bg-blue-500 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg transition-all cursor-pointer disabled:opacity-50"
+              className="w-full py-3 bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:from-[#DC2A30] hover:to-[#A4181D] text-[#FFFDF7] border border-[#F0C56C]/70 rounded-xl text-xs font-black uppercase tracking-wider shadow-lg transition-all cursor-pointer disabled:opacity-50"
             >
               {submittingCreate ? 'Creating Account...' : 'Create Owner Account'}
             </button>
@@ -321,18 +321,18 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
         {/* 2. Pending Franchise Selections Queue + Multi-Owner Settings (7 cols) */}
         <div className="lg:col-span-7 space-y-5">
           {/* Pending Approvals */}
-          <div className="bg-[#061638]/95 border border-amber-500/40 rounded-3xl p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between pb-2.5 border-b border-blue-500/20">
+          <div className="parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#B77B28]/35">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-400" />
-                <h3 className="font-black text-sm uppercase tracking-wider text-white">
+                <Clock className="w-4 h-4 text-[#B77B28]" />
+                <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
                   Pending Franchise Approvals ({pendingRequests.length})
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => refetch()}
-                className="text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-[#8D1619] hover:text-[#452016] flex items-center gap-1 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Refresh</span>
@@ -340,7 +340,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
             </div>
 
             {pendingRequests.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400 bg-[#030d22] rounded-2xl border border-blue-500/15">
+              <div className="p-6 text-center text-xs text-[#6E3B1F] bg-[#FFFDF7]/85 rounded-2xl border border-[#B77B28]/30">
                 No pending franchise selection requests right now.
               </div>
             ) : (
@@ -348,7 +348,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                 {pendingRequests.map((reqItem) => (
                   <div
                     key={reqItem.membershipId}
-                    className="p-3.5 bg-[#030d22] rounded-2xl border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
                       <TeamShield
@@ -358,14 +358,14 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                       />
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-black text-xs text-white">
+                          <span className="font-black text-xs text-[#452016]">
                             {reqItem.user.fullName}
                           </span>
-                          <span className="text-[10px] font-bold text-amber-300">
+                          <span className="text-[10px] font-bold text-[#8D1619]">
                             → {reqItem.team.name} ({reqItem.team.abbreviation})
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-400 block">
+                        <span className="text-[11px] text-[#6E3B1F] block">
                           {reqItem.user.email}
                         </span>
                       </div>
@@ -376,7 +376,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         type="button"
                         disabled={actionBusy === `review-${reqItem.membershipId}`}
                         onClick={() => handleReviewMembership(reqItem.membershipId, 'APPROVE')}
-                        className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-1.5 bg-[#075C4C] hover:bg-[#09735F] text-[#FFFDF7] rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Approve</span>
@@ -385,7 +385,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         type="button"
                         disabled={actionBusy === `review-${reqItem.membershipId}`}
                         onClick={() => handleReviewMembership(reqItem.membershipId, 'REJECT')}
-                        className="px-3.5 py-1.5 bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white border border-rose-500/40 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-1.5 bg-[#8D1619]/10 hover:bg-[#8D1619] text-[#8D1619] hover:text-[#FFFDF7] border border-[#8D1619]/35 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         <span>Reject</span>
@@ -398,15 +398,15 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
           </div>
 
           {/* Multi-Owner Policy Per Franchise */}
-          <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-3">
-            <div className="flex items-center justify-between pb-2.5 border-b border-blue-500/20">
+          <div className="parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#B77B28]/35">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-sky-400" />
-                <h3 className="font-black text-sm uppercase tracking-wider text-white">
+                <Users className="w-4 h-4 text-[#8D1619]" />
+                <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
                   Franchise Ownership Policy
                 </h3>
               </div>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-[10px] text-[#6E3B1F] font-semibold">
                 Single owner by default unless explicitly permitted
               </span>
             </div>
@@ -420,7 +420,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                 return (
                   <div
                     key={team.id}
-                    className="p-3 bg-[#030d22] rounded-2xl border border-blue-500/20 flex items-center justify-between gap-2"
+                    className="p-3 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/35 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <TeamShield
@@ -429,10 +429,10 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <span className="font-black text-xs text-white block truncate">
+                        <span className="font-black text-xs text-[#452016] block truncate">
                           {team.name}
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-[#6E3B1F]">
                           {approvedCount} Approved Owner{approvedCount === 1 ? '' : 's'}
                         </span>
                       </div>
@@ -444,8 +444,8 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                       onClick={() => handleToggleMultiOwner(team)}
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition-colors cursor-pointer shrink-0 ${
                         team.allowMultipleOwners
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-blue-400'
+                          ? 'bg-[#075C4C]/15 text-[#075C4C] border-[#075C4C]/35'
+                          : 'bg-[#FFF3D6] text-[#6E3B1F] border-[#B77B28]/45 hover:border-[#8D1619]'
                       }`}
                     >
                       {team.allowMultipleOwners ? 'Multi-Owner ON' : 'Single Owner'}
@@ -459,19 +459,19 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
       </div>
 
       {/* 3. Full Franchise Owner Accounts & Assignments Table */}
-      <div className="bg-[#061638]/95 border border-[#126BFF]/40 rounded-3xl p-5 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-blue-500/20">
+      <div className="parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/35">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <h3 className="font-black text-sm uppercase tracking-wider text-white">
+            <ShieldCheck className="w-5 h-5 text-[#075C4C]" />
+            <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
               Franchise Owner Accounts ({owners.length})
             </h3>
           </div>
-          {isLoading && <span className="text-xs text-slate-400">Loading...</span>}
+          {isLoading && <span className="text-xs text-[#6E3B1F]">Loading...</span>}
         </div>
 
         {owners.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-400 bg-[#030d22] rounded-2xl">
+          <div className="p-8 text-center text-xs text-[#6E3B1F] bg-[#FFFDF7]/85 rounded-2xl border border-[#B77B28]/30">
             No franchise owner accounts provisioned for this tournament yet.
           </div>
         ) : (
@@ -482,17 +482,17 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
               return (
                 <div
                   key={owner.id}
-                  className="p-4 bg-[#030d22] rounded-2xl border border-blue-500/20 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  className="p-4 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                 >
                   {/* Owner Identity & Account Flags */}
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-black text-sm text-white">{owner.fullName}</span>
+                      <span className="font-black text-sm text-[#452016]">{owner.fullName}</span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                           owner.isActive
-                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                            : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                            ? 'bg-[#075C4C]/12 text-[#075C4C] border-[#075C4C]/35'
+                            : 'bg-[#8D1619]/12 text-[#8D1619] border-[#8D1619]/35'
                         }`}
                       >
                         {owner.isActive ? 'ACTIVE' : 'DISABLED'}
@@ -500,23 +500,23 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                       <span
                         className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                           owner.mustChangePassword
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                            : 'bg-blue-500/20 text-sky-300 border-blue-500/40'
+                            ? 'bg-[#B77B28]/15 text-[#7A4910] border-[#B77B28]/45'
+                            : 'bg-[#075C4C]/10 text-[#075C4C] border-[#075C4C]/30'
                         }`}
                       >
                         {owner.mustChangePassword ? 'Temp Password Pending' : 'Personal Password Set'}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-400">{owner.email}</p>
+                    <p className="text-xs text-[#6E3B1F]">{owner.email}</p>
 
                     {/* Current Franchise Membership Pill */}
                     {primaryMembership ? (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-[#452016] flex items-center gap-1.5">
                           <span
                             className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: primaryMembership.team?.color || '#1677FF' }}
+                            style={{ backgroundColor: primaryMembership.team?.color || '#B77B28' }}
                           />
                           <span>
                             {primaryMembership.team?.name} ({primaryMembership.team?.abbreviation})
@@ -525,10 +525,10 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         <span
                           className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase ${
                             primaryMembership.status === 'APPROVED'
-                              ? 'bg-emerald-500/20 text-emerald-300'
+                              ? 'bg-[#075C4C]/15 text-[#075C4C]'
                               : primaryMembership.status === 'PENDING_APPROVAL'
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-rose-500/20 text-rose-300'
+                              ? 'bg-[#B77B28]/20 text-[#7A4910]'
+                              : 'bg-[#8D1619]/15 text-[#8D1619]'
                           }`}
                         >
                           {primaryMembership.status}
@@ -537,14 +537,14 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                           <button
                             type="button"
                             onClick={() => handleReviewMembership(primaryMembership.id, 'REVOKE')}
-                            className="text-[10px] font-bold text-rose-300 hover:text-rose-200 underline cursor-pointer"
+                            className="text-[10px] font-bold text-[#8D1619] hover:text-[#452016] underline cursor-pointer"
                           >
                             Revoke Franchise
                           </button>
                         )}
                       </div>
                     ) : (
-                      <span className="text-[11px] text-amber-300/80 block">
+                      <span className="text-[11px] text-[#9A5B13] font-semibold block">
                         No franchise selected or assigned yet
                       </span>
                     )}
@@ -559,7 +559,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         onChange={(e) =>
                           setReassignTarget((prev) => ({ ...prev, [owner.id]: e.target.value }))
                         }
-                        className="px-2.5 py-1.5 bg-[#061638] border border-blue-500/30 rounded-xl text-[11px] text-white focus:outline-none"
+                        className="px-2.5 py-1.5 bg-[#FFF7E6] border border-[#B77B28]/50 rounded-xl text-[11px] text-[#452016] focus:outline-none"
                       >
                         <option value="">Assign / Reassign...</option>
                         {teams.map((t) => (
@@ -572,7 +572,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         type="button"
                         disabled={!reassignTarget[owner.id] || actionBusy === `reassign-${owner.id}`}
                         onClick={() => handleReassign(owner.id)}
-                        className="px-3 py-1.5 bg-[#126BFF] hover:bg-blue-500 text-white rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                        className="px-3 py-1.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:from-[#DC2A30] hover:to-[#A4181D] text-[#FFFDF7] rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer disabled:opacity-40"
                       >
                         <ArrowRightLeft className="w-3 h-3" />
                         <span>Assign</span>
@@ -586,7 +586,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         setResetPwUserId(resetPwUserId === owner.id ? null : owner.id);
                         setResetPwValue('');
                       }}
-                      className="px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 bg-[#B77B28]/15 hover:bg-[#B77B28]/25 text-[#6E3B1F] border border-[#B77B28]/45 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <KeyRound className="w-3 h-3" />
                       <span>Reset PW</span>
@@ -599,8 +599,8 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                       onClick={() => handleToggleActive(owner)}
                       className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase flex items-center gap-1 border cursor-pointer disabled:opacity-50 ${
                         owner.isActive
-                          ? 'bg-rose-500/15 hover:bg-rose-600/30 text-rose-300 border-rose-500/30'
-                          : 'bg-emerald-500/15 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/30'
+                          ? 'bg-[#8D1619]/10 hover:bg-[#8D1619]/20 text-[#8D1619] border-[#8D1619]/35'
+                          : 'bg-[#075C4C]/12 hover:bg-[#075C4C]/20 text-[#075C4C] border-[#075C4C]/35'
                       }`}
                     >
                       {owner.isActive ? <Ban className="w-3 h-3" /> : <Power className="w-3 h-3" />}
@@ -613,8 +613,8 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
 
             {/* Inline Reset Password Bar when triggered */}
             {resetPwUserId && (
-              <div className="p-4 bg-[#07193b] rounded-2xl border border-amber-500/40 flex flex-col sm:flex-row sm:items-center gap-3">
-                <span className="text-xs font-bold text-amber-200">
+              <div className="p-4 bg-[#FFF3D6] rounded-2xl border-2 border-[#B77B28]/60 flex flex-col sm:flex-row sm:items-center gap-3">
+                <span className="text-xs font-bold text-[#452016]">
                   Set New Temporary Password for{' '}
                   {owners.find((o) => o.id === resetPwUserId)?.fullName}:
                 </span>
@@ -623,20 +623,20 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                   value={resetPwValue}
                   onChange={(e) => setResetPwValue(e.target.value)}
                   placeholder="Min 8 chars temporary password"
-                  className="flex-1 px-3 py-2 bg-[#030d22] border border-amber-500/30 rounded-xl text-xs text-white"
+                  className="flex-1 px-3 py-2 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016]"
                 />
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleResetTempPassword(resetPwUserId)}
-                    className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-[#06152F] font-black text-xs uppercase rounded-xl cursor-pointer"
+                    className="px-4 py-2 bg-[#D99A27] hover:bg-[#F0C56C] text-[#3B090D] font-black text-xs uppercase rounded-xl cursor-pointer"
                   >
                     Save Temp Password
                   </button>
                   <button
                     type="button"
                     onClick={() => setResetPwUserId(null)}
-                    className="px-3 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                    className="px-3 py-2 text-xs text-[#6E3B1F] hover:text-[#452016] font-bold cursor-pointer"
                   >
                     Cancel
                   </button>

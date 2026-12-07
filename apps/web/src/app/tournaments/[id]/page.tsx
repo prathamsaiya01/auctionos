@@ -316,79 +316,78 @@ export default function TournamentDetailPage() {
 
         <div className="p-4 sm:p-6 md:p-8 space-y-7 max-w-7xl mx-auto w-full min-w-0 overflow-x-hidden">
           {/* Hero & Lifecycle Controls */}
-          <div className="relative rounded-3xl bg-gradient-to-r from-slate-950 via-[#081A3D] to-[#0D234B] p-5 sm:p-7 text-white shadow-xl border border-blue-900/40 overflow-hidden">
+          <div className="relative rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4D0B10] to-[#3B090D] p-5 sm:p-7 text-[#FFF7E6] shadow-2xl border-2 border-[#B77B28] overflow-hidden">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2">
                   {tournament.parentTournament && (
                     <Link
                       href={`/tournaments/${tournament.parentTournament.id}`}
-                      className="px-3 py-1 bg-amber-400/20 hover:bg-amber-400/30 rounded-full text-[10px] font-black uppercase tracking-wider text-amber-300 border border-amber-400/30"
+                      className="px-3 py-1 bg-[#D99A27]/25 hover:bg-[#D99A27]/35 rounded-full text-[10px] font-black uppercase tracking-wider text-[#F0C56C] border border-[#F0C56C]/45"
                     >
                       Event: {tournament.parentTournament.name}
                     </Link>
                   )}
                   {tournament.categoryLabel && (
-                    <span className="px-3 py-1 bg-amber-400 rounded-full text-[10px] font-black uppercase tracking-wider text-slate-950">
+                    <span className="px-3 py-1 bg-gradient-to-b from-[#F0C56C] to-[#D99A27] rounded-full text-[10px] font-black uppercase tracking-wider text-[#452016]">
                       {tournament.categoryLabel}
                     </span>
                   )}
-                  <span className="px-3 py-1 bg-white/10 rounded-full text-[10px] font-black uppercase tracking-wider text-blue-200 border border-white/10">
+                  <span className="px-3 py-1 bg-[#2A0609]/80 rounded-full text-[10px] font-black uppercase tracking-wider text-[#F4D79D] border border-[#B77B28]/50">
                     {tournament.sport} • Season {tournament.season}
                   </span>
                   <Badge variant={stage === 'LIVE' ? 'live' : 'success'} size="xs" dot>
                     Lifecycle: {stage}
                   </Badge>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/40 text-[10px] font-bold">
                     {tournament.isPublic ? 'PUBLIC' : 'PRIVATE'}
                   </span>
                 </div>
 
-                <h2 className="text-3xl font-black tracking-tight">{tournament.name}</h2>
-                <p className="text-slate-300 text-xs md:text-sm leading-relaxed">
+                <h2 className="text-3xl font-black tracking-tight font-display uppercase text-[#FFF7E6]">{tournament.name}</h2>
+                <p className="text-[#F4D79D] text-xs md:text-sm leading-relaxed">
                   {tournament.description || 'Tournament-isolated player auction workspace with configurable categories, Universal Purse rules, and Excel import.'}
                 </p>
 
                 <div className="flex flex-wrap gap-3 pt-1">
-                  <div className="bg-white/5 px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-2.5">
-                    <Wallet className="w-4 h-4 text-amber-300" />
+                  <div className="bg-[#2A0609]/70 px-4 py-2.5 rounded-2xl border border-[#B77B28]/55 flex items-center gap-2.5">
+                    <Wallet className="w-4 h-4 text-[#F0C56C]" />
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Universal Base Purse ({tournament.settings?.purseMode || 'UNIVERSAL'})</span>
-                      <span className="text-base font-black text-white tabular-nums">
+                      <span className="text-[9px] uppercase font-bold text-[#E8C58E] block">Universal Base Purse ({tournament.settings?.purseMode || 'UNIVERSAL'})</span>
+                      <span className="text-base font-black text-[#FFF7E6] tabular-nums">
                         ₹{Number(tournament.settings?.initialPurse || 50000).toLocaleString()}
                       </span>
                     </div>
                   </div>
-                  <div className="bg-white/5 px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-2.5">
-                    <Users className="w-4 h-4 text-sky-300" />
+                  <div className="bg-[#2A0609]/70 px-4 py-2.5 rounded-2xl border border-[#B77B28]/55 flex items-center gap-2.5">
+                    <Users className="w-4 h-4 text-[#F0C56C]" />
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Squad Limits</span>
-                      <span className="text-base font-black text-white">
+                      <span className="text-[9px] uppercase font-bold text-[#E8C58E] block">Squad Limits</span>
+                      <span className="text-base font-black text-[#FFF7E6]">
                         {tournament.settings?.minSquadLimit || 11}–{tournament.settings?.maxSquadLimit || 15} Players
                       </span>
                     </div>
                   </div>
-                  <div className="bg-white/5 px-4 py-2.5 rounded-2xl border border-white/10 flex items-center gap-2.5">
+                  <div className="bg-[#2A0609]/70 px-4 py-2.5 rounded-2xl border border-[#B77B28]/55 flex items-center gap-2.5">
                     <MapPin className="w-4 h-4 text-emerald-300" />
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Venue</span>
-                      <span className="text-base font-black text-white">{tournament.location || 'Central Arena'}</span>
+                      <span className="text-[9px] uppercase font-bold text-[#E8C58E] block">Venue</span>
+                      <span className="text-base font-black text-[#FFF7E6]">{tournament.location || 'Central Arena'}</span>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Lifecycle Transitions Box */}
-              <div className="bg-white/5 border border-white/15 rounded-2xl p-4 space-y-3 min-w-[260px]">
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 block">
+              <div className="bg-[#2A0609]/75 border border-[#B77B28]/60 rounded-2xl p-4 space-y-3 min-w-[260px]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#F0C56C] block">
                   Tournament Lifecycle Actions
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {stage === 'DRAFT' && (
                     <Button
                       size="sm"
-                      variant="primary"
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white"
+                      variant="emerald"
                       onClick={() => handleLifecycle('UPCOMING')}
                       icon={<Rocket className="w-3.5 h-3.5" />}
                     >
@@ -400,7 +399,6 @@ export default function TournamentDetailPage() {
                       size="sm"
                       variant="primary"
                       loading={startingLive}
-                      className="bg-red-600 hover:bg-red-500 text-white"
                       onClick={handleStartLiveAuction}
                       icon={<PlayCircle className="w-3.5 h-3.5" />}
                     >
@@ -412,15 +410,14 @@ export default function TournamentDetailPage() {
                     </Button>
                   )}
                   {lifecycleError && (
-                    <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-2.5 py-1.5 w-full">
+                    <p className="text-[11px] font-bold text-[#FFF7E6] bg-[#B51E22]/30 border border-[#B51E22]/60 rounded-xl px-2.5 py-1.5 w-full">
                       {lifecycleError}
                     </p>
                   )}
                   {stage === 'LIVE' && (
                     <Button
                       size="sm"
-                      variant="outline"
-                      className="bg-white/10 text-white border-white/25"
+                      variant="gold"
                       onClick={() => handleLifecycle('PAUSED')}
                       icon={<PauseCircle className="w-3.5 h-3.5" />}
                     >
@@ -430,8 +427,7 @@ export default function TournamentDetailPage() {
                   {(stage === 'LIVE' || stage === 'PAUSED' || stage === 'UPCOMING') && (
                     <Button
                       size="sm"
-                      variant="outline"
-                      className="bg-white/10 text-white border-white/25"
+                      variant="emerald"
                       onClick={() => handleLifecycle('COMPLETED')}
                       icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                     >
@@ -440,11 +436,10 @@ export default function TournamentDetailPage() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-[#B77B28]/35">
                   <Button
                     size="xs"
-                    variant="outline"
-                    className="bg-white/10 text-white border-white/20"
+                    variant="gold"
                     onClick={() => {
                       setUniversalInput(Number(tournament.settings?.initialPurse || 50000));
                       setShowPurseModal(true);
@@ -455,8 +450,7 @@ export default function TournamentDetailPage() {
                   </Button>
                   <Button
                     size="xs"
-                    variant="outline"
-                    className="bg-white/10 text-white border-white/20"
+                    variant="gold"
                     onClick={() => setShowMembersModal(true)}
                     icon={<ShieldCheck className="w-3 h-3" />}
                   >
@@ -464,8 +458,7 @@ export default function TournamentDetailPage() {
                   </Button>
                   <Button
                     size="xs"
-                    variant="outline"
-                    className="bg-white/10 text-white border-white/20"
+                    variant="gold"
                     onClick={() => {
                       setShowAuditModal(true);
                       refetchLogs();
@@ -477,8 +470,7 @@ export default function TournamentDetailPage() {
                   {auction?.id && (
                     <Button
                       size="xs"
-                      variant="outline"
-                      className="bg-white/10 text-amber-200 border-amber-400/30 hover:bg-white/15"
+                      variant="emerald"
                       onClick={() => {
                         setShowSequenceModal(true);
                         refetchSequence();
@@ -495,17 +487,17 @@ export default function TournamentDetailPage() {
 
           {/* Child Category Auctions Section (Event Series) */}
           {(tournament.isEventSeries || (tournament.childAuctions && tournament.childAuctions.length > 0)) && (
-            <div className="bg-white rounded-3xl border border-admin-border shadow-xs p-5 sm:p-7 space-y-4">
+            <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md p-5 sm:p-7 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-brand-600 block">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block">
                     Independent Category Auctions
                   </span>
-                  <h3 className="text-lg font-black text-admin-text flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-brand-600" />
+                  <h3 className="text-lg font-black text-[#452016] flex items-center gap-2 font-display uppercase">
+                    <Layers className="w-5 h-5 text-[#B51E22]" />
                     <span>Event Series Auctions ({tournament.childAuctions?.length || 0})</span>
                   </h3>
-                  <p className="text-xs text-admin-muted mt-0.5">
+                  <p className="text-xs text-[#6E3B1F] mt-0.5">
                     Each category auction maintains its own isolated players, franchises, purses, sequence, chat, and live stage.
                   </p>
                 </div>
@@ -529,34 +521,34 @@ export default function TournamentDetailPage() {
                   return (
                     <div
                       key={child.id}
-                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3"
+                      className="p-4 rounded-2xl border border-[#B77B28]/55 bg-[#FFFDF7] flex flex-col justify-between gap-3 shadow-xs"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-black uppercase">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase">
                             {child.categoryLabel || 'Category'}
                           </span>
                           <Badge variant={childStatus === 'LIVE' ? 'live' : 'neutral'} size="xs">
                             {childStatus}
                           </Badge>
                         </div>
-                        <h4 className="font-black text-sm text-slate-900">{child.name}</h4>
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <h4 className="font-black text-sm text-[#452016]">{child.name}</h4>
+                        <p className="text-[11px] text-[#6E3B1F] mt-1">
                           {child._count?.teams ?? 0} Franchises • {child._count?.players ?? 0} Players
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-[#B77B28]/25">
                         <Link
                           href={`/tournaments/${child.id}`}
-                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800"
+                          className="px-3 py-1.5 rounded-xl bg-[#FFF7E6] hover:bg-[#F4D79D]/60 border border-[#B77B28]/50 text-xs font-bold text-[#452016]"
                         >
                           Manage
                         </Link>
                         {childAuction?.id && (
                           <Link
                             href={`/auctions/${childAuction.id}/auctioneer`}
-                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white"
+                            className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/50 text-xs font-black text-[#FFF7E6]"
                           >
                             Console
                           </Link>
@@ -571,61 +563,61 @@ export default function TournamentDetailPage() {
 
           {/* Core Modules Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Link href={`/tournaments/${tournament.id}/teams`} className="bg-white p-6 rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium transition-all flex flex-col justify-between">
+            <Link href={`/tournaments/${tournament.id}/teams`} className="parchment-card p-6 rounded-3xl border-2 border-[#B77B28]/80 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 border border-blue-100">
+                <div className="w-12 h-12 rounded-2xl bg-[#B51E22]/10 text-[#8D1619] flex items-center justify-center mb-4 border border-[#B51E22]/30">
                   <Users className="w-6 h-6" />
                 </div>
-                <h3 className="font-black text-admin-text text-lg flex items-center justify-between">
+                <h3 className="font-black text-[#452016] text-lg flex items-center justify-between font-display uppercase">
                   Franchises, Purse &amp; Owners
-                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                  <ArrowRight className="w-4 h-4 text-[#8D1619]" />
                 </h3>
-                <p className="text-xs text-admin-muted mt-1.5">
+                <p className="text-xs text-[#6E3B1F] mt-1.5">
                   {tournament.teams?.length || 0} participating franchises. Provision owner accounts and review purse balances.
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-gray-100 text-xs font-bold text-brand-600">Manage Franchises →</div>
+              <div className="mt-4 pt-3 border-t border-[#B77B28]/30 text-xs font-black text-[#8D1619]">Manage Franchises →</div>
             </Link>
 
-            <Link href={`/tournaments/${tournament.id}/players`} className="bg-white p-6 rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium transition-all flex flex-col justify-between">
+            <Link href={`/tournaments/${tournament.id}/players`} className="parchment-card p-6 rounded-3xl border-2 border-[#B77B28]/80 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4 border border-emerald-100">
+                <div className="w-12 h-12 rounded-2xl bg-[#075C4C]/12 text-[#075C4C] flex items-center justify-center mb-4 border border-[#075C4C]/30">
                   <UserCheck className="w-6 h-6" />
                 </div>
-                <h3 className="font-black text-admin-text text-lg flex items-center justify-between">
+                <h3 className="font-black text-[#452016] text-lg flex items-center justify-between font-display uppercase">
                   Player Pool &amp; Showcase
-                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                  <ArrowRight className="w-4 h-4 text-[#075C4C]" />
                 </h3>
-                <p className="text-xs text-admin-muted mt-1.5">
+                <p className="text-xs text-[#6E3B1F] mt-1.5">
                   {tournament._count?.players || 0} cricketers registered with role-specific statistics and tournament custom fields.
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-gray-100 text-xs font-bold text-brand-600">Explore Players →</div>
+              <div className="mt-4 pt-3 border-t border-[#B77B28]/30 text-xs font-black text-[#075C4C]">Explore Players →</div>
             </Link>
 
-            <Link href={`/tournaments/${tournament.id}/import`} className="bg-white p-6 rounded-3xl border border-admin-border/80 shadow-xs hover:shadow-premium transition-all flex flex-col justify-between">
+            <Link href={`/tournaments/${tournament.id}/import`} className="parchment-card p-6 rounded-3xl border-2 border-[#B77B28]/80 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between">
               <div>
-                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 border border-amber-100">
+                <div className="w-12 h-12 rounded-2xl bg-[#D99A27]/20 text-[#8F5312] flex items-center justify-center mb-4 border border-[#B77B28]/45">
                   <FileSpreadsheet className="w-6 h-6" />
                 </div>
-                <h3 className="font-black text-admin-text text-lg flex items-center justify-between">
+                <h3 className="font-black text-[#452016] text-lg flex items-center justify-between font-display uppercase">
                   Excel Import Centre
-                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                  <ArrowRight className="w-4 h-4 text-[#8F5312]" />
                 </h3>
-                <p className="text-xs text-admin-muted mt-1.5">
+                <p className="text-xs text-[#6E3B1F] mt-1.5">
                   Download separate Franchise &amp; Player Excel templates, validate uploads, and review import logs.
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-gray-100 text-xs font-bold text-brand-600">Open Import Centre →</div>
+              <div className="mt-4 pt-3 border-t border-[#B77B28]/30 text-xs font-black text-[#8F5312]">Open Import Centre →</div>
             </Link>
           </div>
 
           {/* Franchise Purse Summary Grid */}
-          <div className="bg-white rounded-3xl border border-admin-border shadow-xs p-6 md:p-8">
+          <div className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md p-6 md:p-8">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <div>
-                <h3 className="text-lg font-black text-admin-text tracking-tight">Franchise Purse Reconciliation Ledger</h3>
-                <p className="text-xs text-admin-muted">Initial Purse + Audited Adjustments − Valid Spending = Authoritative Remaining Purse</p>
+                <h3 className="text-lg font-black text-[#452016] tracking-tight font-display uppercase">Franchise Purse Reconciliation Ledger</h3>
+                <p className="text-xs text-[#6E3B1F]">Initial Purse + Audited Adjustments − Valid Spending = Authoritative Remaining Purse</p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setShowPurseModal(true)} icon={<Wallet className="w-4 h-4" />}>
                 Universal / Bulk Purse Adjust
@@ -634,26 +626,26 @@ export default function TournamentDetailPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {tournament.teams?.map((team: any) => (
-                <div key={team.id} className="p-4 rounded-2xl border border-admin-border bg-gray-50/50 space-y-3">
+                <div key={team.id} className="p-4 rounded-2xl border border-[#B77B28]/50 bg-[#FFFDF7] space-y-3 shadow-xs">
                   <div className="flex items-center gap-3">
                     <TeamShield abbreviation={team.abbreviation} color={team.color} size="sm" />
                     <div className="truncate">
-                      <h4 className="font-black text-sm text-admin-text truncate">{team.name}</h4>
-                      <p className="text-[10px] text-gray-400 font-mono">
+                      <h4 className="font-black text-sm text-[#452016] truncate">{team.name}</h4>
+                      <p className="text-[10px] text-[#6E3B1F] font-mono">
                         Init: ₹{Number(team.initialPurse).toLocaleString()}
                       </p>
                     </div>
                   </div>
-                  <div className="pt-2 border-t border-gray-200/60 flex items-center justify-between text-xs">
+                  <div className="pt-2 border-t border-[#B77B28]/25 flex items-center justify-between text-xs">
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-gray-400 block">Remaining</span>
-                      <span className="font-black text-emerald-700 tabular-nums">
+                      <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">Remaining</span>
+                      <span className="font-black text-[#075C4C] tabular-nums">
                         ₹{Number(team.remainingPurse).toLocaleString()}
                       </span>
                     </div>
                     <div className="text-right">
-                      <span className="text-[9px] uppercase font-bold text-gray-400 block">Squad</span>
-                      <span className="font-black text-gray-900">{team._count?.purchases || 0} Players</span>
+                      <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">Squad</span>
+                      <span className="font-black text-[#452016]">{team._count?.purchases || 0} Players</span>
                     </div>
                   </div>
                 </div>
@@ -684,7 +676,7 @@ export default function TournamentDetailPage() {
                   setPurseError(null);
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer ${
-                  purseModeAction === 'BULK' ? 'bg-[#0D234B] text-white' : 'bg-slate-100 text-slate-700'
+                  purseModeAction === 'BULK' ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFFDF7]' : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/40'
                 }`}
               >
                 Bulk Adjustment (+₹500 / -₹500)
@@ -696,7 +688,7 @@ export default function TournamentDetailPage() {
                   setPurseError(null);
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black cursor-pointer ${
-                  purseModeAction === 'UNIVERSAL' ? 'bg-[#0D234B] text-white' : 'bg-slate-100 text-slate-700'
+                  purseModeAction === 'UNIVERSAL' ? 'bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFFDF7]' : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/40'
                 }`}
               >
                 Set Universal Initial Purse
@@ -725,7 +717,7 @@ export default function TournamentDetailPage() {
                         setBulkPreview(null);
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-black border cursor-pointer ${
-                        bulkDelta === amt ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'
+                        bulkDelta === amt ? 'bg-[#075C4C] text-[#FFFDF7] border-[#075C4C]' : 'bg-[#FFFDF7] text-[#452016] border-[#B77B28]/45'
                       }`}
                     >
                       {amt > 0 ? `+₹${amt}` : `-₹${Math.abs(amt)}`}
@@ -845,7 +837,7 @@ export default function TournamentDetailPage() {
             </div>
 
             {sequenceNotice && (
-              <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800">
+              <div className="p-2.5 rounded-xl bg-[#FFF3D6] border border-[#B77B28]/45 text-xs font-bold text-[#452016]">
                 {sequenceNotice}
               </div>
             )}

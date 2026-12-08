@@ -211,8 +211,9 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   }, [teams, tournament]);
 
   useEffect(() => {
+    const defaultDuration = snapshot?.countdownSeconds || 15;
     if (!snapshot || snapshot.status !== 'LIVE' || !snapshot.currentLot) {
-      setCountdown(15);
+      setCountdown(defaultDuration);
       return;
     }
     if (snapshot.isPaused) {
@@ -221,7 +222,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
     }
     const tick = () => {
       if (!snapshot.countdownEndsAt) {
-        setCountdown(Math.max(0, Number(snapshot.countdownRemainingSeconds ?? 15)));
+        setCountdown(Math.max(0, Number(snapshot.countdownRemainingSeconds ?? defaultDuration)));
         return;
       }
       const ms = new Date(snapshot.countdownEndsAt).getTime() - Date.now();
@@ -230,7 +231,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
     tick();
     const tmr = setInterval(tick, 250);
     return () => clearInterval(tmr);
-  }, [snapshot?.status, snapshot?.isPaused, snapshot?.countdownEndsAt, snapshot?.countdownRemainingSeconds, snapshot?.currentLot?.lotId]);
+  }, [snapshot?.status, snapshot?.isPaused, snapshot?.countdownSeconds, snapshot?.countdownEndsAt, snapshot?.countdownRemainingSeconds, snapshot?.currentLot?.lotId]);
 
   if (isLoading) {
     return (

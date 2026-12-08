@@ -166,6 +166,7 @@ export interface AuctionSnapshot {
     soldAt: string;
   }>;
   teams: TeamPurseSnapshot[];
+  countdownSeconds?: number;
   countdownRemainingSeconds?: number | null;
   countdownEndsAt?: string | null;
   nextBidAmount: number;

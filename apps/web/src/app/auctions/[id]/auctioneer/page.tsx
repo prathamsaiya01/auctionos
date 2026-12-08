@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -10,7 +10,12 @@ import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { api } from '@/lib/api';
 import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
-import { playSoldSound } from '@/lib/audioEffects';
+import {
+  playSoldSound,
+  playBidChime,
+  playCountdownWarning,
+  playSoundEnabledCue
+} from '@/lib/audioEffects';
 import {
   Gavel,
   Pause,
@@ -114,8 +119,23 @@ export default function AuctioneerConsolePage() {
   const [undoTargetLot, setUndoTargetLot] = useState<{ lotId: string; summary: string } | null>(null);
   const [isReversingUndo, setIsReversingUndo] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [savingAuctionSettings, setSavingAuctionSettings] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [undoReason, setUndoReason] = useState('Auctioneer correction');
   const [lastSoldData, setLastSoldData] = useState<any>(null);
+
+  const prevBidTrackRef = useRef<{ lotId: string | null; bidsCount: number }>({ lotId: null, bidsCount: 0 });
+  const lastWarningTickRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('auctionos_sound_muted');
+      if (saved === 'true') setIsSoundMuted(true);
+      else if (saved === 'false') setIsSoundMuted(false);
+    } catch {
+      // Ignore storage access restriction
+    }
+  }, []);
 
   // VIEW SQUAD Modal State
   const [viewSquadTeam, setViewSquadTeam] = useState<any | null>(null);
@@ -318,8 +338,9 @@ export default function AuctioneerConsolePage() {
 
   // Authoritative countdown timer derived from server deadline (zero drift, handles pause, tab switches & expiry)
   useEffect(() => {
+    const defaultDuration = snapshot?.countdownSeconds || 15;
     if (!snapshot || snapshot.status !== AuctionStatus.LIVE || !snapshot.currentLot) {
-      setCountdown(15);
+      setCountdown(defaultDuration);
       setIsTimeExpired(false);
       return;
     }
@@ -333,7 +354,7 @@ export default function AuctioneerConsolePage() {
 
     const updateTimer = () => {
       if (!snapshot.countdownEndsAt) {
-        const remaining = typeof snapshot.countdownRemainingSeconds === 'number' ? snapshot.countdownRemainingSeconds : 15;
+        const remaining = typeof snapshot.countdownRemainingSeconds === 'number' ? snapshot.countdownRemainingSeconds : defaultDuration;
         setCountdown(Math.max(0, remaining));
         setIsTimeExpired(remaining <= 0);
         return;
@@ -361,12 +382,44 @@ export default function AuctioneerConsolePage() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [
+    snapshot?.countdownSeconds,
     snapshot?.countdownEndsAt,
     snapshot?.countdownRemainingSeconds,
     snapshot?.isPaused,
     snapshot?.status,
     snapshot?.currentLot?.lotId
   ]);
+
+  // Play live bid chime when incoming bids increment on active lot
+  useEffect(() => {
+    const lotId = snapshot?.currentLot?.lotId || null;
+    const bidsCount = snapshot?.currentLot?.bidsCount ?? 0;
+    const prev = prevBidTrackRef.current;
+
+    if (prev.lotId === lotId && bidsCount > prev.bidsCount && snapshot?.status === AuctionStatus.LIVE) {
+      playBidChime(isSoundMuted);
+    }
+    prevBidTrackRef.current = { lotId, bidsCount };
+  }, [snapshot?.currentLot?.lotId, snapshot?.currentLot?.bidsCount, snapshot?.status, isSoundMuted]);
+
+  // Play countdown warning ticks at 5..1s and expiry buzzer at 0s during live unpaused lot
+  useEffect(() => {
+    const lotId = snapshot?.currentLot?.lotId;
+    if (!lotId || snapshot?.status !== AuctionStatus.LIVE || snapshot?.isPaused) {
+      lastWarningTickRef.current = null;
+      return;
+    }
+
+    if (countdown <= 5 && countdown >= 0) {
+      const tickKey = `${lotId}:${countdown}`;
+      if (lastWarningTickRef.current !== tickKey) {
+        lastWarningTickRef.current = tickKey;
+        playCountdownWarning(isSoundMuted, countdown);
+      }
+    } else {
+      lastWarningTickRef.current = null;
+    }
+  }, [countdown, snapshot?.currentLot?.lotId, snapshot?.status, snapshot?.isPaused, isSoundMuted]);
 
   // Auto-dismiss broadcast sold overlay after 4.5s
   useEffect(() => {
@@ -419,6 +472,53 @@ export default function AuctioneerConsolePage() {
       refetchPlayers();
     } catch (err: any) {
       alert(err.message || 'Error moving to next player');
+    }
+  };
+
+  const handleToggleSound = (explicitMuted?: boolean) => {
+    const nextMuted = typeof explicitMuted === 'boolean' ? explicitMuted : !isSoundMuted;
+    setIsSoundMuted(nextMuted);
+    try {
+      window.localStorage.setItem('auctionos_sound_muted', String(nextMuted));
+    } catch {
+      // Ignore storage restriction
+    }
+    if (!nextMuted) {
+      playSoundEnabledCue(false);
+    }
+  };
+
+  const handleUpdateAuctionSettings = async (updates: {
+    mode?: 'HYBRID' | 'ONLINE' | 'OFFLINE';
+    countdownSeconds?: number;
+  }) => {
+    if (!auctionId || savingAuctionSettings) return;
+    setSavingAuctionSettings(true);
+    setSettingsNotice(null);
+    try {
+      const res: any = await api.patch(`/auctions/${auctionId}/settings`, updates);
+      if (res?.data && useAuctionStore.getState().setSnapshot) {
+        useAuctionStore.getState().setSnapshot(res.data);
+      }
+      if (typeof updates.countdownSeconds === 'number') {
+        setSettingsNotice({
+          type: 'success',
+          text: `Countdown duration updated to ${updates.countdownSeconds} seconds.`
+        });
+      } else if (updates.mode) {
+        setSettingsNotice({
+          type: 'success',
+          text: `Auction mode switched to ${updates.mode}.`
+        });
+      }
+      setTimeout(() => setSettingsNotice(null), 3500);
+    } catch (err: any) {
+      setSettingsNotice({
+        type: 'error',
+        text: err?.response?.data?.message || err.message || 'Failed to update settings'
+      });
+    } finally {
+      setSavingAuctionSettings(false);
     }
   };
 
@@ -647,10 +747,11 @@ export default function AuctioneerConsolePage() {
   // Effective bid amount
   const effectiveRaiseAmount = customBidAmount ? Number(customBidAmount) : snapshot?.nextBidAmount || 5000;
 
-  // Countdown timer circle math (15s basis)
+  // Countdown timer circle math
+  const configuredCountdown = snapshot?.countdownSeconds || 15;
   const timerRadius = 34;
   const timerCircumference = 2 * Math.PI * timerRadius;
-  const timerRatio = Math.min(15, Math.max(0, countdown)) / 15;
+  const timerRatio = Math.min(configuredCountdown, Math.max(0, countdown)) / configuredCountdown;
   const timerOffset = timerCircumference - timerRatio * timerCircumference;
 
   // -------------------------------------------------------------
@@ -1098,11 +1199,12 @@ export default function AuctioneerConsolePage() {
             </div>
 
             <button
-              onClick={() => {}}
+              onClick={() => setShowSettingsModal(true)}
               className="px-3 py-1.5 bg-royal-softCream hover:bg-white text-royal-brown border border-royal-borderGold rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Change Auction Mode"
             >
               <Tv className="w-3.5 h-3.5 text-royal-maroon" />
-              <span>HYBRID MODE</span>
+              <span>{snapshot?.mode || 'HYBRID'} MODE</span>
             </button>
 
             {/* Team Quick Selection */}
@@ -1188,7 +1290,7 @@ export default function AuctioneerConsolePage() {
 
             {/* Audio Toggle */}
             <button
-              onClick={() => setIsSoundMuted(!isSoundMuted)}
+              onClick={() => handleToggleSound()}
               className={`p-1.5 border rounded-xl transition-all shadow-xs cursor-pointer ${
                 isSoundMuted
                   ? 'bg-red-100 border-royal-red text-royal-red'
@@ -1480,7 +1582,7 @@ export default function AuctioneerConsolePage() {
                             strokeWidth="3.5"
                             fill="transparent"
                             strokeDasharray={2 * Math.PI * 24}
-                            strokeDashoffset={(2 * Math.PI * 24) - (Math.min(15, Math.max(0, countdown)) / 15) * (2 * Math.PI * 24)}
+                            strokeDashoffset={(2 * Math.PI * 24) - (Math.min(configuredCountdown, Math.max(0, countdown)) / configuredCountdown) * (2 * Math.PI * 24)}
                             strokeLinecap="round"
                             className={`transition-all duration-300 ${
                               snapshot.isPaused
@@ -2857,19 +2959,51 @@ export default function AuctioneerConsolePage() {
                   </div>
                 </div>
 
+                {settingsNotice && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${
+                      settingsNotice.type === 'success'
+                        ? 'bg-[#075C4C]/12 border-[#075C4C]/40 text-[#075C4C]'
+                        : 'bg-[#B51E22]/12 border-[#B51E22]/40 text-[#8D1619]'
+                    }`}
+                  >
+                    <span>{settingsNotice.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsNotice(null)}
+                      className="text-[10px] font-black uppercase opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
                 <div className="p-4 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50">
                   <span className="text-xs font-black uppercase text-[#452016] block mb-1">AUCTION MODE</span>
                   <p className="text-xs text-[#6E3B1F] mb-3">Controls paddle mechanics and online synchronized bidding.</p>
                   <div className="flex flex-wrap gap-2">
-                    <button className="px-4 py-2 bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50 rounded-xl text-xs font-black uppercase">
-                      HYBRID MODE (RECOMMENDED)
-                    </button>
-                    <button className="px-4 py-2 bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] rounded-xl text-xs font-black uppercase hover:bg-[#F4D79D]/60">
-                      ONLINE ONLY
-                    </button>
-                    <button className="px-4 py-2 bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] rounded-xl text-xs font-black uppercase hover:bg-[#F4D79D]/60">
-                      OFFLINE PADDLE
-                    </button>
+                    {[
+                      { value: 'HYBRID' as const, label: 'HYBRID MODE (RECOMMENDED)' },
+                      { value: 'ONLINE' as const, label: 'ONLINE ONLY' },
+                      { value: 'OFFLINE' as const, label: 'OFFLINE PADDLE' }
+                    ].map((opt) => {
+                      const active = (snapshot?.mode || 'HYBRID') === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={savingAuctionSettings}
+                          onClick={() => handleUpdateAuctionSettings({ mode: opt.value })}
+                          className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-colors cursor-pointer disabled:opacity-60 ${
+                            active
+                              ? 'bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50'
+                              : 'bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] hover:bg-[#F4D79D]/60'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -2878,23 +3012,61 @@ export default function AuctioneerConsolePage() {
                     <span className="text-xs font-black uppercase text-[#452016] block">AUDIO SOUND EFFECTS</span>
                     <p className="text-xs text-[#6E3B1F]">Play gavel strikes, countdown warnings, and crowd celebrations.</p>
                   </div>
-                  <button
-                    onClick={() => setIsSoundMuted(!isSoundMuted)}
-                    className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
-                      isSoundMuted ? 'bg-[#B51E22] text-[#FFF7E6]' : 'bg-[#075C4C] text-[#FFF7E6]'
-                    }`}
-                  >
-                    {isSoundMuted ? 'MUTED' : 'ENABLED'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSoundMuted) {
+                          handleToggleSound(false);
+                        } else {
+                          playCountdownWarning(false, 2);
+                          setTimeout(() => playSoldSound(false), 320);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] hover:bg-[#F4D79D]/60 transition-colors cursor-pointer"
+                      title="Preview Countdown Warning + Gavel & Crowd Cheer"
+                    >
+                      Test Sound
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSound()}
+                      className={`px-4 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                        isSoundMuted ? 'bg-[#B51E22] text-[#FFF7E6]' : 'bg-[#075C4C] text-[#FFF7E6]'
+                      }`}
+                    >
+                      {isSoundMuted ? 'MUTED' : 'ENABLED'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="p-4 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50">
-                  <span className="text-xs font-black uppercase text-[#452016] block mb-1">DEFAULT COUNTDOWN DURATION</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <span className="text-xs font-black uppercase text-[#452016] block">DEFAULT COUNTDOWN DURATION</span>
+                    <span className="text-[11px] font-black text-[#075C4C] tabular-nums">
+                      Active: {configuredCountdown} SECONDS
+                    </span>
+                  </div>
                   <p className="text-xs text-[#6E3B1F] mb-3">Seconds per bidding cycle before expiry warning.</p>
                   <div className="flex flex-wrap gap-2">
-                    <button className="px-4 py-1.5 bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50 rounded-xl text-xs font-black">15 SECONDS</button>
-                    <button className="px-4 py-1.5 bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] rounded-xl text-xs font-black hover:bg-[#F4D79D]/60">30 SECONDS</button>
-                    <button className="px-4 py-1.5 bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] rounded-xl text-xs font-black hover:bg-[#F4D79D]/60">45 SECONDS</button>
+                    {[15, 30, 45].map((secs) => {
+                      const active = configuredCountdown === secs;
+                      return (
+                        <button
+                          key={secs}
+                          type="button"
+                          disabled={savingAuctionSettings}
+                          onClick={() => handleUpdateAuctionSettings({ countdownSeconds: secs })}
+                          className={`px-4 py-1.5 rounded-xl text-xs font-black transition-colors cursor-pointer disabled:opacity-60 ${
+                            active
+                              ? 'bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50'
+                              : 'bg-[#FFF7E6] border border-[#B77B28]/50 text-[#452016] hover:bg-[#F4D79D]/60'
+                          }`}
+                        >
+                          {secs} SECONDS
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -3774,18 +3946,67 @@ export default function AuctioneerConsolePage() {
             <span className="text-xs font-bold text-[#FFF7E6] block mb-1">Active Auction Mode</span>
             <p className="text-xs text-[#E8C58E] mb-2">Toggle between Online, Offline/Paddle, and Hybrid modes.</p>
             <div className="flex flex-wrap gap-2">
-              <button className="px-3 py-1.5 bg-[#075C4C] border border-[#F0C56C]/50 text-[#FFF7E6] rounded-lg text-xs font-bold">Hybrid Mode</button>
-              <button className="px-3 py-1.5 bg-[#2A0609] border border-[#B77B28]/40 text-[#E8C58E] rounded-lg text-xs font-bold">Online Only</button>
-              <button className="px-3 py-1.5 bg-[#2A0609] border border-[#B77B28]/40 text-[#E8C58E] rounded-lg text-xs font-bold">Offline Paddle</button>
+              {[
+                { value: 'HYBRID' as const, label: 'Hybrid Mode' },
+                { value: 'ONLINE' as const, label: 'Online Only' },
+                { value: 'OFFLINE' as const, label: 'Offline Paddle' }
+              ].map((opt) => {
+                const active = (snapshot?.mode || 'HYBRID') === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={savingAuctionSettings}
+                    onClick={() => handleUpdateAuctionSettings({ mode: opt.value })}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                      active
+                        ? 'bg-[#075C4C] border border-[#F0C56C]/50 text-[#FFF7E6]'
+                        : 'bg-[#2A0609] border border-[#B77B28]/40 text-[#E8C58E] hover:border-[#F0C56C]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="p-3 bg-[#560D12]/90 rounded-xl border border-[#B77B28]/45 flex items-center justify-between">
+          <div className="p-3 bg-[#560D12]/90 rounded-xl border border-[#B77B28]/45">
+            <span className="text-xs font-bold text-[#FFF7E6] block mb-1">Default Countdown Duration</span>
+            <p className="text-xs text-[#E8C58E] mb-2">Seconds per bidding cycle before expiry warning.</p>
+            <div className="flex flex-wrap gap-2">
+              {[15, 30, 45].map((secs) => {
+                const active = configuredCountdown === secs;
+                return (
+                  <button
+                    key={secs}
+                    type="button"
+                    disabled={savingAuctionSettings}
+                    onClick={() => handleUpdateAuctionSettings({ countdownSeconds: secs })}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                      active
+                        ? 'bg-[#075C4C] border border-[#F0C56C]/50 text-[#FFF7E6]'
+                        : 'bg-[#2A0609] border border-[#B77B28]/40 text-[#E8C58E] hover:border-[#F0C56C]'
+                    }`}
+                  >
+                    {secs} Seconds
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3 bg-[#560D12]/90 rounded-xl border border-[#B77B28]/45 flex items-center justify-between gap-3">
             <div>
               <span className="text-xs font-bold text-[#FFF7E6] block">Automated Sound Alerts</span>
-              <p className="text-[11px] text-[#E8C58E]">Play chime when new bid arrives or hammer drops</p>
+              <p className="text-[11px] text-[#E8C58E]">Play gavel strikes, countdown warnings, and crowd celebrations</p>
             </div>
-            <input type="checkbox" defaultChecked className="w-4 h-4 accent-[#D99A27] rounded" />
+            <input
+              type="checkbox"
+              checked={!isSoundMuted}
+              onChange={(e) => handleToggleSound(!e.target.checked)}
+              className="w-4 h-4 accent-[#D99A27] rounded cursor-pointer"
+            />
           </div>
 
           <div className="flex justify-end pt-2">

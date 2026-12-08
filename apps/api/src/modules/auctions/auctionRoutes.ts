@@ -30,5 +30,6 @@ router.post('/:id/bids', authenticate, hostControls, AuctionController.placeBid)
 router.post('/:id/sold', authenticate, hostControls, AuctionController.markSold);
 router.post('/:id/unsold', authenticate, hostControls, AuctionController.markUnsold);
 router.post('/:id/reverse-action', authenticate, hostControls, AuctionController.reverseAction);
+router.patch('/:id/settings', authenticate, hostControls, AuctionController.updateSettings);
 
 export default router;

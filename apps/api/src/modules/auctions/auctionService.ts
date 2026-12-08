@@ -92,6 +92,59 @@ export class AuctionService {
   }
 
   /**
+   * Updates live auction mode and/or countdown cycle duration cleanly and syncs active timers
+   */
+  static async updateSettings(
+    auctionId: string,
+    updates: { mode?: string; countdownSeconds?: number },
+    userId?: string
+  ) {
+    const existing = await prisma.auction.findUnique({
+      where: { id: auctionId },
+      select: { id: true, status: true, isPaused: true, currentLotId: true, mode: true, countdownSeconds: true }
+    });
+    if (!existing) throw new Error('Auction not found');
+
+    const data: Record<string, any> = {
+      version: { increment: 1 }
+    };
+    if (updates.mode) data.mode = updates.mode;
+    if (typeof updates.countdownSeconds === 'number') data.countdownSeconds = updates.countdownSeconds;
+
+    const updated = await prisma.auction.update({
+      where: { id: auctionId },
+      data
+    });
+
+    await prisma.auctionAuditLog.create({
+      data: {
+        auctionId,
+        userId: userId || null,
+        action: 'UPDATE_SETTINGS',
+        details: {
+          mode: updated.mode,
+          countdownSeconds: updated.countdownSeconds
+        }
+      }
+    });
+
+    if (typeof updates.countdownSeconds === 'number' && updated.status === AuctionStatus.LIVE && updated.currentLotId) {
+      if (updated.isPaused) {
+        const timer = auctionTimers.get(auctionId);
+        if (timer) {
+          timer.durationSeconds = updates.countdownSeconds;
+          timer.remainingMs = updates.countdownSeconds * 1000;
+        }
+      } else {
+        AuctionService.resetTimer(auctionId, updated.currentLotId, updates.countdownSeconds);
+      }
+    }
+
+    await AuctionService.broadcastSnapshot(auctionId);
+    return await AuctionService.getSnapshot(auctionId);
+  }
+
+  /**
    * Builds an authoritative, real-time snapshot of the auction
    */
   static async getSnapshot(auctionId: string): Promise<AuctionSnapshot | null> {
@@ -327,6 +380,7 @@ export class AuctionService {
       nextLots,
       recentSoldLots,
       teams: teamSnapshots,
+      countdownSeconds: auction.countdownSeconds || 15,
       countdownRemainingSeconds,
       countdownEndsAt,
       nextBidAmount,
@@ -860,12 +914,13 @@ export class AuctionService {
         newBid,
         tournamentId: auction.tournamentId,
         playerName: lot.player?.fullName || 'Player',
-        previousHighestTeamId: highestBid?.teamId || null
+        previousHighestTeamId: highestBid?.teamId || null,
+        countdownSeconds: auction.countdownSeconds || 15
       };
     }).then(async (txRes) => {
-      const { newBid, tournamentId, playerName, previousHighestTeamId } = txRes;
-      // Reset countdown to 15s after successful bid
-      AuctionService.resetTimer(auctionId, lotId, 15);
+      const { newBid, tournamentId, playerName, previousHighestTeamId, countdownSeconds } = txRes;
+      // Reset countdown to configured auction duration after successful bid
+      AuctionService.resetTimer(auctionId, lotId, countdownSeconds);
       // Broadcast updated snapshot to all rooms
       await AuctionService.broadcastSnapshot(auctionId);
 

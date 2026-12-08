@@ -84,8 +84,9 @@ export default function PublicAuctionDisplayPage() {
 
   // Authoritative countdown timer derived from server deadline
   useEffect(() => {
+    const defaultDuration = snapshot?.countdownSeconds || 15;
     if (!snapshot || snapshot.status !== AuctionStatus.LIVE || !snapshot.currentLot) {
-      setCountdown(15);
+      setCountdown(defaultDuration);
       return;
     }
 
@@ -97,7 +98,7 @@ export default function PublicAuctionDisplayPage() {
 
     const updateTimer = () => {
       if (!snapshot.countdownEndsAt) {
-        const remaining = typeof snapshot.countdownRemainingSeconds === 'number' ? snapshot.countdownRemainingSeconds : 15;
+        const remaining = typeof snapshot.countdownRemainingSeconds === 'number' ? snapshot.countdownRemainingSeconds : defaultDuration;
         setCountdown(Math.max(0, remaining));
         return;
       }
@@ -123,6 +124,7 @@ export default function PublicAuctionDisplayPage() {
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [
+    snapshot?.countdownSeconds,
     snapshot?.countdownEndsAt,
     snapshot?.countdownRemainingSeconds,
     snapshot?.isPaused,
@@ -215,10 +217,11 @@ export default function PublicAuctionDisplayPage() {
 
   const highestBidderTeam = teams.find((t) => t.teamId === currentLot?.highestBidderTeamId);
 
-  // Countdown dial math (15s basis)
+  // Countdown dial math
+  const configuredCountdown = snapshot?.countdownSeconds || 15;
   const countdownRadius = 38;
   const circumference = 2 * Math.PI * countdownRadius;
-  const countdownRatio = Math.min(15, Math.max(0, countdown)) / 15;
+  const countdownRatio = Math.min(configuredCountdown, Math.max(0, countdown)) / configuredCountdown;
   const countdownOffset = circumference - countdownRatio * circumference;
 
   return (

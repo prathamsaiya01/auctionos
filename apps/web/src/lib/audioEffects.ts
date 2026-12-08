@@ -178,6 +178,76 @@ export function playBidChime(isMuted: boolean = false): void {
 }
 
 /**
+ * Plays a broadcast countdown warning beep during the final seconds of a bidding cycle.
+ */
+export function playCountdownWarning(isMuted: boolean = false, secondsRemaining: number = 5): void {
+  if (isMuted) return;
+
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const isUrgent = secondsRemaining <= 2;
+    const isExpired = secondsRemaining <= 0;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isExpired ? 'sawtooth' : 'sine';
+
+    if (isExpired) {
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.setValueAtTime(390, now + 0.14);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else {
+      const freq = isUrgent ? 1046.5 : 880;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(isUrgent ? 0.22 : 0.14, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
+  } catch {
+    // Respect browser autoplay restrictions silently
+  }
+}
+
+/**
+ * Unlocks Web Audio on direct user gesture and plays a crisp confirmation chime when enabling sound.
+ */
+export function playSoundEnabledCue(isMuted: boolean = false): void {
+  if (isMuted) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.setValueAtTime(880, now + 0.07);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.27);
+  } catch {
+    // Respect browser autoplay restrictions silently
+  }
+}
+
+/**
  * Optional reaction feedback cue (disabled by default, respects autoplay)
  */
 export function playReactionSound(

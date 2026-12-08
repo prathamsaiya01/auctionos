@@ -8,6 +8,16 @@ import {
 } from '../../middleware/tournamentAccess';
 import { AuctionService } from './auctionService';
 import { createAuctionSchema, placeBidSchema, BidSource, UserRole } from '@auctionos/shared';
+import { z } from 'zod';
+
+const updateAuctionSettingsSchema = z
+  .object({
+    mode: z.enum(['HYBRID', 'ONLINE', 'OFFLINE']).optional(),
+    countdownSeconds: z.number().int().min(5).max(120).optional()
+  })
+  .refine((v) => v.mode !== undefined || v.countdownSeconds !== undefined, {
+    message: 'Provide mode or countdownSeconds to update.'
+  });
 
 async function ensureHostTournamentAccess(
   req: AuthenticatedRequest,
@@ -289,6 +299,23 @@ export class AuctionController {
       });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async updateSettings(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!(await ensureHostTournamentAccess(req, res, id))) return;
+
+      const parsed = updateAuctionSettingsSchema.parse(req.body || {});
+      const snapshot = await AuctionService.updateSettings(id, parsed, req.user?.id);
+      res.json({
+        success: true,
+        message: 'Auction settings updated.',
+        data: snapshot
+      });
+    } catch (err: any) {
+      res.status(400).json({ success: false, message: err.message || 'Failed to update settings.' });
     }
   }
 }

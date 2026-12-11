@@ -1,0 +1,10 @@
+[build]
+  base = "."
+  publish = "apps/web/.next"
+  command = "npm run build --workspace=@auctionos/shared --workspace=@auctionos/auction-engine && npm run build --workspace=@auctionos/web"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

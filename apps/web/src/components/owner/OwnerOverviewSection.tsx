@@ -12,6 +12,7 @@ import {
   Trophy
 } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { formatPurseAmount } from '@auctionos/shared';
 import type { LeagueTeamPublic } from './LeagueFinancialsSection';
 
 interface OwnerOverviewSectionProps {
@@ -27,6 +28,8 @@ interface OwnerOverviewSectionProps {
   recentActivity: any[];
   privateWatchlistCount: number;
   safeMaxBid: number;
+  onHoldAmount?: number;
+  availableBalance?: number;
   onNavigateTab: (tab: any) => void;
   onInspectLeagueTeam: (team: LeagueTeamPublic) => void;
 }
@@ -38,10 +41,14 @@ export function OwnerOverviewSection({
   recentActivity,
   privateWatchlistCount,
   safeMaxBid,
+  onHoldAmount,
+  availableBalance,
   onNavigateTab,
   onInspectLeagueTeam
 }: OwnerOverviewSectionProps) {
   const purseRank = useMemoRank(allTeams, myTeam?.id);
+  const effectiveBalance = availableBalance ?? myTeam?.availableBalance ?? myTeam?.remainingPurse ?? 0;
+  const effectiveOnHold = onHoldAmount ?? myTeam?.onHold ?? 0;
 
   return (
     <div className="space-y-5 animate-fade-in my-3">
@@ -65,18 +72,24 @@ export function OwnerOverviewSection({
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
-                    Remaining Purse
+                    Available Balance
                   </span>
                   <span className="text-xl font-black text-[#075C4C] tabular-nums">
-                    ₹{myTeam.remainingPurse.toLocaleString()}
+                    {formatPurseAmount(effectiveBalance)}
+                  </span>
+                  <span className="text-[10px] text-[#6E3B1F] font-semibold block">
+                    On Hold: {formatPurseAmount(effectiveOnHold)}
                   </span>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
-                    Private Safe Max Bid
+                <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#075C4C] shadow-inner">
+                  <span className="text-[9px] font-black uppercase text-[#075C4C] block">
+                    Maximum Bid
                   </span>
                   <span className="text-xl font-black text-[#8D1619] tabular-nums">
-                    ₹{safeMaxBid.toLocaleString()}
+                    {formatPurseAmount(safeMaxBid)}
+                  </span>
+                  <span className="text-[10px] text-[#6E3B1F] font-semibold block">
+                    For next player
                   </span>
                 </div>
                 <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 shadow-inner">

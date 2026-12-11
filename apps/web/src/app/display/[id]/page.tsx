@@ -32,7 +32,7 @@ import {
   SoldCelebrationOverlay,
   SoldCelebrationData
 } from '@/components/ui/SoldCelebrationOverlay';
-import { playSoldSound } from '@/lib/audioEffects';
+import { GokulCupBanner } from '@/components/ui/GokulCupBanner';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
@@ -199,8 +199,8 @@ export default function PublicAuctionDisplayPage() {
       });
     }
 
-    playSoldSound(isSoundMuted);
-  }, [snapshot, auctionId, isSoundMuted, soldCelebration]);
+    // SOLD audio plays exclusively on the designated Auctioneer Console to prevent duplicate audio.
+  }, [snapshot, auctionId, soldCelebration]);
 
   // Smooth auto-dismiss back to live auction state
   useEffect(() => {
@@ -249,16 +249,8 @@ export default function PublicAuctionDisplayPage() {
             </div>
 
             {/* Center: Tournament Logo Banner */}
-            <div className="flex items-center gap-2 text-center">
-              <h1 className="text-3xl sm:text-4xl font-black italic tracking-tight text-[#F0C56C] drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)] font-display">
-                GOKUL CUP
-              </h1>
-              <span className="px-3 py-0.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/70 text-[#FFF7E6] text-xs font-black italic rounded-full shadow-lg">
-                SEASON 2
-              </span>
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#F4D79D] hidden sm:inline">
-                CRICKET AUCTION
-              </span>
+            <div className="flex items-center justify-center">
+              <GokulCupBanner size="compact" />
             </div>
           </>
         ) : (

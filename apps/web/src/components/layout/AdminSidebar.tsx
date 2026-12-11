@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Building2,
+  Crown,
   X
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -107,6 +108,16 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
             icon: UserCheck,
             active: pathname.includes('/players')
           },
+          ...(user?.role !== 'TEAM_OWNER'
+            ? [
+                {
+                  label: 'Marquee Draft',
+                  href: `/tournaments/${tournamentId}/marquee-draft`,
+                  icon: Crown,
+                  active: pathname.includes('/marquee-draft')
+                }
+              ]
+            : []),
           {
             label: 'Excel / CSV Import',
             href: `/tournaments/${tournamentId}/import`,

@@ -24,7 +24,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && !token && !isPublicRoute) {
-      router.replace('/login');
+      const target = pathname && pathname !== '/' ? `?redirect=${encodeURIComponent(pathname)}` : '';
+      router.replace(`/login${target}`);
       return;
     }
     if (

@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, API_URL } from '@/lib/api';
+import { api } from '@/lib/api';
+import { getRuntimeApiUrl } from '@/lib/runtimeUrls';
 import { useAuthStore } from '@/stores/authStore';
 import { Button } from '@/components/ui/Button';
 import {
@@ -122,7 +123,7 @@ export function TournamentImportCentre({
   const handleDownloadErrors = async () => {
     if (!previewJob?.importJobId) return;
     try {
-      const res = await fetch(`${API_URL}/imports/jobs/${previewJob.importJobId}/errors`, {
+      const res = await fetch(`${getRuntimeApiUrl()}/imports/jobs/${previewJob.importJobId}/errors`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (!res.ok) throw new Error('Unable to download error report.');
@@ -138,10 +139,11 @@ export function TournamentImportCentre({
     }
   };
 
+  const runtimeApiUrl = getRuntimeApiUrl();
   const templateUrl =
     activeMode === 'FRANCHISE'
-      ? `${API_URL}/imports/templates/franchise`
-      : `${API_URL}/imports/templates/player?tournamentId=${encodeURIComponent(tournamentId)}`;
+      ? `${runtimeApiUrl}/imports/templates/franchise`
+      : `${runtimeApiUrl}/imports/templates/player?tournamentId=${encodeURIComponent(tournamentId)}`;
 
   return (
     <div className="space-y-6">
@@ -194,14 +196,14 @@ export function TournamentImportCentre({
 
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href={`${API_URL}/imports/templates/franchise`}
+            href={`${runtimeApiUrl}/imports/templates/franchise`}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFFDF7] hover:bg-[#FFF3D6] text-[#452016] border border-[#B77B28]/50 text-xs font-bold transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-[#B77B28]" />
             <span>AuctionOS_Franchise_Import_Template.xlsx</span>
           </a>
           <a
-            href={`${API_URL}/imports/templates/player?tournamentId=${encodeURIComponent(tournamentId)}`}
+            href={`${runtimeApiUrl}/imports/templates/player?tournamentId=${encodeURIComponent(tournamentId)}`}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#075C4C]/10 hover:bg-[#075C4C]/18 text-[#075C4C] border border-[#075C4C]/35 text-xs font-bold transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-[#075C4C]" />
@@ -306,7 +308,7 @@ export function TournamentImportCentre({
               <p className="text-xs text-[#6E3B1F] mt-1">
                 {activeMode === 'FRANCHISE'
                   ? 'Required: team_name, short_name. Optional: initial_purse, max_squad_size, min_squad_size, logo_url, description, owner_email.'
-                  : 'Required: player_name, category, role, base_price. All statistics and custom statements are 100% OPTIONAL (blank cells stay blank, never 0).'}
+                  : 'Required: player_name, category, role, base_price. Optional: is_marquee (YES/NO), marquee_card_no, stats & custom fields (blank cells stay blank, never 0).'}
               </p>
             </div>
             <a
@@ -494,8 +496,19 @@ export function TournamentImportCentre({
                           {r.ownerAccountStatus === 'NEEDS_HOST_CREATION' && ' • Host Account Required'}
                         </span>
                       ) : (
-                        <span>
-                          {r.mapped?.playerCategory} • {r.mapped?.role} • ₹{Number(r.mapped?.basePrice || 0).toLocaleString()}
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {r.mapped?.playerCategory} • {r.mapped?.role} • ₹{Number(r.mapped?.basePrice || 0).toLocaleString()}
+                          </span>
+                          {r.mapped?.isMarquee ? (
+                            <span className="px-1.5 py-0.5 rounded bg-[#650F13] text-[#F0C56C] border border-[#D99A27] text-[9px] font-black uppercase">
+                              MARQUEE{r.mapped?.marqueeCardNo ? ` • CARD ${String(r.mapped.marqueeCardNo).padStart(2, '0')}` : ''}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FFF3D6] text-[#6E3B1F] border border-[#B77B28]/40 text-[9px] font-bold uppercase">
+                              REGULAR
+                            </span>
+                          )}
                         </span>
                       )}
                     </td>

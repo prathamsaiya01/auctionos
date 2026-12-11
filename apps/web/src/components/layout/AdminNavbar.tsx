@@ -13,11 +13,13 @@ import {
   HelpCircle,
   Trophy,
   ExternalLink,
-  Menu
+  Menu,
+  Smartphone
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { disconnectSocket } from '@/lib/socket';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { MobileRemoteModal } from '@/components/host/MobileRemoteModal';
 
 interface AdminNavbarProps {
   title: string;
@@ -31,6 +33,7 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
   const { user, logout } = useAuthStore();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
+  const [showMobileRemote, setShowMobileRemote] = useState(false);
 
   const handleConfirmLogout = () => {
     disconnectSocket();
@@ -86,6 +89,19 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
 
           <div className="h-5 w-px bg-royal-gold/35 hidden md:block" />
 
+          {/* Phone Remote Control Trigger */}
+          {user?.role !== 'TEAM_OWNER' && (
+            <button
+              type="button"
+              onClick={() => setShowMobileRemote(true)}
+              title="Open QR Code & Link to Control from Phone"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-royal-maroon/80 hover:bg-royal-maroon text-royal-cream border border-royal-gold/60 text-xs font-black transition-all cursor-pointer min-h-[38px]"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-royal-antique shrink-0" />
+              <span className="hidden lg:inline">Phone Remote</span>
+            </button>
+          )}
+
           {/* Database Live Sync Pill */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-royal-emerald/90 text-royal-cream rounded-full border border-royal-gold/60 text-xs font-bold shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
@@ -132,6 +148,11 @@ export function AdminNavbar({ title, subtitle, actions, breadcrumbs }: AdminNavb
           </div>
         </div>
       </header>
+
+      <MobileRemoteModal
+        isOpen={showMobileRemote}
+        onClose={() => setShowMobileRemote(false)}
+      />
 
       {/* Logout Confirmation */}
       <ConfirmDialog

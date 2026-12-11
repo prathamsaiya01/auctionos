@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { Socket } from 'socket.io-client';
-import { AuctionSnapshot, SOCKET_EVENTS } from '@auctionos/shared';
+import { AuctionSnapshot, SOCKET_EVENTS, TeamPurseSnapshot } from '@auctionos/shared';
 import { getSocket } from '../lib/socket';
 
 export type ConnectionState = 'CONNECTED' | 'RECONNECTING' | 'DISCONNECTED' | 'SYNCING';
@@ -23,6 +23,7 @@ let attachedHandlers: {
   disconnect: () => void;
   reconnect_attempt: () => void;
   snapshot: (newSnapshot: AuctionSnapshot) => void;
+  purseUpdated: (payload: { auctionId: string; teamId: string; purse: TeamPurseSnapshot }) => void;
 } | null = null;
 
 export const useAuctionStore = create<AuctionState>((set, get) => ({
@@ -56,6 +57,7 @@ export const useAuctionStore = create<AuctionState>((set, get) => ({
       attachedSocket.off('disconnect', attachedHandlers.disconnect);
       attachedSocket.off('reconnect_attempt', attachedHandlers.reconnect_attempt);
       attachedSocket.off(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, attachedHandlers.snapshot);
+      attachedSocket.off(SOCKET_EVENTS.PURSE_UPDATED, attachedHandlers.purseUpdated);
     }
 
     const onConnect = () => {
@@ -100,18 +102,34 @@ export const useAuctionStore = create<AuctionState>((set, get) => ({
       }
     };
 
+    const onPurseUpdated = (payload: {
+      auctionId: string;
+      teamId: string;
+      purse: TeamPurseSnapshot;
+    }) => {
+      if (!payload || payload.auctionId !== auctionId || !payload.purse) return;
+      const current = get().snapshot;
+      if (!current || current.auctionId !== auctionId) return;
+      const updatedTeams = (current.teams || []).map((t) =>
+        t.teamId === payload.teamId ? payload.purse : t
+      );
+      set({ snapshot: { ...current, teams: updatedTeams } });
+    };
+
     attachedSocket = socket;
     attachedHandlers = {
       connect: onConnect,
       disconnect: onDisconnect,
       reconnect_attempt: onReconnectAttempt,
-      snapshot: onSnapshot
+      snapshot: onSnapshot,
+      purseUpdated: onPurseUpdated
     };
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('reconnect_attempt', onReconnectAttempt);
     socket.on(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, onSnapshot);
+    socket.on(SOCKET_EVENTS.PURSE_UPDATED, onPurseUpdated);
 
     if (socket.connected) {
       set({ connectionState: 'CONNECTED' });

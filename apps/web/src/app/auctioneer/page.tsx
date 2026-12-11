@@ -60,7 +60,7 @@ export default function AuctioneerSelectionDashboardPage() {
 
   useEffect(() => {
     if (!token && typeof window !== 'undefined' && !localStorage.getItem('auctionos_token')) {
-      router.replace('/host/login');
+      router.replace('/host/login?redirect=/auctioneer');
     }
   }, [token, router]);
 

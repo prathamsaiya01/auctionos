@@ -7,10 +7,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { api } from '@/lib/api';
-import { AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
+import {
+  AuctionStatus,
+  PurseSummary,
+  formatPlayerNumber,
+  formatPurseAmount
+} from '@auctionos/shared';
+import { calculatePurseState } from '@auctionos/auction-engine';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { PurseOverviewPanel } from '@/components/owner/PurseOverviewPanel';
 import {
   SoldCelebrationOverlay,
   SoldCelebrationData
@@ -23,6 +30,7 @@ import { LeagueSquadsSection } from '@/components/owner/LeagueSquadsSection';
 import { CompletePlayerPoolSection } from '@/components/owner/CompletePlayerPoolSection';
 import { LeagueActivitySection } from '@/components/owner/LeagueActivitySection';
 import { OwnerOverviewSection } from '@/components/owner/OwnerOverviewSection';
+import { MarqueeOwnerArena } from '@/components/marquee/MarqueeOwnerArena';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
@@ -55,12 +63,14 @@ import {
   Trash2,
   LogOut,
   History,
-  LayoutDashboard
+  LayoutDashboard,
+  Crown
 } from 'lucide-react';
 
 type OwnerTab =
   | 'OVERVIEW'
   | 'LIVE'
+  | 'MARQUEE'
   | 'SQUAD'
   | 'STRATEGY'
   | 'LEAGUE_SQUADS'
@@ -157,8 +167,7 @@ export default function TeamOwnerLivePage() {
       const res: any = await api.get(`/owner-onboarding/league-intelligence/${auctionId}`);
       return res.data;
     },
-    enabled: !!auctionId && !!token,
-    refetchInterval: 15000
+    enabled: !!auctionId && !!token
   });
 
   // Live Socket.IO snapshot version listener -> automatically reconcile league financials, squads, pool & activity
@@ -309,12 +318,85 @@ export default function TeamOwnerLivePage() {
   const privateShortlists: any[] = commandCenterData?.shortlists || [];
 
   const isHighestBidder = currentLot?.highestBidderTeamId === teamId;
-  const nextBidAmount = snapshot?.nextBidAmount || currentLot?.basePrice || 1000;
-  const effectiveRemainingPurse =
-    myTeamSnapshot?.remainingPurse ?? ccTeam?.remainingPurse ?? 50000;
-  const effectiveInitialPurse = ccTeam?.initialPurse ?? 50000;
-  const canAfford = effectiveRemainingPurse >= nextBidAmount;
+  const nextBidAmount = snapshot?.nextBidAmount || currentLot?.basePrice || 0;
   const isAuctionPaused = snapshot?.isPaused || snapshot?.status !== AuctionStatus.LIVE;
+
+  // Authoritative real-time Purse Summary (Socket.IO snapshot first, Command Center / League Intel fallback)
+  const purseSummary: PurseSummary = useMemo(() => {
+    if (
+      myTeamSnapshot &&
+      typeof myTeamSnapshot.totalKitty === 'number' &&
+      typeof myTeamSnapshot.maximumBid === 'number'
+    ) {
+      return {
+        totalKitty: myTeamSnapshot.totalKitty,
+        amountSpent: myTeamSnapshot.amountSpent,
+        onHold: myTeamSnapshot.onHold,
+        maximumBid: myTeamSnapshot.maximumBid,
+        availableBalance: myTeamSnapshot.availableBalance,
+        playersPurchased: myTeamSnapshot.squadCount,
+        maxSquadSize: myTeamSnapshot.maxSquadLimit,
+        minSquadSize: myTeamSnapshot.minSquadLimit,
+        remainingSlots: myTeamSnapshot.remainingSlots,
+        minBasePrice: myTeamSnapshot.minBasePrice,
+        utilizationPercent: myTeamSnapshot.utilizationPercent,
+        isSquadFull: myTeamSnapshot.isSquadFull,
+        canBid: myTeamSnapshot.canBid
+      };
+    }
+
+    const totalKitty =
+      myTeamSnapshot?.initialPurse ??
+      ccTeam?.totalKitty ??
+      ccTeam?.initialPurse ??
+      myLeagueTeam?.totalKitty ??
+      myLeagueTeam?.initialPurse ??
+      0;
+    const amountSpent =
+      myTeamSnapshot?.spentPurse ??
+      ccTeam?.amountSpent ??
+      ccTeam?.spentPurse ??
+      myLeagueTeam?.amountSpent ??
+      myLeagueTeam?.spentPurse ??
+      0;
+    const playersPurchased =
+      myTeamSnapshot?.squadCount ??
+      ccTeam?.playersPurchased ??
+      ccTeam?.purchases?.length ??
+      myLeagueTeam?.squadCount ??
+      0;
+    const maxSquadSize =
+      myTeamSnapshot?.maxSquadLimit ??
+      ccTeam?.maxSquadLimit ??
+      myLeagueTeam?.maxSquadLimit ??
+      snapshot?.maxSquadLimit ??
+      15;
+    const minSquadSize =
+      myTeamSnapshot?.minSquadLimit ??
+      ccTeam?.minSquadLimit ??
+      myLeagueTeam?.minSquadLimit ??
+      snapshot?.minSquadLimit ??
+      5;
+    const minBasePrice =
+      myTeamSnapshot?.minBasePrice ??
+      ccTeam?.minBasePrice ??
+      myLeagueTeam?.minBasePrice ??
+      snapshot?.minBasePrice ??
+      0;
+
+    return calculatePurseState({
+      totalKitty,
+      amountSpent,
+      playersPurchased,
+      maxSquadSize,
+      minBasePrice,
+      minSquadSize
+    });
+  }, [myTeamSnapshot, ccTeam, myLeagueTeam, snapshot?.maxSquadLimit, snapshot?.minSquadLimit, snapshot?.minBasePrice]);
+
+  const effectiveRemainingPurse = purseSummary.availableBalance;
+  const effectiveInitialPurse = purseSummary.totalKitty;
+  const canAfford = !purseSummary.isSquadFull && purseSummary.maximumBid >= nextBidAmount;
 
   // Haptic feedback when outbid (only after user activation so browser blocks never trigger)
   useEffect(() => {
@@ -330,21 +412,48 @@ export default function TeamOwnerLivePage() {
     }
   }, [isHighestBidder, currentLot?.highestBidderTeamId]);
 
-  // Find players acquired by my team in this auction (merged with authoritative Command Center purchases)
+  // Complete acquired roster for my team (merges full authoritative Command Center / League Intel with live snapshot sales)
   const myAcquiredLots = useMemo(() => {
-    const fromSnapshot =
-      snapshot && teamId && snapshot.recentSoldLots
-        ? snapshot.recentSoldLots.filter((l) => l.teamId === teamId)
-        : [];
-    if (fromSnapshot.length > 0) return fromSnapshot;
-    return (ccTeam?.purchases || []).map((p: any) => ({
+    const basePurchases = (
+      ccTeam?.purchases ||
+      myLeagueTeam?.purchases ||
+      []
+    ).map((p: any) => ({
+      purchaseId: p.id,
       lotId: p.lotId || p.id,
-      teamId: p.teamId,
+      teamId: p.teamId || teamId,
+      acquisitionType: p.acquisitionType || 'AUCTION',
       playerName: p.player?.fullName,
       playerRole: p.player?.role,
       soldPrice: Number(p.purchasePrice || 0)
     }));
-  }, [snapshot, teamId, ccTeam?.purchases]);
+
+    const liveSoldForTeam = (snapshot?.recentSoldLots || [])
+      .filter((l) => l.teamId === teamId)
+      .map((l) => ({
+        purchaseId: l.purchaseId,
+        lotId: l.lotId,
+        teamId: l.teamId,
+        playerName: l.playerName,
+        playerRole: l.playerRole,
+        soldPrice: Number(l.soldPrice || 0)
+      }));
+
+    if (basePurchases.length === 0) return liveSoldForTeam;
+
+    const seenKeys = new Set(
+      basePurchases.map((p: any) => p.purchaseId || p.lotId)
+    );
+    const merged = [...basePurchases];
+    for (const s of liveSoldForTeam) {
+      const key = s.purchaseId || s.lotId;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        merged.unshift(s);
+      }
+    }
+    return merged;
+  }, [snapshot?.recentSoldLots, teamId, ccTeam?.purchases, myLeagueTeam?.purchases]);
 
   // Squad role composition
   const squadComposition = useMemo(() => {
@@ -357,37 +466,27 @@ export default function TeamOwnerLivePage() {
     };
   }, [myAcquiredLots]);
 
-  const maxSquad = myTeamSnapshot?.maxSquadLimit || 15;
-  const currentSquadCount = myTeamSnapshot?.squadCount ?? myAcquiredLots.length;
-  const squadPct = Math.min(100, Math.round((currentSquadCount / maxSquad) * 100));
-  const totalSpentPurse = Math.max(0, effectiveInitialPurse - effectiveRemainingPurse);
+  const maxSquad = purseSummary.maxSquadSize;
+  const currentSquadCount = purseSummary.playersPurchased;
+  const totalSpentPurse = purseSummary.amountSpent;
 
   const remainingPoolCount =
     leagueProgress.availableCount + leagueProgress.activeCount + leagueProgress.unsoldCount;
 
-  // Bidding recommendation algorithm (advisory only, strictly aligned with authoritative purse & squad state)
+  // Bidding recommendation aligned strictly with authoritative server-calculated Maximum Bid & On Hold
   const recommendation = useMemo(() => {
-    const remainingPurse = effectiveRemainingPurse;
-    const squadCount = currentSquadCount;
-    const maxSquadLimit = maxSquad;
-    const minRequiredSquad = 5;
-
-    const remainingSlotsNeeded = Math.max(0, maxSquadLimit - squadCount - 1);
-    const minReservePerSlot = 1000;
-    const safeMaxBid = Math.max(1000, remainingPurse - remainingSlotsNeeded * minReservePerSlot);
-
-    const hypotheticalPurseAfterBid = remainingPurse - nextBidAmount;
-    const minPurseNeededForMinSquad = Math.max(0, (minRequiredSquad - (squadCount + 1)) * minReservePerSlot);
-    const isSafeToBid = hypotheticalPurseAfterBid >= minPurseNeededForMinSquad;
+    const hypotheticalPurseAfterBid = Math.max(0, purseSummary.availableBalance - nextBidAmount);
+    const isSafeToBid =
+      !purseSummary.isSquadFull && nextBidAmount <= purseSummary.maximumBid;
 
     return {
-      safeMaxBid,
+      safeMaxBid: purseSummary.maximumBid,
       hypotheticalPurseAfterBid,
       isSafeToBid,
-      remainingSlotsNeeded,
-      squadDeficit: Math.max(0, minRequiredSquad - squadCount)
+      remainingSlotsNeeded: purseSummary.remainingSlots,
+      squadDeficit: Math.max(0, purseSummary.minSquadSize - purseSummary.playersPurchased)
     };
-  }, [effectiveRemainingPurse, currentSquadCount, maxSquad, nextBidAmount]);
+  }, [purseSummary, nextBidAmount]);
 
   return (
     <div className="min-h-screen royal-stage-bg text-[#FFF7E6] flex flex-col justify-between select-none overflow-x-hidden relative font-sans pb-6">
@@ -472,64 +571,15 @@ export default function TeamOwnerLivePage() {
         </header>
 
         {/* ======================================================== */}
-        {/* FRANCHISE FINANCIAL & SQUAD HUD                         */}
+        {/* AUTOMATED PURSE MANAGEMENT OVERVIEW                      */}
         {/* ======================================================== */}
-        <section className="my-3 grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
-              REMAINING PURSE
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-[#075C4C] tabular-nums mt-0.5 font-display">
-              ₹{effectiveRemainingPurse.toLocaleString()}
-            </div>
-            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
-              Initial: ₹{effectiveInitialPurse.toLocaleString()}
-            </p>
-          </div>
-
-          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
-              TOTAL SPENT
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-[#8D1619] tabular-nums mt-0.5 font-display">
-              ₹{Math.max(0, totalSpentPurse).toLocaleString()}
-            </div>
-            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
-              Across {squadComposition.total} acquisitions
-            </p>
-          </div>
-
-          <div className="parchment-surface border-2 border-[#B77B28] rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">
-              SQUAD SLOTS
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-[#452016] tabular-nums mt-0.5 font-display">
-              {currentSquadCount} / {maxSquad}
-            </div>
-            <div className="w-full h-1.5 bg-[#EBD29D] rounded-full overflow-hidden mt-1.5 border border-[#B77B28]/40">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${squadPct}%`,
-                  backgroundColor: userTeam?.color || '#075C4C'
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="parchment-surface border-2 border-[#D99A27] rounded-2xl p-3.5 shadow-xl">
-            <span className="text-[9px] uppercase font-black text-[#8D1619] block tracking-wider flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#D99A27]" />
-              <span>AI SAFE MAX BID</span>
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-[#452016] tabular-nums mt-0.5 font-display">
-              ₹{recommendation.safeMaxBid.toLocaleString()}
-            </div>
-            <p className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
-              Protects budget for remaining slots
-            </p>
-          </div>
-        </section>
+        <PurseOverviewPanel
+          purse={purseSummary}
+          currency={snapshot?.currency || 'INR'}
+          teamColor={userTeam?.color}
+          nextBidAmount={nextBidAmount}
+          hasActiveLot={Boolean(currentLot)}
+        />
 
         {/* ======================================================== */}
         {/* WORKSPACE NAVIGATION TABS (PRIVATE vs SHARED LEAGUE)     */}
@@ -563,6 +613,18 @@ export default function TeamOwnerLivePage() {
             >
               <Radio className="w-3.5 h-3.5 animate-pulse" />
               <span>Live Arena</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('MARQUEE')}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                activeTab === 'MARQUEE'
+                  ? 'bg-gradient-to-b from-[#D99A27] to-[#B77B28] text-[#3B090D] shadow border border-[#FFF7E6]'
+                  : 'text-[#452016] hover:bg-[#F4D79D]/60'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>Marquee Draft</span>
             </button>
 
             <button
@@ -656,7 +718,9 @@ export default function TeamOwnerLivePage() {
             progress={leagueProgress}
             recentActivity={leagueActivity}
             privateWatchlistCount={privateShortlists.length}
-            safeMaxBid={recommendation.safeMaxBid}
+            safeMaxBid={purseSummary.maximumBid}
+            onHoldAmount={purseSummary.onHold}
+            availableBalance={purseSummary.availableBalance}
             onNavigateTab={setActiveTab}
             onInspectLeagueTeam={(team) => {
               setSelectedLeagueTeamModal(team);
@@ -802,25 +866,25 @@ export default function TeamOwnerLivePage() {
                       <div className="flex items-center gap-2 shrink-0 sm:text-right">
                         <span
                           className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                            recommendation.safeMaxBid >= nextBidAmount && canAfford
+                            canAfford
                               ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/50'
                               : 'bg-[#D99A27] text-[#452016] border-[#8F5312]/40'
                           }`}
                         >
-                          AI Safe Max: ₹{recommendation.safeMaxBid.toLocaleString()}
+                          Max Bid: {formatPurseAmount(purseSummary.maximumBid, snapshot?.currency || 'INR')}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-[#6E3B1F] px-2 font-medium">
                       <span>
-                        Projected purse at next tier:{' '}
+                        Balance after next bid:{' '}
                         <strong className="text-[#452016]">
-                          ₹{Math.max(0, effectiveRemainingPurse - nextBidAmount).toLocaleString()}
+                          {formatPurseAmount(Math.max(0, effectiveRemainingPurse - nextBidAmount), snapshot?.currency || 'INR')}
                         </strong>
                       </span>
                       <span className="text-[#8D1619] font-bold">
-                        Next Bid Tier: ₹{nextBidAmount.toLocaleString()}
+                        Next Bid Tier: {formatPurseAmount(nextBidAmount, snapshot?.currency || 'INR')}
                       </span>
                     </div>
                   </div>
@@ -863,6 +927,26 @@ export default function TeamOwnerLivePage() {
               </div>
             )}
           </main>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 1B: MYSTERY MARQUEE PLAYER DRAFT                     */}
+        {/* ======================================================== */}
+        {activeTab === 'MARQUEE' && tournamentId && (
+          <MarqueeOwnerArena
+            tournamentId={tournamentId}
+            myTeamId={teamId}
+            defaultCategoryKey={
+              snapshot?.categoryLabel &&
+              /women/i.test(snapshot.categoryLabel)
+                ? 'WOMEN'
+                : 'MEN'
+            }
+            onDraftRevealed={() => {
+              refetchCommandCenter();
+              refetchLeagueIntelligence();
+            }}
+          />
         )}
 
         {/* ======================================================== */}
@@ -919,13 +1003,22 @@ export default function TeamOwnerLivePage() {
                     >
                       <div>
                         <h4 className="font-black text-sm text-[#452016] uppercase">{lot.playerName}</h4>
-                        <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6] mt-1">
-                          {String(lot.playerRole).replace(/_/g, ' ')}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
+                            {String(lot.playerRole).replace(/_/g, ' ')}
+                          </span>
+                          {lot.acquisitionType === 'MARQUEE_DRAFT' && (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#D99A27] text-[#3B090D]">
+                              MARQUEE DRAFT
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="text-right">
-                        <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">PURCHASE PRICE</span>
+                        <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">
+                          {lot.acquisitionType === 'MARQUEE_DRAFT' ? 'MARQUEE FEE' : 'PURCHASE PRICE'}
+                        </span>
                         <span className="text-base font-black text-[#075C4C] tabular-nums">
                           ₹{lot.soldPrice.toLocaleString()}
                         </span>
@@ -956,32 +1049,32 @@ export default function TeamOwnerLivePage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#D99A27] shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#8D1619] block">SUGGESTED MAX BID</span>
+                  <span className="text-[9px] uppercase font-black text-[#8D1619] block">MAXIMUM ALLOWED BID</span>
                   <div className="text-3xl font-black text-[#452016] tabular-nums mt-1 font-display">
-                    ₹{recommendation.safeMaxBid.toLocaleString()}
+                    {formatPurseAmount(purseSummary.maximumBid, snapshot?.currency || 'INR')}
                   </div>
                   <p className="text-[10px] text-[#6E3B1F] mt-1">
-                    Maximum bid to ensure budget for remaining {recommendation.remainingSlotsNeeded} squad slots
+                    Reserves {formatPurseAmount(purseSummary.onHold, snapshot?.currency || 'INR')} on hold for {purseSummary.remainingSlots} remaining slots ({formatPurseAmount(purseSummary.minBasePrice, snapshot?.currency || 'INR')}/slot)
                   </p>
                 </div>
 
                 <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">PURSE AFTER NEXT BID</span>
+                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">BALANCE AFTER NEXT BID</span>
                   <div className="text-3xl font-black text-[#452016] tabular-nums mt-1 font-display">
-                    ₹{Math.max(0, recommendation.hypotheticalPurseAfterBid).toLocaleString()}
+                    {formatPurseAmount(recommendation.hypotheticalPurseAfterBid, snapshot?.currency || 'INR')}
                   </div>
                   <p className="text-[10px] text-[#6E3B1F] mt-1">
-                    Estimated purse if current tier closes at ₹{nextBidAmount.toLocaleString()}
+                    Available balance if current tier closes at {formatPurseAmount(nextBidAmount, snapshot?.currency || 'INR')}
                   </p>
                 </div>
 
                 <div className="bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">MINIMUM SQUAD STATUS</span>
+                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">SQUAD PROGRESS</span>
                   <div className="text-3xl font-black text-[#075C4C] tabular-nums mt-1 font-display">
-                    {squadComposition.total >= 5 ? 'COMPLIANT' : `${squadComposition.total}/5 NEEDED`}
+                    {purseSummary.playersPurchased} / {purseSummary.maxSquadSize}
                   </div>
                   <p className="text-[10px] text-[#6E3B1F] mt-1">
-                    Minimum requirement: 5 players per franchise
+                    Minimum target: {purseSummary.minSquadSize} • {purseSummary.remainingSlots} slots remaining
                   </p>
                 </div>
               </div>
@@ -1007,7 +1100,7 @@ export default function TeamOwnerLivePage() {
                     </li>
                   )}
                   <li>
-                    Avoid bidding beyond ₹{recommendation.safeMaxBid.toLocaleString()} on a single player to avoid purse exhaustion before completing your minimum squad limit.
+                    Avoid bidding beyond your calculated Maximum Bid ({formatPurseAmount(purseSummary.maximumBid, snapshot?.currency || 'INR')}) so {formatPurseAmount(purseSummary.onHold, snapshot?.currency || 'INR')} remains on hold for your {purseSummary.remainingSlots} remaining squad slot{purseSummary.remainingSlots === 1 ? '' : 's'}.
                   </li>
                 </ul>
               </div>

@@ -36,7 +36,8 @@ import {
   Lock,
   Unlock,
   Plus,
-  Layers
+  Layers,
+  Crown
 } from 'lucide-react';
 
 export default function TournamentDetailPage() {
@@ -563,6 +564,22 @@ export default function TournamentDetailPage() {
 
           {/* Core Modules Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <Link href={`/tournaments/${tournament.id}/marquee-draft`} className="parchment-card p-6 rounded-3xl border-2 border-[#D99A27] shadow-sm hover:shadow-xl transition-all flex flex-col justify-between">
+              <div>
+                <div className="w-12 h-12 rounded-2xl bg-[#D99A27]/20 text-[#8D1619] flex items-center justify-center mb-4 border border-[#D99A27]/60">
+                  <Crown className="w-6 h-6" />
+                </div>
+                <h3 className="font-black text-[#452016] text-lg flex items-center justify-between font-display uppercase">
+                  Mystery Marquee Draft
+                  <ArrowRight className="w-4 h-4 text-[#8D1619]" />
+                </h3>
+                <p className="text-xs text-[#6E3B1F] mt-1.5">
+                  Assign hidden marquee players, draw random franchise order, run strict turn selection &amp; Grand Reveal.
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-[#B77B28]/30 text-xs font-black text-[#8D1619]">Open Marquee Draft →</div>
+            </Link>
+
             <Link href={`/tournaments/${tournament.id}/teams`} className="parchment-card p-6 rounded-3xl border-2 border-[#B77B28]/80 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between">
               <div>
                 <div className="w-12 h-12 rounded-2xl bg-[#B51E22]/10 text-[#8D1619] flex items-center justify-center mb-4 border border-[#B51E22]/30">

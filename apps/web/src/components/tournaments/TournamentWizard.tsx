@@ -102,6 +102,9 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
   const [maxSquadSize, setMaxSquadSize] = useState<number>(
     Number(existingTournament?.settings?.maxSquadLimit || 15)
   );
+  const [minBasePrice, setMinBasePrice] = useState<number>(
+    Number(existingTournament?.settings?.minBasePrice ?? 1000)
+  );
   const [auctionFormat, setAuctionFormat] = useState<string>(
     existingTournament?.auctions?.[0]?.mode || 'HYBRID'
   );
@@ -218,6 +221,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           purseMode,
           minSquadSize: Number(minSquadSize),
           maxSquadSize: Number(maxSquadSize),
+          minBasePrice: Math.max(0, Number(minBasePrice) || 0),
           categoriesConfig: categories,
           bidIncrementRules: {
             incrementType,
@@ -259,6 +263,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
           purseMode,
           minSquadSize: Number(minSquadSize),
           maxSquadSize: Number(maxSquadSize),
+          minBasePrice: Math.max(0, Number(minBasePrice) || 0),
           categoriesConfig: categories,
           bidIncrementRules: {
             incrementType,
@@ -846,6 +851,12 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
               type="number"
               value={maxSquadSize}
               onChange={(e) => setMaxSquadSize(Number(e.target.value) || 1)}
+            />
+            <Input
+              label="Minimum Base Price (₹)"
+              type="number"
+              value={minBasePrice}
+              onChange={(e) => setMinBasePrice(Math.max(0, Number(e.target.value) || 0))}
             />
             <Input
               label="Lot Timer (seconds)"

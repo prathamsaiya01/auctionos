@@ -7,7 +7,8 @@ import type { LeagueTeamPublic } from './LeagueFinancialsSection';
 
 interface LeagueActivityItem {
   id: string;
-  type: 'SOLD' | 'UNSOLD' | 'REVERSED';
+  type: 'SOLD' | 'UNSOLD' | 'REVERSED' | 'MARQUEE_ALLOCATED';
+  acquisitionType?: string;
   lotId: string | null;
   lotNumber: number | null;
   playerId: string | null;
@@ -40,7 +41,7 @@ export function LeagueActivitySection({
   teams,
   progress
 }: LeagueActivitySectionProps) {
-  const [typeFilter, setTypeFilter] = useState<'ALL' | 'SOLD' | 'UNSOLD' | 'REVERSED'>('ALL');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'SOLD' | 'UNSOLD' | 'REVERSED' | 'MARQUEE_ALLOCATED'>('ALL');
   const [teamFilter, setTeamFilter] = useState<string>('ALL');
 
   // Deduplicate strictly by deterministic ID so reconnects never produce duplicates
@@ -118,7 +119,7 @@ export function LeagueActivitySection({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(['ALL', 'SOLD', 'UNSOLD', 'REVERSED'] as const).map((t) => (
+            {(['ALL', 'SOLD', 'MARQUEE_ALLOCATED', 'UNSOLD', 'REVERSED'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -129,7 +130,7 @@ export function LeagueActivitySection({
                     : 'bg-[#FFFDF7] text-[#6E3B1F] hover:text-[#452016] border border-[#B77B28]/50'
                 }`}
               >
-                {t}
+                {t === 'MARQUEE_ALLOCATED' ? 'MARQUEE' : t}
               </button>
             ))}
 
@@ -156,7 +157,8 @@ export function LeagueActivitySection({
         ) : (
           <div className="space-y-2.5">
             {filteredActivity.map((item) => {
-              const isSold = item.type === 'SOLD';
+              const isSold = item.type === 'SOLD' || item.type === 'MARQUEE_ALLOCATED';
+              const isMarquee = item.type === 'MARQUEE_ALLOCATED';
               const isUnsold = item.type === 'UNSOLD';
 
               return (
@@ -185,14 +187,16 @@ export function LeagueActivitySection({
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase ${
-                            isSold
-                              ? 'bg-[#075C4C] text-[#FFF7E6]'
-                              : isUnsold
-                              ? 'bg-[#B51E22] text-[#FFF7E6]'
-                              : 'bg-[#D99A27] text-[#452016]'
+                            isMarquee
+                              ? 'bg-[#D99A27] text-[#3B090D]'
+                              : isSold
+                                ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                : isUnsold
+                                  ? 'bg-[#B51E22] text-[#FFF7E6]'
+                                  : 'bg-[#D99A27] text-[#452016]'
                           }`}
                         >
-                          {item.type}
+                          {isMarquee ? 'MARQUEE ALLOCATED' : item.type}
                         </span>
                         {item.lotNumber && (
                           <span className="text-[10px] font-mono font-bold text-[#8D1619]">

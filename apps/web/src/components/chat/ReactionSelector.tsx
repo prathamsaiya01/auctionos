@@ -10,7 +10,7 @@ import {
   ReactionCategory
 } from '@auctionos/shared';
 import { getRoomReactionState, useReactionStore } from '@/stores/reactionStore';
-import { SmilePlus, Flame, Volume2, VolumeX, X, Sparkles } from 'lucide-react';
+import { SmilePlus, Volume2, VolumeX, X, Sparkles } from 'lucide-react';
 
 interface ReactionSelectorProps {
   tournamentId: string;
@@ -55,11 +55,11 @@ export function ReactionSelector({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         aria-label="Open live reactions and stickers"
-        title="Send Animated Reaction / Sticker"
-        className={`px-2.5 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 ${
+        title="Send Reaction"
+        className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-45 ${
           open
-            ? 'bg-gradient-to-b from-[#F0C56C] to-[#D99A27] text-[#452016] border-[#FFF7E6] shadow-lg'
-            : 'bg-[#560D12] hover:bg-[#650F13] text-[#F0C56C] border-[#B77B28]/60'
+            ? 'bg-[#8D1619] text-[#FFF7E6] border-[#B77B28] shadow-sm'
+            : 'bg-[#FFFDF7] hover:bg-[#FFF7E6] text-[#8D1619] border-[#B77B28]/60'
         }`}
       >
         <SmilePlus className="w-4 h-4 shrink-0" />
@@ -69,30 +69,30 @@ export function ReactionSelector({
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            initial={{ opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ duration: 0.16 }}
-            className="absolute bottom-full left-1.5 right-1.5 sm:left-2 sm:right-auto sm:w-[400px] sm:max-w-[calc(100%-1rem)] mb-2 z-50 rounded-2xl bg-[#3B090D]/98 border-2 border-[#B77B28] shadow-[0_20px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl p-3 text-[#FFF7E6] space-y-2.5"
+            exit={{ opacity: 0, y: 6, scale: 0.97 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
+            className="absolute bottom-full left-1.5 right-1.5 sm:left-2 sm:right-auto sm:w-[330px] sm:max-w-[calc(100%-1rem)] mb-2 z-50 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/80 shadow-[0_14px_38px_rgba(45,10,12,0.22)] p-2.5 text-[#452016] space-y-2"
           >
-            {/* Header + Sound Toggle */}
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#B77B28]/35">
+            {/* Compact Header + Sound Toggle */}
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#B77B28]/25">
               <div className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-[#FFF7E6]">
-                  Live Stadium Stickers (24)
+                <Sparkles className="w-3.5 h-3.5 text-[#B77B28]" />
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#452016]">
+                  Reactions
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setSoundEnabled(!soundEnabled)}
-                  title={soundEnabled ? 'Mute reaction SFX' : 'Enable optional reaction SFX'}
-                  className={`p-1 rounded-lg border text-[10px] cursor-pointer ${
+                  title={soundEnabled ? 'Mute reaction SFX' : 'Enable reaction SFX'}
+                  className={`p-1 rounded-lg border text-[10px] cursor-pointer transition-colors ${
                     soundEnabled
-                      ? 'bg-[#075C4C] border-[#F0C56C]/45 text-[#FFF7E6]'
-                      : 'bg-[#2A0609] border-[#B77B28]/40 text-[#E8C58E] hover:text-white'
+                      ? 'bg-[#075C4C]/12 border-[#075C4C]/35 text-[#075C4C]'
+                      : 'bg-[#FFF7E6] border-[#B77B28]/35 text-[#6E3B1F] hover:text-[#452016]'
                   }`}
                 >
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
@@ -101,19 +101,18 @@ export function ReactionSelector({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close reactions panel"
-                  className="p-1 rounded-lg bg-[#2A0609] border border-[#B77B28]/40 hover:bg-[#560D12] text-[#E8C58E] cursor-pointer"
+                  className="p-1 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/35 hover:bg-[#F4D79D]/50 text-[#6E3B1F] hover:text-[#452016] cursor-pointer transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Subtle Trending Strip */}
+            {/* Minimal Trending Strip */}
             {roomState.trending.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-[#F0C56C] shrink-0">
-                  <Flame className="w-3 h-3" />
-                  <span>Trending</span>
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#8F5312] shrink-0 mr-0.5">
+                  Top:
                 </span>
                 {roomState.trending.map((t) => {
                   const def = REACTION_MAP[t.reactionId];
@@ -123,28 +122,27 @@ export function ReactionSelector({
                       key={def.id}
                       type="button"
                       onClick={() => handleTrigger(def.id)}
-                      className="px-2 py-0.5 rounded-full bg-[#B51E22]/35 hover:bg-[#B51E22]/60 border border-[#D99A27]/50 text-[10px] font-bold text-[#FFF7E6] flex items-center gap-1 shrink-0 cursor-pointer"
+                      className="px-1.5 py-0.5 rounded-full bg-[#FFF7E6] hover:bg-[#F4D79D]/50 border border-[#B77B28]/35 text-[10px] font-semibold text-[#452016] flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                     >
-                      <img src={def.assetPath} alt={def.name} className="w-4 h-4 object-contain" />
-                      <span>{def.shortLabel}</span>
-                      <span className="text-[#F0C56C] font-black tabular-nums">{t.count}</span>
+                      <img src={def.assetPath} alt={def.name} className="w-3.5 h-3.5 object-contain" />
+                      <span className="text-[#8D1619] font-black tabular-nums text-[9px]">{t.count}</span>
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {/* Category Tabs (Horizontal scroll on mobile) */}
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 no-scrollbar">
+            {/* Minimal Category Tabs */}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 no-scrollbar">
               {REACTION_CATEGORY_META.map((cat) => (
                 <button
                   key={cat.key}
                   type="button"
                   onClick={() => setActiveTab(cat.key)}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                  className={`px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     activeTab === cat.key
-                      ? 'bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/60 shadow'
-                      : 'bg-[#2A0609] text-[#E8C58E] border border-[#B77B28]/30 hover:bg-[#560D12]'
+                      ? 'bg-[#8D1619] text-[#FFF7E6] shadow-2xs'
+                      : 'bg-[#FFF7E6] text-[#6E3B1F] border border-[#B77B28]/25 hover:bg-[#F4D79D]/40 hover:text-[#452016]'
                   }`}
                 >
                   {cat.badgeEmoji} {cat.label}
@@ -153,48 +151,49 @@ export function ReactionSelector({
               <button
                 type="button"
                 onClick={() => setActiveTab('DIALOGUES')}
-                className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                className={`px-2 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   activeTab === 'DIALOGUES'
-                    ? 'bg-gradient-to-r from-[#F0C56C] to-[#D99A27] text-[#452016] shadow'
-                    : 'bg-[#2A0609] text-[#F0C56C] border border-[#B77B28]/30 hover:bg-[#560D12]'
+                    ? 'bg-[#8D1619] text-[#FFF7E6] shadow-2xs'
+                    : 'bg-[#FFF7E6] text-[#6E3B1F] border border-[#B77B28]/25 hover:bg-[#F4D79D]/40 hover:text-[#452016]'
                 }`}
               >
-                💬 Dialogues
+                💬 Phrases
               </button>
             </div>
 
             {reactionError && (
-              <div className="px-2.5 py-1.5 rounded-xl bg-[#B51E22]/25 border border-[#B51E22]/60 text-[10px] font-bold text-[#FFF7E6]">
+              <div className="px-2 py-1 rounded-lg bg-[#B51E22]/10 border border-[#B51E22]/35 text-[10px] font-bold text-[#8D1619]">
                 {reactionError}
               </div>
             )}
 
-            {/* Reactions Grid or Desi Dialogues */}
+            {/* Compact Icon Grid or Clean Phrases */}
             {activeTab !== 'DIALOGUES' ? (
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-56 overflow-y-auto p-0.5">
+              <div className="grid grid-cols-6 gap-1 max-h-44 overflow-y-auto p-0.5">
                 {categoryReactions.map((r) => {
                   const count = roomState.counts[r.id] || 0;
                   return (
                     <motion.button
                       key={r.id}
                       type="button"
-                      whileHover={{ scale: 1.08, y: -2 }}
-                      whileTap={{ scale: 0.88 }}
+                      whileHover={{ scale: 1.07 }}
+                      whileTap={{ scale: 0.9 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                       onClick={() => handleTrigger(r.id)}
-                      title={`${r.name} (${r.emoji})`}
-                      className="group p-2 rounded-xl bg-[#2A0609]/95 hover:bg-[#560D12] border border-[#B77B28]/35 hover:border-[#F0C56C] flex flex-col items-center justify-between gap-1 cursor-pointer relative transition-colors"
+                      title={r.name}
+                      className="group py-1.5 px-1 rounded-xl bg-[#FFF7E6]/75 hover:bg-[#F4D79D]/55 border border-[#B77B28]/20 hover:border-[#B77B28]/70 flex flex-col items-center justify-center gap-0.5 cursor-pointer relative transition-colors"
                     >
                       <img
                         src={r.assetPath}
                         alt={r.name}
                         loading="lazy"
-                        className="w-10 h-10 object-contain drop-shadow group-hover:scale-105 transition-transform"
+                        className="w-7 h-7 object-contain transition-transform duration-150 group-hover:scale-105"
                       />
-                      <span className="text-[9px] font-black text-[#FFF7E6] leading-tight text-center line-clamp-1">
+                      <span className="text-[8px] font-bold text-[#6E3B1F] leading-none text-center truncate w-full">
                         {r.shortLabel}
                       </span>
                       {count > 0 && (
-                        <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-[#D99A27] text-[#452016] text-[8px] font-black tabular-nums shadow">
+                        <span className="absolute -top-1 -right-1 px-1 rounded-full bg-[#8D1619] text-[#FFF7E6] text-[8px] font-black tabular-nums leading-tight shadow-2xs">
                           {count}
                         </span>
                       )}
@@ -203,24 +202,24 @@ export function ReactionSelector({
                 })}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto p-0.5">
+              <div className="grid grid-cols-2 gap-1 max-h-44 overflow-y-auto p-0.5">
                 {DIALOGUE_VARIATIONS.map((dlg) => {
                   const linked = REACTION_MAP[dlg.linkedReactionId];
                   return (
                     <motion.button
                       key={dlg.id}
                       type="button"
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.94 }}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.96 }}
                       onClick={() => handleTrigger(dlg.linkedReactionId, dlg.id, dlg.phrase)}
-                      className={`p-2 rounded-xl bg-gradient-to-r ${dlg.badgeGradient} ${dlg.textColor} font-black text-[10px] uppercase tracking-wide flex items-center gap-1.5 shadow cursor-pointer text-left`}
+                      className="px-2 py-1.5 rounded-xl bg-[#FFF7E6] hover:bg-[#F4D79D]/55 border border-[#B77B28]/35 text-[#452016] font-bold text-[10px] flex items-center gap-1.5 cursor-pointer text-left transition-colors"
                     >
                       {linked && (
                         <img
                           src={linked.assetPath}
                           alt={dlg.phrase}
                           loading="lazy"
-                          className="w-5 h-5 object-contain shrink-0"
+                          className="w-4 h-4 object-contain shrink-0"
                         />
                       )}
                       <span className="truncate">{dlg.phrase}</span>

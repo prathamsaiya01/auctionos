@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Download, Check } from 'lucide-react';
 import { TeamShield } from './TeamShield';
+import { getRuntimeApiOrigin } from '@/lib/runtimeUrls';
 
 export interface SoldPosterData {
   purchaseId?: string;
@@ -43,8 +44,7 @@ export function SoldPoster({
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [photoError, setPhotoError] = useState(false);
 
-  const apiBase =
-    process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '') || 'http://localhost:4000';
+  const apiBase = getRuntimeApiOrigin();
   const serverPosterUrl = data.posterUrl
     ? `${apiBase}${data.posterUrl.startsWith('/') ? '' : '/'}${data.posterUrl}`
     : data.purchaseId

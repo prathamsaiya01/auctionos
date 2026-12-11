@@ -14,6 +14,13 @@ export interface LeagueTeamPublic {
   remainingPurse: number;
   spentPurse: number;
   spendingPercent: number;
+  totalKitty?: number;
+  amountSpent?: number;
+  onHold?: number;
+  maximumBid?: number;
+  availableBalance?: number;
+  minBasePrice?: number;
+  isSquadFull?: boolean;
   squadCount: number;
   maxSquadLimit: number;
   minSquadLimit: number;
@@ -232,29 +239,37 @@ export function LeagueFinancialsSection({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 sm:gap-5 text-left md:text-right items-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4 text-left md:text-right items-center">
                     <div>
                       <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
-                        Total Spent
+                        Amount Spent
                       </span>
                       <span className="text-sm font-black text-[#8D1619] tabular-nums">
-                        ₹{team.spentPurse.toLocaleString()}
+                        ₹{(team.amountSpent ?? team.spentPurse).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div>
                       <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
-                        Remaining Purse
+                        On Hold
+                      </span>
+                      <span className="text-sm font-black text-[#8F5312] tabular-nums">
+                        ₹{(team.onHold ?? 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
+                        Available
                       </span>
                       <span className="text-sm font-black text-[#075C4C] tabular-nums">
-                        ₹{team.remainingPurse.toLocaleString()}
+                        ₹{(team.availableBalance ?? team.remainingPurse).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div>
                       <span className="text-[9px] font-black uppercase text-[#6E3B1F] block">
-                        Spent %
+                        Max Bid
                       </span>
-                      <span className="text-sm font-black text-[#452016] tabular-nums">
-                        {team.spendingPercent}%
+                      <span className="text-sm font-black text-[#075C4C] tabular-nums">
+                        ₹{(team.maximumBid ?? team.remainingPurse).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="hidden sm:flex justify-end">

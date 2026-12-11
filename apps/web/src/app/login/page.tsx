@@ -80,6 +80,15 @@ export default function LoginPage() {
         const { user, token } = res.data;
         setAuth(user, token);
 
+        const rawRedirect =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('redirect')
+            : null;
+        const safeRedirect =
+          rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+            ? rawRedirect
+            : null;
+
         // Role-Based Smart Navigation
         if (user.role === 'TEAM_OWNER') {
           if (user.mustChangePassword) {
@@ -92,6 +101,8 @@ export default function LoginPage() {
           if (authorizedTeams.length === 0) {
             // Owner needs to select a franchise or await host approval
             router.push('/owner/onboarding');
+          } else if (safeRedirect && safeRedirect.includes('/owner')) {
+            router.push(safeRedirect);
           } else if (authorizedTeams.length === 1) {
             // Exactly 1 approved franchise: redirect directly to their live workspace
             const primaryTeam = authorizedTeams[0];
@@ -102,11 +113,10 @@ export default function LoginPage() {
             setMultiTournamentUser({ user, token });
           }
         } else if (user.role === 'AUCTIONEER' || user.role === 'ASSISTANT_AUCTIONEER') {
-          // Always route Auctioneers to the dedicated Auctioneer Selection Dashboard first
-          router.push('/auctioneer');
+          router.push(safeRedirect || '/auctioneer');
         } else {
           // Host / Multi-tournament Organizer
-          router.push('/dashboard');
+          router.push(safeRedirect || '/dashboard');
         }
       }
     } catch (err: any) {

@@ -11,7 +11,7 @@ export function getRedisClient(): Redis | null {
 
   if (!redisClient) {
     redisClient = new Redis(config.redisUrl, {
-      connectTimeout: 2000,
+      connectTimeout: 5000,
       maxRetriesPerRequest: 1,
       enableOfflineQueue: false,
       lazyConnect: true,
@@ -63,7 +63,7 @@ export function subscribeRedisChannel(
   try {
     if (!redisSubClient) {
       redisSubClient = new Redis(config.redisUrl, {
-        connectTimeout: 2000,
+        connectTimeout: 5000,
         maxRetriesPerRequest: 1,
         enableOfflineQueue: false,
         lazyConnect: true

@@ -15,7 +15,9 @@ import publicRoutes from './modules/public/publicRoutes';
 import ownerOnboardingRoutes from './modules/ownerOnboarding/ownerOnboardingRoutes';
 import posterRoutes from './modules/posters/posterRoutes';
 import chatRoutes from './modules/chat/chatRoutes';
+import marqueeDraftRoutes from './modules/marqueeDraft/marqueeDraftRoutes';
 import { errorHandler } from './middleware/errorHandler';
+import { isAllowedOrigin } from './config/env';
 
 export function createApp(): express.Application {
   const app = express();
@@ -23,7 +25,13 @@ export function createApp(): express.Application {
   // Security & Utility Middleware
   app.use(helmet({ crossOriginResourcePolicy: false }));
   app.use(cors({
-    origin: '*',
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('CORS origin not allowed'));
+      }
+    },
     credentials: true
   }));
   app.use(express.json());
@@ -53,6 +61,7 @@ export function createApp(): express.Application {
   app.use('/api/v1/owner-onboarding', ownerOnboardingRoutes);
   app.use('/api/v1/posters', posterRoutes);
   app.use('/api/v1/chat', chatRoutes);
+  app.use('/api/v1/marquee-draft', marqueeDraftRoutes);
 
   // Central Error Handler
   app.use(errorHandler);

@@ -1,7 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
-import { config } from '../config/env';
+import { config, isAllowedOrigin } from '../config/env';
 import { prisma } from '@auctionos/database';
 import { SOCKET_EVENTS, SOCKET_ROOMS, UserRole } from '@auctionos/shared';
 
@@ -26,8 +26,15 @@ export function getIO(): Server {
 export function setupSocketServer(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: '*', // Allow web app, public display, OBS overlays
-      methods: ['GET', 'POST']
+      origin: (origin, callback) => {
+        if (isAllowedOrigin(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error('Socket CORS origin not allowed'));
+        }
+      },
+      methods: ['GET', 'POST'],
+      credentials: true
     },
     transports: ['websocket', 'polling']
   });
@@ -41,6 +48,9 @@ export function setupSocketServer(httpServer: HttpServer): Server {
   import('../modules/chat/chatService')
     .then(({ ChatService }) => ChatService.init())
     .catch((err) => console.error('[Socket] Failed to initialize ChatService:', err));
+  import('../modules/marqueeDraft/marqueeDraftService')
+    .then(({ MarqueeDraftService }) => MarqueeDraftService.init())
+    .catch((err) => console.error('[Socket] Failed to initialize MarqueeDraftService:', err));
 
   // Socket Auth Middleware
   io.use(async (socket: AuthenticatedSocket, next) => {
@@ -363,6 +373,92 @@ export function setupSocketServer(httpServer: HttpServer): Server {
             message: msg
           });
           ack?.({ ok: false, error: msg });
+        }
+      }
+    );
+
+    // Mystery Marquee Player Draft Room Join & Reconnect Snapshot Sync
+    socket.on(
+      SOCKET_EVENTS.MARQUEE_JOIN,
+      async (
+        data: { tournamentId: string; categoryKey?: string },
+        ack?: (res: any) => void
+      ) => {
+        try {
+          const requestedTournamentId = data?.tournamentId;
+          if (!requestedTournamentId || typeof requestedTournamentId !== 'string') {
+            ack?.({ ok: false, error: 'tournamentId is required.' });
+            return;
+          }
+
+          const { resolveMarqueeContext, normalizeMarqueeCategoryKey } = await import(
+            '../modules/marqueeDraft/marqueeDraftCategoryHelper'
+          );
+          const { MarqueeDraftService } = await import(
+            '../modules/marqueeDraft/marqueeDraftService'
+          );
+          const { verifyHostTournamentAccess } = await import('../middleware/tournamentAccess');
+
+          const ctx = await resolveMarqueeContext(requestedTournamentId, data?.categoryKey);
+          const targetTournamentId = ctx.activeCategory.targetTournamentId;
+          const categoryKey = normalizeMarqueeCategoryKey(ctx.activeCategory.categoryKey);
+
+          let authorized = false;
+          if (socket.user && socket.user.id !== 'anonymous') {
+            const hostCheck = await verifyHostTournamentAccess(
+              {
+                id: socket.user.id,
+                email: socket.user.email,
+                fullName: socket.user.email,
+                role: socket.user.role
+              },
+              targetTournamentId
+            );
+            if (hostCheck.ok) {
+              authorized = true;
+              socket.join(SOCKET_ROOMS.marqueeDraftHost(targetTournamentId, categoryKey));
+            } else {
+              const member = await prisma.teamMembership.findFirst({
+                where: {
+                  userId: socket.user.id,
+                  status: 'APPROVED',
+                  team: { tournamentId: targetTournamentId }
+                },
+                select: { id: true }
+              });
+              if (member) authorized = true;
+            }
+          }
+
+          // Strictly sanitize snapshot for all shared room members (player identities NEVER sent pre-reveal)
+          const snapshot = await MarqueeDraftService.buildSnapshot(
+            targetTournamentId,
+            categoryKey,
+            'OWNER'
+          );
+
+          if (!authorized && !snapshot.isPublicVisible) {
+            ack?.({ ok: false, error: 'Marquee draft public visibility is disabled.' });
+            return;
+          }
+
+          socket.join(SOCKET_ROOMS.marqueeDraft(targetTournamentId, categoryKey));
+          socket.join(SOCKET_ROOMS.tournament(targetTournamentId));
+          socket.emit(SOCKET_EVENTS.MARQUEE_STATE_SNAPSHOT, snapshot);
+          ack?.({ ok: true, snapshot });
+        } catch (err: any) {
+          ack?.({ ok: false, error: err?.message || 'Unable to join marquee draft room.' });
+        }
+      }
+    );
+
+    socket.on(
+      SOCKET_EVENTS.MARQUEE_LEAVE,
+      (data: { tournamentId?: string; categoryKey?: string }) => {
+        if (data?.tournamentId && data?.categoryKey) {
+          const cat = String(data.categoryKey).toUpperCase();
+          socket.leave(SOCKET_ROOMS.marqueeDraft(data.tournamentId, cat));
+          socket.leave(SOCKET_ROOMS.marqueeDraftHost(data.tournamentId, cat));
         }
       }
     );

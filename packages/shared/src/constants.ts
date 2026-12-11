@@ -49,7 +49,24 @@ export const SOCKET_EVENTS = {
 
   // Host Room Controls & Lot Sequence
   ROOM_CONTROLS_UPDATED: 'room:controls:updated',
-  SEQUENCE_UPDATED: 'auction:sequence:updated'
+  SEQUENCE_UPDATED: 'auction:sequence:updated',
+
+  // Mystery Marquee Player Draft
+  MARQUEE_JOIN: 'marquee:join',
+  MARQUEE_LEAVE: 'marquee:leave',
+  MARQUEE_STATE_SNAPSHOT: 'marquee:state:snapshot',
+  MARQUEE_CONFIG_LOCKED: 'marquee:config:locked',
+  MARQUEE_ORDER_DRAWN: 'marquee:order:drawn',
+  MARQUEE_CEREMONY_STARTED: 'marquee:ceremony:started',
+  MARQUEE_SELECTION_STARTED: 'marquee:selection:started',
+  MARQUEE_TURN_ACTIVATED: 'marquee:turn:activated',
+  MARQUEE_CARD_SELECTED: 'marquee:card:selected',
+  MARQUEE_SELECTION_COMPLETED: 'marquee:selection:completed',
+  MARQUEE_ALL_SELECTIONS_COMPLETED: 'marquee:all_selections:completed',
+  MARQUEE_REVEAL_STARTED: 'marquee:reveal:started',
+  MARQUEE_REVEAL_COMPLETED: 'marquee:reveal:completed',
+  MARQUEE_PLAYER_ALLOCATED: 'marquee:player:allocated',
+  MARQUEE_DRAFT_CORRECTED: 'marquee:draft:corrected'
 } as const;
 
 export const DEFAULT_BID_TIERS = [
@@ -66,5 +83,9 @@ export const SOCKET_ROOMS = {
   auction: (auctionId: string) => `auction:${auctionId}`,
   auctionPublic: (auctionId: string) => `auction:${auctionId}:public`,
   auctionAdmins: (auctionId: string) => `auction:${auctionId}:admins`,
-  auctionTeam: (auctionId: string, teamId: string) => `auction:${auctionId}:team:${teamId}`
+  auctionTeam: (auctionId: string, teamId: string) => `auction:${auctionId}:team:${teamId}`,
+  marqueeDraft: (tournamentId: string, categoryKey: string) =>
+    `marquee:${tournamentId}:${categoryKey.toUpperCase()}`,
+  marqueeDraftHost: (tournamentId: string, categoryKey: string) =>
+    `marquee:${tournamentId}:${categoryKey.toUpperCase()}:host`
 };

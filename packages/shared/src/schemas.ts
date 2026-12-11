@@ -43,7 +43,8 @@ export const createTournamentSchema = z.object({
         scheduledAt: z.string().optional().nullable(),
         initialPurse: z.number().positive().optional(),
         minSquadSize: z.number().int().min(1).optional(),
-        maxSquadSize: z.number().int().min(1).optional()
+        maxSquadSize: z.number().int().min(1).optional(),
+        minBasePrice: z.number().int().nonnegative().optional()
       })
     )
     .optional(),
@@ -66,6 +67,7 @@ export const createTournamentSchema = z.object({
   purseMode: z.enum(['UNIVERSAL', 'INDIVIDUAL', 'IMPORTED']).default('UNIVERSAL'),
   minSquadSize: z.number().int().min(1).default(11),
   maxSquadSize: z.number().int().min(1).default(15),
+  minBasePrice: z.number().int().nonnegative().optional(),
   categoriesConfig: z.array(z.any()).optional(),
   bidIncrementRules: z.any().optional(),
   basePriceRules: z.any().optional(),
@@ -120,7 +122,9 @@ export const createPlayerSchema = z.object({
   notes: z.string().optional(),
   customFieldsJson: z.record(z.any()).optional(),
   stats: z.record(z.any()).optional(),
-  basePrice: z.number().int().nonnegative().default(1000)
+  basePrice: z.number().int().nonnegative().default(1000),
+  isMarquee: z.boolean().optional().default(false),
+  marqueeCardNo: z.number().int().positive().nullable().optional()
 });
 
 export const updatePlayerSchema = z.object({
@@ -144,7 +148,9 @@ export const updatePlayerSchema = z.object({
   customFieldsJson: z.record(z.any()).optional().nullable(),
   stats: z.record(z.any()).optional().nullable(),
   basePrice: z.number().int().nonnegative().optional(),
-  isActive: z.boolean().optional()
+  isActive: z.boolean().optional(),
+  isMarquee: z.boolean().optional(),
+  marqueeCardNo: z.number().int().positive().nullable().optional()
 });
 
 export const placeBidSchema = z.object({

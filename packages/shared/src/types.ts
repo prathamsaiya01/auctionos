@@ -104,6 +104,22 @@ export interface CurrentPlayerSnapshot {
   bidHistory: BidHistoryItem[];
 }
 
+export interface PurseSummary {
+  totalKitty: number;
+  amountSpent: number;
+  onHold: number;
+  maximumBid: number;
+  availableBalance: number;
+  playersPurchased: number;
+  maxSquadSize: number;
+  minSquadSize: number;
+  remainingSlots: number;
+  minBasePrice: number;
+  utilizationPercent: number;
+  isSquadFull: boolean;
+  canBid: boolean;
+}
+
 export interface TeamPurseSnapshot {
   teamId: string;
   name: string;
@@ -116,6 +132,16 @@ export interface TeamPurseSnapshot {
   squadCount: number;
   maxSquadLimit: number;
   minSquadLimit: number;
+  // Authoritative server-computed purse management metrics
+  totalKitty: number;
+  amountSpent: number;
+  onHold: number;
+  maximumBid: number;
+  availableBalance: number;
+  remainingSlots: number;
+  minBasePrice: number;
+  utilizationPercent: number;
+  isSquadFull: boolean;
   canBid: boolean;
 }
 
@@ -138,6 +164,9 @@ export interface AuctionSnapshot {
   status: AuctionStatus;
   currency: string;
   version: number;
+  minBasePrice?: number;
+  minSquadLimit?: number;
+  maxSquadLimit?: number;
   currentLot?: CurrentPlayerSnapshot | null;
   nextLots: Array<{
     lotId: string;
@@ -173,11 +202,25 @@ export interface AuctionSnapshot {
   isPaused: boolean;
   sequenceLocked?: boolean;
   randomizedAt?: string | null;
+  soldAudioCursorSeconds?: number;
+  soldAudioDurationSeconds?: number;
+  soldAudioPlayCount?: number;
   roomControls?: {
     isChatEnabled: boolean;
     isReactionsEnabled: boolean;
   };
   serverTimestamp: string;
+}
+
+export interface SoldAudioSegmentPayload {
+  eventId: string;
+  auctionId: string;
+  tournamentId: string;
+  segmentStart: number;
+  segmentEnd: number;
+  nextCursor: number;
+  durationSeconds: number;
+  playCount: number;
 }
 
 export interface AuctionRealtimeEvent<T = any> {
@@ -267,4 +310,126 @@ export interface ReactionReceivedPayload {
   timestamp: number;
   eventId: string;
   state: ReactionStatePayload;
+}
+
+// -------------------------------------------------------------
+// MYSTERY MARQUEE PLAYER DRAFT TYPES
+// -------------------------------------------------------------
+
+export type MarqueeCategoryKey = 'MEN' | 'WOMEN' | string;
+
+export interface MarqueeTeamRef {
+  id: string;
+  name: string;
+  abbreviation: string;
+  logoUrl?: string | null;
+  color?: string | null;
+}
+
+export interface MarqueeRevealedPlayerDto {
+  id: string;
+  playerNumber?: number | null;
+  fullName: string;
+  displayName?: string | null;
+  photoUrl?: string | null;
+  role: CricketRole | string;
+  playerCategory: string;
+  city?: string | null;
+  basePrice: number;
+  allocationStatus: string;
+}
+
+export interface MarqueeDraftCardDto {
+  id: string;
+  cardNumber: number;
+  status: 'AVAILABLE' | 'SELECTED' | 'REVEALED';
+  selectedByTeamId?: string | null;
+  selectedByTeam?: MarqueeTeamRef | null;
+  selectionPosition?: number | null;
+  allocationMethod?: 'OWNER' | 'MANUAL' | string;
+  allocatedByUserId?: string | null;
+  allocationReason?: string | null;
+  selectedAt?: string | null;
+  revealedAt?: string | null;
+  /**
+   * STRICT PRIVACY INVARIANT:
+   * Always null for owners and spectators until draft status reaches REVEALED or COMPLETED.
+   * Only populated on private host configuration endpoints or post-reveal.
+   */
+  playerId?: string | null;
+  player?: MarqueeRevealedPlayerDto | null;
+}
+
+export interface MarqueeSelectionOrderDto {
+  id: string;
+  teamId: string;
+  team: MarqueeTeamRef;
+  position: number;
+  hasSelected: boolean;
+  isSkipped: boolean;
+  selectedAt?: string | null;
+}
+
+export interface MarqueeAllocationDto {
+  id: string;
+  cardId: string;
+  cardNumber?: number | null;
+  teamId: string;
+  team: MarqueeTeamRef;
+  playerId: string;
+  player: MarqueeRevealedPlayerDto;
+  selectionPosition?: number | null;
+  allocationFee: number;
+  allocationMethod?: 'OWNER' | 'MANUAL' | string;
+  allocatedByUserId?: string | null;
+  allocationReason?: string | null;
+  status: string;
+  purchaseId?: string | null;
+  selectedAt?: string | null;
+  revealedAt?: string | null;
+  allocatedAt: string;
+  correctedAt?: string | null;
+  correctionReason?: string | null;
+}
+
+export interface MarqueeDraftSnapshotDto {
+  id: string | null;
+  tournamentId: string;
+  tournamentName: string;
+  categoryKey: MarqueeCategoryKey;
+  categoryLabel: string;
+  status:
+    | 'NOT_CONFIGURED'
+    | 'CONFIGURATION_IN_PROGRESS'
+    | 'CONFIGURATION_LOCKED'
+    | 'ORDER_DRAWN'
+    | 'SELECTION_IN_PROGRESS'
+    | 'READY_FOR_REVEAL'
+    | 'REVEAL_IN_PROGRESS'
+    | 'REVEALED'
+    | 'COMPLETED';
+  version: number;
+  isRevealed: boolean;
+  isPublicVisible: boolean;
+  allocationFee: number;
+  cardBackImageUrl?: string | null;
+  cardFrontImageUrl?: string | null;
+  ceremonyBgImageUrl?: string | null;
+  participatingTeamIds: string[];
+  participatingTeams: MarqueeTeamRef[];
+  totalFranchises: number;
+  totalCards: number;
+  selectedCount: number;
+  remainingCount: number;
+  currentTurnPosition: number | null;
+  currentTurnTeamId: string | null;
+  currentTurnTeam: MarqueeTeamRef | null;
+  configLockedAt?: string | null;
+  orderDrawnAt?: string | null;
+  selectionStartedAt?: string | null;
+  revealedAt?: string | null;
+  completedAt?: string | null;
+  cards: MarqueeDraftCardDto[];
+  selectionOrder: MarqueeSelectionOrderDto[];
+  allocations: MarqueeAllocationDto[];
 }

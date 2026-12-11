@@ -8,12 +8,22 @@ import {
   AuctionSnapshot,
   UserRole
 } from '@auctionos/shared';
-import { validateBid, calculateNextBid } from '@auctionos/auction-engine';
+import {
+  validateBid,
+  calculateNextBid,
+  calculatePurseState,
+  aggregateAuthoritativePurchases
+} from '@auctionos/auction-engine';
 import { getIO } from '../../sockets/socketServer';
 import { formatPlayerStatistics } from '../players/playerSerializer';
 import { ChatService } from '../chat/chatService';
 import { ReactionService } from '../chat/reactionService';
 import { AuctionSequenceService } from './auctionSequenceService';
+import {
+  buildTeamPurseSnapshot,
+  resolveTeamSquadLimits,
+  resolveTournamentMinBasePrice
+} from './purseHelper';
 
 interface AuctionTimerState {
   auctionId: string;
@@ -25,6 +35,53 @@ interface AuctionTimerState {
 }
 
 const auctionTimers = new Map<string, AuctionTimerState>();
+
+export const DEFAULT_SOLD_AUDIO_DURATION_SECONDS = 157.776;
+export const SOLD_AUDIO_SEGMENT_SECONDS = 4;
+
+/**
+ * Pure deterministic 4-second segment allocator for sequential SOLD audio playback.
+ * Handles final partial segments safely without seeking past duration and wraps to 0:00.
+ */
+export function computeNextSoldAudioSegment(params: {
+  currentCursorSeconds: number;
+  durationSeconds?: number | null;
+  playCount?: number | null;
+}): {
+  segmentStart: number;
+  segmentEnd: number;
+  nextCursor: number;
+  durationSeconds: number;
+  playCount: number;
+} {
+  const duration =
+    typeof params.durationSeconds === 'number' && Number.isFinite(params.durationSeconds) && params.durationSeconds > 0
+      ? Number(params.durationSeconds.toFixed(3))
+      : DEFAULT_SOLD_AUDIO_DURATION_SECONDS;
+
+  let start =
+    typeof params.currentCursorSeconds === 'number' &&
+    Number.isFinite(params.currentCursorSeconds) &&
+    params.currentCursorSeconds >= 0
+      ? Number(params.currentCursorSeconds.toFixed(3))
+      : 0;
+
+  if (start >= duration || duration - start < 0.25) {
+    start = 0;
+  }
+
+  const segmentEnd = Number(Math.min(start + SOLD_AUDIO_SEGMENT_SECONDS, duration).toFixed(3));
+  const nextCursor = segmentEnd >= duration - 0.05 ? 0 : segmentEnd;
+  const playCount = Math.max(0, Math.floor(Number(params.playCount) || 0)) + 1;
+
+  return {
+    segmentStart: start,
+    segmentEnd,
+    nextCursor,
+    durationSeconds: duration,
+    playCount
+  };
+}
 
 export class AuctionService {
   /**
@@ -96,12 +153,27 @@ export class AuctionService {
    */
   static async updateSettings(
     auctionId: string,
-    updates: { mode?: string; countdownSeconds?: number },
+    updates: {
+      mode?: string;
+      countdownSeconds?: number;
+      maxSquadLimit?: number;
+      minSquadLimit?: number;
+      minBasePrice?: number;
+    },
     userId?: string
   ) {
     const existing = await prisma.auction.findUnique({
       where: { id: auctionId },
-      select: { id: true, status: true, isPaused: true, currentLotId: true, mode: true, countdownSeconds: true }
+      select: {
+        id: true,
+        tournamentId: true,
+        status: true,
+        isPaused: true,
+        currentLotId: true,
+        mode: true,
+        countdownSeconds: true,
+        rules: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true } }
+      }
     });
     if (!existing) throw new Error('Auction not found');
 
@@ -111,9 +183,53 @@ export class AuctionService {
     if (updates.mode) data.mode = updates.mode;
     if (typeof updates.countdownSeconds === 'number') data.countdownSeconds = updates.countdownSeconds;
 
-    const updated = await prisma.auction.update({
-      where: { id: auctionId },
-      data
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.auction.update({
+        where: { id: auctionId },
+        data
+      });
+
+      const hasRuleUpdate =
+        typeof updates.maxSquadLimit === 'number' ||
+        typeof updates.minSquadLimit === 'number' ||
+        typeof updates.minBasePrice === 'number';
+
+      if (hasRuleUpdate) {
+        const nextMinSquad = updates.minSquadLimit ?? existing.rules?.minSquadLimit ?? 5;
+        const nextMaxSquad = updates.maxSquadLimit ?? existing.rules?.maxSquadLimit ?? 15;
+        if (nextMinSquad > nextMaxSquad) {
+          throw new Error('Minimum squad limit cannot exceed maximum squad limit.');
+        }
+
+        await tx.auctionRule.upsert({
+          where: { auctionId },
+          update: {
+            ...(typeof updates.minSquadLimit === 'number' ? { minSquadLimit: updates.minSquadLimit } : {}),
+            ...(typeof updates.maxSquadLimit === 'number' ? { maxSquadLimit: updates.maxSquadLimit } : {}),
+            ...(typeof updates.minBasePrice === 'number' ? { minBasePrice: BigInt(Math.round(updates.minBasePrice)) } : {})
+          },
+          create: {
+            auctionId,
+            minSquadLimit: nextMinSquad,
+            maxSquadLimit: nextMaxSquad,
+            minBasePrice:
+              typeof updates.minBasePrice === 'number'
+                ? BigInt(Math.round(updates.minBasePrice))
+                : null
+          }
+        });
+
+        await tx.tournamentSettings.updateMany({
+          where: { tournamentId: existing.tournamentId },
+          data: {
+            ...(typeof updates.minSquadLimit === 'number' ? { minSquadLimit: updates.minSquadLimit } : {}),
+            ...(typeof updates.maxSquadLimit === 'number' ? { maxSquadLimit: updates.maxSquadLimit } : {}),
+            ...(typeof updates.minBasePrice === 'number' ? { minBasePrice: BigInt(Math.round(updates.minBasePrice)) } : {})
+          }
+        });
+      }
+
+      return saved;
     });
 
     await prisma.auctionAuditLog.create({
@@ -123,7 +239,10 @@ export class AuctionService {
         action: 'UPDATE_SETTINGS',
         details: {
           mode: updated.mode,
-          countdownSeconds: updated.countdownSeconds
+          countdownSeconds: updated.countdownSeconds,
+          maxSquadLimit: updates.maxSquadLimit,
+          minSquadLimit: updates.minSquadLimit,
+          minBasePrice: updates.minBasePrice
         }
       }
     });
@@ -165,6 +284,10 @@ export class AuctionService {
             themeJson: true,
             settings: {
               select: {
+                minSquadLimit: true,
+                maxSquadLimit: true,
+                minBasePrice: true,
+                basePriceRulesJson: true,
                 showcaseConfigJson: true,
                 isChatEnabled: true,
                 isReactionsEnabled: true
@@ -194,11 +317,14 @@ export class AuctionService {
 
     if (!auction) return null;
 
-    // Fetch tournament teams with current purse and active (non-reversed) squad counts
+    // Fetch tournament teams with authoritative non-reversed purchases
     const teams = await prisma.team.findMany({
       where: { tournamentId: auction.tournamentId },
       include: {
-        _count: { select: { purchases: { where: { isReversed: false } } } }
+        purchases: {
+          where: { isReversed: false },
+          select: { playerId: true, purchasePrice: true }
+        }
       },
       orderBy: { name: 'asc' }
     });
@@ -206,33 +332,21 @@ export class AuctionService {
     const activeLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
     const highestBid = activeLot?.bids[0];
 
-    const minLimit = auction.rules?.minSquadLimit || 5;
-    const maxLimit = auction.rules?.maxSquadLimit || 15;
-
-    const teamSnapshots = teams.map((t) => {
-      const remainingPurse = Number(t.remainingPurse);
-      const squadCount = t._count.purchases;
-      const canBid =
-        auction.status === AuctionStatus.LIVE &&
-        !auction.isPaused &&
-        squadCount < maxLimit &&
-        remainingPurse >= (activeLot ? Number(activeLot.basePrice) : 1000);
-
-      return {
-        teamId: t.id,
-        name: t.name,
-        abbreviation: t.abbreviation,
-        logoUrl: t.logoUrl,
-        color: t.color,
-        initialPurse: Number(t.initialPurse),
-        remainingPurse,
-        spentPurse: Number(t.initialPurse) - remainingPurse,
-        squadCount,
-        maxSquadLimit: maxLimit,
-        minSquadLimit: minLimit,
-        canBid
-      };
+    const minLimit = auction.rules?.minSquadLimit ?? auction.tournament.settings?.minSquadLimit ?? 5;
+    const maxLimit = auction.rules?.maxSquadLimit ?? auction.tournament.settings?.maxSquadLimit ?? 15;
+    const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
+      tournamentId: auction.tournamentId,
+      auctionRuleMinBasePrice: auction.rules?.minBasePrice,
+      tournamentMinBasePrice: auction.tournament.settings?.minBasePrice,
+      basePriceRulesJson: auction.tournament.settings?.basePriceRulesJson,
+      candidateLotBasePrices: auction.lots
+        .filter((l) => l.player?.isActive !== false)
+        .map((l) => l.basePrice)
     });
+
+    const customTiers = Array.isArray(auction.rules?.tiersJson)
+      ? (auction.rules.tiersJson as any[])
+      : undefined;
 
     let currentLotSnapshot = null;
     let nextBidAmount = 0;
@@ -240,7 +354,7 @@ export class AuctionService {
     if (activeLot) {
       const currentBidNum = Number(activeLot.currentBid);
       const basePriceNum = Number(activeLot.basePrice);
-      const { nextBid } = calculateNextBid(currentBidNum, basePriceNum);
+      const { nextBid } = calculateNextBid(currentBidNum, basePriceNum, customTiers);
       nextBidAmount = nextBid;
 
       const highestTeam = highestBid?.team;
@@ -290,6 +404,20 @@ export class AuctionService {
       };
     }
 
+    const teamSnapshots = teams.map((t) =>
+      buildTeamPurseSnapshot({
+        team: t,
+        auctionStatus: auction.status,
+        isPaused: auction.isPaused,
+        auctionMinSquadLimit: auction.rules?.minSquadLimit,
+        auctionMaxSquadLimit: auction.rules?.maxSquadLimit,
+        tournamentMinSquadLimit: auction.tournament.settings?.minSquadLimit,
+        tournamentMaxSquadLimit: auction.tournament.settings?.maxSquadLimit,
+        minBasePrice,
+        requiredNextBidAmount: activeLot ? nextBidAmount : minBasePrice
+      })
+    );
+
     const nextLots = auction.lots
       .filter((l) => l.status === LotStatus.QUEUED && l.player?.isActive !== false)
       .slice(0, 10)
@@ -321,7 +449,7 @@ export class AuctionService {
 
     const recentSoldLots = purchases.map((p) => ({
       purchaseId: p.id,
-      lotId: p.lotId,
+      lotId: p.lotId || p.id,
       lotNumber: p.lot?.sequenceOrder ?? null,
       playerNumber: p.player.playerNumber ?? null,
       playerName: p.player.fullName,
@@ -376,6 +504,9 @@ export class AuctionService {
       status: auction.status as any,
       currency: auction.currency,
       version: auction.version,
+      minBasePrice,
+      minSquadLimit: minLimit,
+      maxSquadLimit: maxLimit,
       currentLot: currentLotSnapshot,
       nextLots,
       recentSoldLots,
@@ -387,6 +518,11 @@ export class AuctionService {
       isPaused: auction.isPaused,
       sequenceLocked: auction.sequenceLocked,
       randomizedAt: auction.randomizedAt ? auction.randomizedAt.toISOString() : null,
+      soldAudioCursorSeconds: Number((auction as any).soldAudioCursorSeconds ?? 0),
+      soldAudioDurationSeconds: Number(
+        (auction as any).soldAudioDurationSeconds ?? DEFAULT_SOLD_AUDIO_DURATION_SECONDS
+      ),
+      soldAudioPlayCount: Number((auction as any).soldAudioPlayCount ?? 0),
       roomControls: {
         isChatEnabled: auction.tournament.settings?.isChatEnabled ?? true,
         isReactionsEnabled: auction.tournament.settings?.isReactionsEnabled ?? true
@@ -399,11 +535,15 @@ export class AuctionService {
    * Broadcasts updated snapshot to all rooms
    */
   static async broadcastSnapshot(auctionId: string) {
-    const io = getIO();
     const snapshot = await AuctionService.getSnapshot(auctionId);
     if (!snapshot) return;
 
-    io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, snapshot);
+    try {
+      const io = getIO();
+      io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, snapshot);
+    } catch {
+      // Socket server may not be initialized in standalone service tests
+    }
     return snapshot;
   }
 
@@ -442,7 +582,12 @@ export class AuctionService {
     let orderedLots = auction.lots;
     if (orderedLots.length === 0) {
       const activePlayers = await prisma.player.findMany({
-        where: { tournamentId: auction.tournamentId, isActive: true },
+        where: {
+          tournamentId: auction.tournamentId,
+          isActive: true,
+          isMarquee: false,
+          allocationStatus: { not: 'MARQUEE_ALLOCATED' }
+        },
         orderBy: [{ playerNumber: 'asc' }, { createdAt: 'asc' }],
         select: { id: true, basePrice: true }
       });
@@ -677,7 +822,11 @@ export class AuctionService {
       include: {
         tournament: { select: { id: true, name: true } },
         lots: {
-          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          include: {
+            player: {
+              select: { id: true, fullName: true, playerCategory: true, role: true, allocationStatus: true }
+            }
+          },
           orderBy: { sequenceOrder: 'asc' }
         }
       }
@@ -687,15 +836,21 @@ export class AuctionService {
 
     const currentActive = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
     if (currentActive && currentActive.id !== specificLotId) {
+      const nextStatusForSkipped =
+        specificLotId && Number(currentActive.currentBid) === 0
+          ? LotStatus.QUEUED
+          : LotStatus.UNSOLD;
       await prisma.auctionLot.update({
         where: { id: currentActive.id },
-        data: { status: LotStatus.UNSOLD }
+        data: { status: nextStatusForSkipped }
       });
     }
 
     const nextLot = specificLotId
-      ? auction.lots.find((l) => l.id === specificLotId)
-      : auction.lots.find((l) => l.status === LotStatus.QUEUED);
+      ? auction.lots.find((l) => l.id === specificLotId && l.player?.allocationStatus !== 'MARQUEE_ALLOCATED')
+      : auction.lots.find(
+          (l) => l.status === LotStatus.QUEUED && l.player?.allocationStatus !== 'MARQUEE_ALLOCATED'
+        );
 
     if (nextLot) {
       await prisma.auctionLot.update({
@@ -797,9 +952,18 @@ export class AuctionService {
     const { auctionId, lotId, teamId, bidAmount, bidSource, userId } = params;
 
     return await prisma.$transaction(async (tx) => {
+      // Serialize concurrent operations on the target lot and bidding team
+      await tx.$queryRaw`SELECT id FROM "AuctionLot" WHERE id = ${lotId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${teamId} FOR UPDATE`;
+
       const auction = await tx.auction.findUnique({
         where: { id: auctionId },
-        include: { rules: true }
+        include: {
+          rules: true,
+          tournament: {
+            include: { settings: true }
+          }
+        }
       });
 
       if (!auction) throw new Error('Auction not found');
@@ -822,7 +986,12 @@ export class AuctionService {
 
       const team = await tx.team.findUnique({
         where: { id: teamId },
-        include: { _count: { select: { purchases: { where: { isReversed: false } } } } }
+        include: {
+          purchases: {
+            where: { isReversed: false },
+            select: { playerId: true, purchasePrice: true }
+          }
+        }
       });
 
       if (!team || team.tournamentId !== auction.tournamentId) {
@@ -832,10 +1001,26 @@ export class AuctionService {
       const highestBid = lot.bids[0];
       const currentBidNum = Number(lot.currentBid);
       const basePriceNum = Number(lot.basePrice);
-      const teamRemainingPurse = Number(team.remainingPurse);
-      const teamSquadCount = team._count.purchases;
-      const maxLimit = auction.rules?.maxSquadLimit || 15;
-      const minLimit = auction.rules?.minSquadLimit || 5;
+      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+      const totalKitty = Number(team.initialPurse);
+      const teamRemainingPurse = Math.max(0, totalKitty - amountSpent);
+      const { minSquadSize, maxSquadSize } = resolveTeamSquadLimits({
+        teamMinSquadSize: team.minSquadSize,
+        teamMaxSquadSize: team.maxSquadSize,
+        auctionMinSquadLimit: auction.rules?.minSquadLimit,
+        auctionMaxSquadLimit: auction.rules?.maxSquadLimit,
+        tournamentMinSquadLimit: auction.tournament.settings?.minSquadLimit,
+        tournamentMaxSquadLimit: auction.tournament.settings?.maxSquadLimit
+      });
+      const minBasePrice = await resolveTournamentMinBasePrice(tx, {
+        tournamentId: auction.tournamentId,
+        auctionRuleMinBasePrice: auction.rules?.minBasePrice,
+        tournamentMinBasePrice: auction.tournament.settings?.minBasePrice,
+        basePriceRulesJson: auction.tournament.settings?.basePriceRulesJson
+      });
+      const customTiers = Array.isArray(auction.rules?.tiersJson)
+        ? (auction.rules.tiersJson as any[])
+        : undefined;
 
       // Validate Bid using pure auction engine validator
       const validation = validateBid({
@@ -848,9 +1033,13 @@ export class AuctionService {
         highestBidderTeamId: highestBid?.teamId,
         teamId,
         teamRemainingPurse,
-        teamSquadCount,
-        maxSquadLimit: maxLimit,
-        minSquadLimit: minLimit
+        totalKitty,
+        amountSpent,
+        teamSquadCount: playersPurchased,
+        maxSquadLimit: maxSquadSize,
+        minSquadLimit: minSquadSize,
+        minBasePrice,
+        customTiers
       });
 
       if (!validation.isValid) {
@@ -966,6 +1155,9 @@ export class AuctionService {
    */
   static async markSold(auctionId: string, lotId: string, winningTeamId?: string, finalPrice?: number) {
     return await prisma.$transaction(async (tx) => {
+      // Lock lot row to prevent concurrent double-sales
+      await tx.$queryRaw`SELECT id FROM "AuctionLot" WHERE id = ${lotId} FOR UPDATE`;
+
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
         include: {
@@ -983,7 +1175,10 @@ export class AuctionService {
 
       const auction = await tx.auction.findUnique({
         where: { id: auctionId },
-        select: { id: true, tournamentId: true, status: true }
+        include: {
+          rules: true,
+          tournament: { include: { settings: true } }
+        }
       });
       if (!auction) throw new Error('Auction not found');
 
@@ -997,19 +1192,69 @@ export class AuctionService {
 
       const highestBid = lot.bids[0];
       const buyerTeamId = winningTeamId || highestBid?.teamId;
-      const salePrice = finalPrice ? BigInt(finalPrice) : (highestBid ? highestBid.bidAmount : lot.basePrice);
+      const salePrice = finalPrice !== undefined ? BigInt(Math.round(finalPrice)) : (highestBid ? highestBid.bidAmount : lot.basePrice);
+      const salePriceNum = Number(salePrice);
 
       if (!buyerTeamId) {
         throw new Error('Cannot mark SOLD without a bidding team or winner specified.');
       }
+      if (salePriceNum < 0) {
+        throw new Error('Sale price cannot be negative.');
+      }
 
-      const team = await tx.team.findUnique({ where: { id: buyerTeamId } });
+      // Lock team row to serialize concurrent purse updates
+      await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${buyerTeamId} FOR UPDATE`;
+
+      const team = await tx.team.findUnique({
+        where: { id: buyerTeamId },
+        include: {
+          purchases: {
+            where: { isReversed: false },
+            select: { playerId: true, purchasePrice: true }
+          }
+        }
+      });
       if (!team || team.tournamentId !== auction.tournamentId) {
         throw new Error('Winning team not found in this auction tournament');
       }
 
-      if (team.remainingPurse < salePrice) {
+      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+      const { minSquadSize, maxSquadSize } = resolveTeamSquadLimits({
+        teamMinSquadSize: team.minSquadSize,
+        teamMaxSquadSize: team.maxSquadSize,
+        auctionMinSquadLimit: auction.rules?.minSquadLimit,
+        auctionMaxSquadLimit: auction.rules?.maxSquadLimit,
+        tournamentMinSquadLimit: auction.tournament.settings?.minSquadLimit,
+        tournamentMaxSquadLimit: auction.tournament.settings?.maxSquadLimit
+      });
+      const minBasePrice = await resolveTournamentMinBasePrice(tx, {
+        tournamentId: auction.tournamentId,
+        auctionRuleMinBasePrice: auction.rules?.minBasePrice,
+        tournamentMinBasePrice: auction.tournament.settings?.minBasePrice,
+        basePriceRulesJson: auction.tournament.settings?.basePriceRulesJson
+      });
+
+      const currentPurse = calculatePurseState({
+        totalKitty: Number(team.initialPurse),
+        amountSpent,
+        playersPurchased,
+        maxSquadSize,
+        minBasePrice,
+        minSquadSize
+      });
+
+      if (currentPurse.isSquadFull) {
+        throw new Error(`Team ${team.name} has already reached its maximum squad size (${maxSquadSize}).`);
+      }
+
+      if (salePriceNum > currentPurse.availableBalance) {
         throw new Error(`Team ${team.name} has insufficient purse to complete purchase.`);
+      }
+
+      if (salePriceNum > currentPurse.maximumBid) {
+        throw new Error(
+          `Sale price ₹${salePriceNum.toLocaleString('en-IN')} exceeds ${team.name}'s Maximum Bid of ₹${currentPurse.maximumBid.toLocaleString('en-IN')} (₹${currentPurse.onHold.toLocaleString('en-IN')} on hold for ${currentPurse.remainingSlots} remaining slot${currentPurse.remainingSlots === 1 ? '' : 's'}).`
+        );
       }
 
       // 1. Mark Lot SOLD
@@ -1035,8 +1280,9 @@ export class AuctionService {
         }
       });
 
-      // 3. Deduct purse & add ledger entry
-      const newRemainingPurse = team.remainingPurse - salePrice;
+      // 3. Authoritative purse sync & immutable ledger entry
+      const newAmountSpent = BigInt(amountSpent) + salePrice;
+      const newRemainingPurse = team.initialPurse - newAmountSpent;
 
       await tx.team.update({
         where: { id: team.id },
@@ -1067,28 +1313,70 @@ export class AuctionService {
             playerName: lot.player.fullName,
             teamId: team.id,
             teamName: team.name,
-            purchasePrice: Number(salePrice),
+            purchasePrice: salePriceNum,
             auctionId
           }
         }
       });
 
-      // Advance auction version
+      // Advance sequential SOLD audio cursor & auction version atomically
+      const audioMeta = computeNextSoldAudioSegment({
+        currentCursorSeconds: Number((auction as any).soldAudioCursorSeconds ?? 0),
+        durationSeconds: Number(
+          (auction as any).soldAudioDurationSeconds ?? DEFAULT_SOLD_AUDIO_DURATION_SECONDS
+        ),
+        playCount: Number((auction as any).soldAudioPlayCount ?? 0)
+      });
+
       await tx.auction.update({
         where: { id: auctionId },
-        data: { version: { increment: 1 } }
+        data: {
+          version: { increment: 1 },
+          soldAudioCursorSeconds: audioMeta.nextCursor,
+          soldAudioPlayCount: audioMeta.playCount
+        }
       });
 
       return {
         purchase,
         tournamentId: auction.tournamentId,
         playerName: lot.player.fullName,
+        teamId: team.id,
         teamName: team.name,
-        salePrice: Number(salePrice)
+        salePrice: salePriceNum,
+        audioSegment: {
+          eventId: purchase.id,
+          auctionId,
+          tournamentId: auction.tournamentId,
+          ...audioMeta
+        }
       };
     }).then(async (txRes) => {
       AuctionService.stopTimer(auctionId);
-      await AuctionService.broadcastSnapshot(auctionId);
+      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+      try {
+        const io = getIO();
+        const updatedTeamPurse = snapshot?.teams?.find((t) => t.teamId === txRes.teamId);
+        io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PLAYER_SOLD, {
+          auctionId,
+          lotId,
+          purchaseId: txRes.purchase.id,
+          teamId: txRes.teamId,
+          teamName: txRes.teamName,
+          playerName: txRes.playerName,
+          soldPrice: txRes.salePrice,
+          audioSegment: txRes.audioSegment
+        });
+        if (updatedTeamPurse) {
+          io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PURSE_UPDATED, {
+            auctionId,
+            teamId: txRes.teamId,
+            purse: updatedTeamPurse
+          });
+        }
+      } catch {
+        // Ignore if socket server is inactive in unit scripts
+      }
       await ChatService.emitSystemEvent({
         tournamentId: txRes.tournamentId,
         auctionId,
@@ -1103,7 +1391,7 @@ export class AuctionService {
           salePrice: txRes.salePrice
         }
       });
-      return txRes.purchase;
+      return { ...txRes.purchase, audioSegment: txRes.audioSegment };
     });
   }
 
@@ -1165,6 +1453,8 @@ export class AuctionService {
    */
   static async reverseAction(auctionId: string, lotId: string, reason: string, userId?: string) {
     return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "AuctionLot" WHERE id = ${lotId} FOR UPDATE`;
+
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
         include: {
@@ -1187,9 +1477,12 @@ export class AuctionService {
 
       const activePurchase = lot.purchases[0];
       let reversedType: string;
+      let reversedTeamId: string | null = null;
 
       // 1. If lot was SOLD: atomically mark purchase reversed (preserving history) and refund purse
       if (lot.status === LotStatus.SOLD && activePurchase) {
+        await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${activePurchase.teamId} FOR UPDATE`;
+
         const revUpdate = await tx.purchase.updateMany({
           where: { id: activePurchase.id, isReversed: false },
           data: {
@@ -1204,9 +1497,19 @@ export class AuctionService {
           throw new Error('Purchase transaction has already been reversed.');
         }
 
-        const team = await tx.team.findUnique({ where: { id: activePurchase.teamId } });
+        const team = await tx.team.findUnique({
+          where: { id: activePurchase.teamId },
+          include: {
+            purchases: {
+              where: { isReversed: false },
+              select: { playerId: true, purchasePrice: true }
+            }
+          }
+        });
         if (team) {
-          const refundedBalance = team.remainingPurse + activePurchase.purchasePrice;
+          reversedTeamId = team.id;
+          const { amountSpent } = aggregateAuthoritativePurchases(team.purchases);
+          const refundedBalance = team.initialPurse - BigInt(amountSpent);
           await tx.team.update({
             where: { id: team.id },
             data: { remainingPurse: refundedBalance }
@@ -1278,6 +1581,18 @@ export class AuctionService {
         throw new Error('Nothing eligible to reverse on this lot (already reversed or inactive).');
       }
 
+      if (lot.status === LotStatus.SOLD || lot.status === LotStatus.UNSOLD) {
+        // Ensure no other lot remains ACTIVE concurrently when restoring a historical lot
+        await tx.auctionLot.updateMany({
+          where: {
+            auctionId,
+            id: { not: lot.id },
+            status: LotStatus.ACTIVE
+          },
+          data: { status: LotStatus.QUEUED }
+        });
+      }
+
       // Record auditable reversal entry
       await tx.auctionAuditLog.create({
         data: {
@@ -1295,7 +1610,7 @@ export class AuctionService {
           status: AuctionStatus.LIVE,
           version: { increment: 1 }
         },
-        select: { tournamentId: true, version: true }
+        select: { tournamentId: true, version: true, countdownSeconds: true }
       });
 
       await tx.tournament.update({
@@ -1305,18 +1620,35 @@ export class AuctionService {
 
       return {
         reversedPurchaseId: reversedType === 'SOLD_REVERSED' ? activePurchase?.id || null : null,
+        reversedTeamId,
         reversedType,
         tournamentId: updatedAuction.tournamentId,
         playerName: lot.player?.fullName || 'Player',
-        version: updatedAuction.version
+        version: updatedAuction.version,
+        countdownSeconds: updatedAuction.countdownSeconds || 15
       };
     }).then(async (res) => {
       if (res?.reversedPurchaseId) {
         const { PosterService } = await import('../posters/posterService');
         await PosterService.invalidateReversedPoster(res.reversedPurchaseId);
       }
-      AuctionService.resetTimer(auctionId, lotId, 15);
+      AuctionService.resetTimer(auctionId, lotId, res.countdownSeconds);
       const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+      if (res.reversedTeamId && snapshot) {
+        try {
+          const io = getIO();
+          const updatedTeamPurse = snapshot.teams?.find((t) => t.teamId === res.reversedTeamId);
+          if (updatedTeamPurse) {
+            io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PURSE_UPDATED, {
+              auctionId,
+              teamId: res.reversedTeamId,
+              purse: updatedTeamPurse
+            });
+          }
+        } catch {
+          // Ignore if socket server inactive
+        }
+      }
 
       await ChatService.emitSystemEvent({
         tournamentId: res.tournamentId,

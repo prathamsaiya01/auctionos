@@ -134,6 +134,7 @@ export class PlayerController {
           playerCategory: true,
           basePrice: true,
           isVerified: true,
+          allocationStatus: true,
           stats: true,
           purchases: {
             where: { isReversed: false },
@@ -141,6 +142,7 @@ export class PlayerController {
               id: true,
               lotId: true,
               teamId: true,
+              acquisitionType: true,
               purchasePrice: true,
               soldAt: true,
               team: {
@@ -164,8 +166,10 @@ export class PlayerController {
       const formatted = players.map((p) => {
         const activePurchase = p.purchases[0] || null;
         const latestLot = p.lots[0] || null;
-        let auctionStatus: 'SOLD' | 'UNSOLD' | 'ACTIVE' | 'AVAILABLE' = 'AVAILABLE';
-        if (activePurchase) {
+        let auctionStatus: 'SOLD' | 'UNSOLD' | 'ACTIVE' | 'AVAILABLE' | 'MARQUEE_ALLOCATED' = 'AVAILABLE';
+        if (p.allocationStatus === 'MARQUEE_ALLOCATED' || activePurchase?.acquisitionType === 'MARQUEE_DRAFT') {
+          auctionStatus = 'MARQUEE_ALLOCATED';
+        } else if (activePurchase) {
           auctionStatus = 'SOLD';
         } else if (latestLot?.status === 'ACTIVE') {
           auctionStatus = 'ACTIVE';
@@ -337,6 +341,8 @@ export class PlayerController {
             notes: data.notes || null,
             customFieldsJson: data.customFieldsJson ?? undefined,
             basePrice: BigInt(data.basePrice),
+            isMarquee: Boolean(data.isMarquee),
+            marqueeCardNo: data.isMarquee ? (data.marqueeCardNo ?? null) : null,
             isVerified: true,
             isActive: true,
             stats: {
@@ -353,11 +359,14 @@ export class PlayerController {
           include: { stats: true }
         });
 
-        // Automatically queue in primary tournament auction if present and not already queued
-        const primaryAuction = await tx.auction.findFirst({
-          where: { tournamentId: data.tournamentId },
-          orderBy: { createdAt: 'asc' }
-        });
+        // Automatically queue regular players in primary tournament auction if present
+        // Marquee players are strictly excluded from the regular auction pool.
+        const primaryAuction = !created.isMarquee
+          ? await tx.auction.findFirst({
+              where: { tournamentId: data.tournamentId },
+              orderBy: { createdAt: 'asc' }
+            })
+          : null;
         if (primaryAuction) {
           const lastLot = await tx.auctionLot.findFirst({
             where: { auctionId: primaryAuction.id },
@@ -554,7 +563,9 @@ export class PlayerController {
           ...(data.notes !== undefined ? { notes: data.notes } : {}),
           ...(data.customFieldsJson !== undefined ? { customFieldsJson: data.customFieldsJson ?? undefined } : {}),
           ...(data.basePrice !== undefined ? { basePrice: BigInt(data.basePrice) } : {}),
-          ...(data.isActive !== undefined ? { isActive: data.isActive } : {})
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+          ...(data.isMarquee !== undefined ? { isMarquee: data.isMarquee } : {}),
+          ...(data.marqueeCardNo !== undefined ? { marqueeCardNo: data.marqueeCardNo } : {})
         };
 
         const saved = await tx.player.update({
@@ -562,6 +573,14 @@ export class PlayerController {
           data: updatePayload,
           include: { stats: true }
         });
+
+        // If player is classified as Marquee, exclude from regular queued auction lots
+        if (saved.isMarquee && !isSold && !isOnStageActive) {
+          await tx.auctionLot.updateMany({
+            where: { playerId: existing.id, status: LotStatus.QUEUED },
+            data: { status: LotStatus.WITHDRAWN }
+          });
+        }
 
         // Keep queued lot basePrice synced before bidding starts
         if (data.basePrice !== undefined && !isSold && !isOnStageActive) {

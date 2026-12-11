@@ -96,3 +96,20 @@ export async function publishRedisChannel(channel: string, payload: unknown): Pr
     // Non-blocking fallback
   }
 }
+
+export async function closeRedisClients(): Promise<void> {
+  const clients = [redisClient, redisSubClient];
+  redisClient = null;
+  redisSubClient = null;
+  redisAvailable = false;
+  await Promise.all(
+    clients.map(async (c) => {
+      if (!c) return;
+      try {
+        await c.quit();
+      } catch {
+        c.disconnect();
+      }
+    })
+  );
+}

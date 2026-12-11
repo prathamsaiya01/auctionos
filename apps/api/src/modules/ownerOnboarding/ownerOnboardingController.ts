@@ -6,6 +6,10 @@ import { AuthenticatedRequest, verifyTeamAccess } from '../../middleware/auth';
 import { requireHostTournamentAccess } from '../../middleware/tournamentAccess';
 import { UserRole } from '@auctionos/shared';
 import { TournamentService } from '../tournaments/tournamentService';
+import {
+  computeTeamPurseSummary,
+  resolveTournamentMinBasePrice
+} from '../auctions/purseHelper';
 
 const createOwnerSchema = z.object({
   email: z.string().email('Valid franchise email address is required'),
@@ -990,7 +994,39 @@ export class OwnerOnboardingController {
             color: true,
             initialPurse: true,
             remainingPurse: true,
+            minSquadSize: true,
+            maxSquadSize: true,
             tournamentId: true,
+            tournament: {
+              select: {
+                id: true,
+                currency: true,
+                settings: {
+                  select: {
+                    minSquadLimit: true,
+                    maxSquadLimit: true,
+                    minBasePrice: true,
+                    basePriceRulesJson: true
+                  }
+                },
+                auctions: {
+                  orderBy: { createdAt: 'asc' },
+                  take: 1,
+                  select: {
+                    id: true,
+                    status: true,
+                    isPaused: true,
+                    rules: {
+                      select: {
+                        minSquadLimit: true,
+                        maxSquadLimit: true,
+                        minBasePrice: true
+                      }
+                    }
+                  }
+                }
+              }
+            },
             purchases: {
               where: { isReversed: false },
               include: { player: { select: { id: true, fullName: true, role: true, playerCategory: true, photoUrl: true } } },
@@ -1014,14 +1050,54 @@ export class OwnerOnboardingController {
         return;
       }
 
+      const primaryAuction = team.tournament?.auctions?.[0];
+      const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
+        tournamentId: team.tournamentId,
+        auctionRuleMinBasePrice: primaryAuction?.rules?.minBasePrice,
+        tournamentMinBasePrice: team.tournament?.settings?.minBasePrice,
+        basePriceRulesJson: team.tournament?.settings?.basePriceRulesJson
+      });
+
+      const purse = computeTeamPurseSummary({
+        team,
+        auctionStatus: primaryAuction?.status,
+        isPaused: primaryAuction?.isPaused,
+        auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+        auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+        tournamentMinSquadLimit: team.tournament?.settings?.minSquadLimit,
+        tournamentMaxSquadLimit: team.tournament?.settings?.maxSquadLimit,
+        minBasePrice
+      });
+
       res.json({
         success: true,
         data: {
           team: {
-            ...team,
-            initialPurse: Number(team.initialPurse),
-            remainingPurse: Number(team.remainingPurse),
-            spentPurse: Number(team.initialPurse) - Number(team.remainingPurse),
+            id: team.id,
+            name: team.name,
+            abbreviation: team.abbreviation,
+            logoUrl: team.logoUrl,
+            color: team.color,
+            tournamentId: team.tournamentId,
+            initialPurse: purse.totalKitty,
+            remainingPurse: purse.availableBalance,
+            spentPurse: purse.amountSpent,
+            totalKitty: purse.totalKitty,
+            amountSpent: purse.amountSpent,
+            onHold: purse.onHold,
+            maximumBid: purse.maximumBid,
+            availableBalance: purse.availableBalance,
+            playersPurchased: purse.playersPurchased,
+            squadCount: purse.playersPurchased,
+            maxSquadSize: purse.maxSquadSize,
+            maxSquadLimit: purse.maxSquadSize,
+            minSquadSize: purse.minSquadSize,
+            minSquadLimit: purse.minSquadSize,
+            remainingSlots: purse.remainingSlots,
+            minBasePrice: purse.minBasePrice,
+            utilizationPercent: purse.utilizationPercent,
+            isSquadFull: purse.isSquadFull,
+            canBid: purse.canBid,
             purchases: team.purchases.map((p) => ({
               ...p,
               purchasePrice: Number(p.purchasePrice)
@@ -1135,8 +1211,23 @@ export class OwnerOnboardingController {
           mode: true,
           version: true,
           tournamentId: true,
-          tournament: { select: { id: true, name: true, season: true, status: true } },
-          rules: { select: { minSquadLimit: true, maxSquadLimit: true } }
+          tournament: {
+            select: {
+              id: true,
+              name: true,
+              season: true,
+              status: true,
+              settings: {
+                select: {
+                  minSquadLimit: true,
+                  maxSquadLimit: true,
+                  minBasePrice: true,
+                  basePriceRulesJson: true
+                }
+              }
+            }
+          },
+          rules: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true } }
         }
       });
 
@@ -1171,8 +1262,8 @@ export class OwnerOnboardingController {
         }
       }
 
-      const maxSquadLimit = auction.rules?.maxSquadLimit ?? 15;
-      const minSquadLimit = auction.rules?.minSquadLimit ?? 5;
+      const maxSquadLimit = auction.rules?.maxSquadLimit ?? auction.tournament.settings?.maxSquadLimit ?? 15;
+      const minSquadLimit = auction.rules?.minSquadLimit ?? auction.tournament.settings?.minSquadLimit ?? 5;
 
       const [teamsRaw, lotsRaw, playersRaw, purchasesRaw, reversalLogs] = await Promise.all([
         prisma.team.findMany({
@@ -1185,12 +1276,16 @@ export class OwnerOnboardingController {
             color: true,
             initialPurse: true,
             remainingPurse: true,
+            minSquadSize: true,
+            maxSquadSize: true,
             purchases: {
               where: { isReversed: false },
               orderBy: { soldAt: 'desc' },
               select: {
                 id: true,
                 lotId: true,
+                playerId: true,
+                acquisitionType: true,
                 purchasePrice: true,
                 soldAt: true,
                 lot: { select: { sequenceOrder: true } },
@@ -1253,35 +1348,44 @@ export class OwnerOnboardingController {
         }),
         prisma.player.findMany({
           where: { tournamentId: auction.tournamentId, isActive: true },
-          select: {
-            id: true,
-            playerNumber: true,
-            fullName: true,
-            displayName: true,
-            photoUrl: true,
-            role: true,
-            playerCategory: true,
-            basePrice: true,
-            city: true,
-            purchases: {
-              where: { isReversed: false },
-              select: {
-                id: true,
-                purchasePrice: true,
-                team: { select: { id: true, name: true, abbreviation: true, color: true } }
+            select: {
+              id: true,
+              playerNumber: true,
+              fullName: true,
+              displayName: true,
+              photoUrl: true,
+              role: true,
+              playerCategory: true,
+              basePrice: true,
+              city: true,
+              allocationStatus: true,
+              purchases: {
+                where: { isReversed: false },
+                select: {
+                  id: true,
+                  acquisitionType: true,
+                  purchasePrice: true,
+                  team: { select: { id: true, name: true, abbreviation: true, color: true } }
+                }
               }
-            }
-          },
-          orderBy: { fullName: 'asc' }
-        }),
-        prisma.purchase.findMany({
-          where: { lot: { auctionId }, isReversed: false },
-          orderBy: { soldAt: 'desc' },
-          select: {
-            id: true,
-            lotId: true,
-            purchasePrice: true,
-            soldAt: true,
+            },
+            orderBy: { fullName: 'asc' }
+          }),
+          prisma.purchase.findMany({
+            where: {
+              isReversed: false,
+              OR: [
+                { lot: { auctionId } },
+                { acquisitionType: 'MARQUEE_DRAFT', team: { tournamentId: auction.tournamentId } }
+              ]
+            },
+            orderBy: { soldAt: 'desc' },
+            select: {
+              id: true,
+              lotId: true,
+              acquisitionType: true,
+              purchasePrice: true,
+              soldAt: true,
             lot: { select: { sequenceOrder: true } },
             player: {
               select: {
@@ -1305,19 +1409,32 @@ export class OwnerOnboardingController {
         })
       ]);
 
+      const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
+        tournamentId: auction.tournamentId,
+        auctionRuleMinBasePrice: auction.rules?.minBasePrice,
+        tournamentMinBasePrice: auction.tournament.settings?.minBasePrice,
+        basePriceRulesJson: auction.tournament.settings?.basePriceRulesJson,
+        candidateLotBasePrices: lotsRaw.map((l) => l.basePrice)
+      });
+
       // Authoritative franchise financials & public squad compositions
       const teams = teamsRaw.map((t) => {
-        const initialPurse = Number(t.initialPurse);
-        const remainingPurse = Number(t.remainingPurse);
-        const spentPurse = initialPurse - remainingPurse;
-        const squadCount = t.purchases.length;
-        const spendingPercent =
-          initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
+        const purse = computeTeamPurseSummary({
+          team: t,
+          auctionStatus: auction.status,
+          isPaused: auction.isPaused,
+          auctionMinSquadLimit: auction.rules?.minSquadLimit,
+          auctionMaxSquadLimit: auction.rules?.maxSquadLimit,
+          tournamentMinSquadLimit: auction.tournament.settings?.minSquadLimit,
+          tournamentMaxSquadLimit: auction.tournament.settings?.maxSquadLimit,
+          minBasePrice
+        });
 
         const purchases = t.purchases.map((p) => ({
           id: p.id,
           lotId: p.lotId,
           lotNumber: p.lot?.sequenceOrder || null,
+          acquisitionType: p.acquisitionType || 'AUCTION',
           purchasePrice: Number(p.purchasePrice),
           soldAt: p.soldAt.toISOString(),
           player: {
@@ -1339,14 +1456,23 @@ export class OwnerOnboardingController {
           abbreviation: t.abbreviation,
           logoUrl: t.logoUrl,
           color: t.color,
-          initialPurse,
-          remainingPurse,
-          spentPurse,
-          spendingPercent,
-          squadCount,
-          maxSquadLimit,
-          minSquadLimit,
-          remainingSlots: Math.max(0, maxSquadLimit - squadCount),
+          initialPurse: purse.totalKitty,
+          remainingPurse: purse.availableBalance,
+          spentPurse: purse.amountSpent,
+          spendingPercent: purse.utilizationPercent,
+          totalKitty: purse.totalKitty,
+          amountSpent: purse.amountSpent,
+          onHold: purse.onHold,
+          maximumBid: purse.maximumBid,
+          availableBalance: purse.availableBalance,
+          minBasePrice: purse.minBasePrice,
+          utilizationPercent: purse.utilizationPercent,
+          isSquadFull: purse.isSquadFull,
+          canBid: purse.canBid,
+          squadCount: purse.playersPurchased,
+          maxSquadLimit: purse.maxSquadSize,
+          minSquadLimit: purse.minSquadSize,
+          remainingSlots: purse.remainingSlots,
           squadComposition,
           purchases
         };
@@ -1360,11 +1486,21 @@ export class OwnerOnboardingController {
         }
       }
 
+      const activePurchaseByPlayerId = new Map<string, (typeof purchasesRaw)[number]>();
+      for (const pur of purchasesRaw) {
+        if (!activePurchaseByPlayerId.has(pur.player.id)) {
+          activePurchaseByPlayerId.set(pur.player.id, pur);
+        }
+      }
+
       const poolFromLots = lotsRaw.map((lot) => {
-        const activePurchase = lot.purchases?.[0] || null;
+        const lotPurchase = lot.purchases?.[0] || null;
+        const playerPurchase = activePurchaseByPlayerId.get(lot.player.id) || null;
+        const activePurchase = lotPurchase || playerPurchase;
+        const isMarquee = playerPurchase?.acquisitionType === 'MARQUEE_DRAFT';
         let auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED' = 'AVAILABLE';
         if (activePurchase || lot.status === 'SOLD') {
-          auctionStatus = 'SOLD';
+          auctionStatus = isMarquee ? 'REMOVED' : 'SOLD';
         } else if (lot.status === 'ACTIVE') {
           auctionStatus = 'ACTIVE';
         } else if (lot.status === 'UNSOLD') {
@@ -1387,8 +1523,9 @@ export class OwnerOnboardingController {
           currentBid: Number(lot.currentBid),
           city: lot.player.city,
           auctionStatus,
+          acquisitionType: isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
           soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
-          winningTeam: activePurchase ? activePurchase.team : null
+          winningTeam: lotPurchase ? lotPurchase.team : playerPurchase ? playerPurchase.team : null
         };
       });
 
@@ -1398,6 +1535,9 @@ export class OwnerOnboardingController {
         .filter((p) => !lotByPlayerId.has(p.id))
         .map((p) => {
           const activePurchase = p.purchases[0] || null;
+          const isMarquee =
+            p.allocationStatus === 'MARQUEE_ALLOCATED' ||
+            activePurchase?.acquisitionType === 'MARQUEE_DRAFT';
           return {
             playerId: p.id,
             playerNumber: p.playerNumber,
@@ -1411,7 +1551,12 @@ export class OwnerOnboardingController {
             basePrice: Number(p.basePrice),
             currentBid: 0,
             city: p.city,
-            auctionStatus: activePurchase ? ('SOLD' as const) : ('AVAILABLE' as const),
+            auctionStatus: isMarquee
+              ? ('REMOVED' as const)
+              : activePurchase
+                ? ('SOLD' as const)
+                : ('AVAILABLE' as const),
+            acquisitionType: isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
             soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
             winningTeam: activePurchase ? activePurchase.team : null
           };
@@ -1422,7 +1567,8 @@ export class OwnerOnboardingController {
       // Shared authoritative auction activity (deduplicated by deterministic event ID)
       const soldActivity = purchasesRaw.map((p) => ({
         id: `sold_${p.id}`,
-        type: 'SOLD' as const,
+        type: p.acquisitionType === 'MARQUEE_DRAFT' ? ('MARQUEE_ALLOCATED' as const) : ('SOLD' as const),
+        acquisitionType: p.acquisitionType || 'AUCTION',
         lotId: p.lotId,
         lotNumber: p.lot?.sequenceOrder || null,
         playerId: p.player.id,
@@ -1510,7 +1656,8 @@ export class OwnerOnboardingController {
             tournamentId: auction.tournamentId,
             tournamentName: auction.tournament.name,
             minSquadLimit,
-            maxSquadLimit
+            maxSquadLimit,
+            minBasePrice
           },
           teams,
           completePlayerPool,

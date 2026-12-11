@@ -43,6 +43,7 @@ const updateTournamentSchema = z.object({
   purseMode: z.enum(['UNIVERSAL', 'INDIVIDUAL', 'IMPORTED']).optional(),
   minSquadSize: z.number().int().min(1).optional(),
   maxSquadSize: z.number().int().min(1).optional(),
+  minBasePrice: z.number().int().nonnegative().optional(),
   categoriesConfig: z.array(z.any()).optional(),
   bidIncrementRules: z.any().optional(),
   basePriceRules: z.any().optional(),
@@ -112,6 +113,7 @@ const categoryAuctionSchema = z.object({
   initialPurse: z.number().positive().optional(),
   minSquadSize: z.number().int().min(1).optional(),
   maxSquadSize: z.number().int().min(1).optional(),
+  minBasePrice: z.number().int().nonnegative().optional(),
   isPublic: z.boolean().optional(),
   status: z.enum(['DRAFT', 'UPCOMING', 'REGISTRATION_OPEN', 'AUCTION_READY']).optional()
 });
@@ -120,8 +122,28 @@ function formatSettings(settings: any) {
   if (!settings) return null;
   return {
     ...settings,
-    initialPurse: Number(settings.initialPurse)
+    initialPurse: Number(settings.initialPurse),
+    minBasePrice:
+      settings.minBasePrice !== null && settings.minBasePrice !== undefined
+        ? Number(settings.minBasePrice)
+        : null
   };
+}
+
+async function broadcastTournamentAuctions(tournamentId: string) {
+  try {
+    const auctions = await prisma.auction.findMany({
+      where: { tournamentId },
+      select: { id: true }
+    });
+    if (auctions.length === 0) return;
+    const { AuctionService } = await import('../auctions/auctionService');
+    for (const a of auctions) {
+      await AuctionService.broadcastSnapshot(a.id);
+    }
+  } catch {
+    // Socket server may be inactive
+  }
 }
 
 async function formatTournamentListItem(t: any) {
@@ -593,6 +615,8 @@ export class TournamentController {
                 purseMode: data.purseMode,
                 minSquadLimit: data.minSquadSize,
                 maxSquadLimit: data.maxSquadSize,
+                minBasePrice:
+                  data.minBasePrice !== undefined ? BigInt(Math.round(data.minBasePrice)) : null,
                 categoriesConfigJson: categories as any,
                 bidIncrementRulesJson: data.bidIncrementRules ?? undefined,
                 basePriceRulesJson: data.basePriceRules ?? undefined,
@@ -638,7 +662,9 @@ export class TournamentController {
                   fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
                   tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                   minSquadLimit: data.minSquadSize,
-                  maxSquadLimit: data.maxSquadSize
+                  maxSquadLimit: data.maxSquadSize,
+                  minBasePrice:
+                    data.minBasePrice !== undefined ? BigInt(Math.round(data.minBasePrice)) : null
                 }
               }
             }
@@ -652,6 +678,12 @@ export class TournamentController {
             const childPurse = BigInt(Math.round(catSpec.initialPurse || data.initialPurse));
             const childMin = catSpec.minSquadSize || data.minSquadSize;
             const childMax = catSpec.maxSquadSize || data.maxSquadSize;
+            const childMinBase =
+              catSpec.minBasePrice !== undefined
+                ? BigInt(Math.round(catSpec.minBasePrice))
+                : data.minBasePrice !== undefined
+                  ? BigInt(Math.round(data.minBasePrice))
+                  : null;
 
             const child = await tx.tournament.create({
               data: {
@@ -681,6 +713,7 @@ export class TournamentController {
                     purseMode: data.purseMode,
                     minSquadLimit: childMin,
                     maxSquadLimit: childMax,
+                    minBasePrice: childMinBase,
                     categoriesConfigJson: [
                       {
                         key: cleanCat.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
@@ -729,7 +762,8 @@ export class TournamentController {
                     fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
                     tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                     minSquadLimit: childMin,
-                    maxSquadLimit: childMax
+                    maxSquadLimit: childMax,
+                    minBasePrice: childMinBase
                   }
                 }
               }
@@ -822,6 +856,7 @@ export class TournamentController {
         if (data.purseMode !== undefined) settingsUpdate.purseMode = data.purseMode;
         if (data.minSquadSize !== undefined) settingsUpdate.minSquadLimit = data.minSquadSize;
         if (data.maxSquadSize !== undefined) settingsUpdate.maxSquadLimit = data.maxSquadSize;
+        if (data.minBasePrice !== undefined) settingsUpdate.minBasePrice = BigInt(Math.round(data.minBasePrice));
         if (data.categoriesConfig !== undefined) settingsUpdate.categoriesConfigJson = data.categoriesConfig;
         if (data.bidIncrementRules !== undefined) settingsUpdate.bidIncrementRulesJson = data.bidIncrementRules;
         if (data.basePriceRules !== undefined) settingsUpdate.basePriceRulesJson = data.basePriceRules;
@@ -844,7 +879,8 @@ export class TournamentController {
           data.extensionThresholdSeconds !== undefined ||
           data.bidIncrementRules !== undefined ||
           data.minSquadSize !== undefined ||
-          data.maxSquadSize !== undefined
+          data.maxSquadSize !== undefined ||
+          data.minBasePrice !== undefined
         ) {
           const primaryAuction = await tx.auction.findFirst({ where: { tournamentId: id } });
           if (primaryAuction) {
@@ -864,7 +900,8 @@ export class TournamentController {
                 ...(data.bidIncrementRules?.fixedIncrement ? { fixedIncrement: BigInt(data.bidIncrementRules.fixedIncrement) } : {}),
                 ...(data.bidIncrementRules?.tiers ? { tiersJson: data.bidIncrementRules.tiers } : {}),
                 ...(data.minSquadSize !== undefined ? { minSquadLimit: data.minSquadSize } : {}),
-                ...(data.maxSquadSize !== undefined ? { maxSquadLimit: data.maxSquadSize } : {})
+                ...(data.maxSquadSize !== undefined ? { maxSquadLimit: data.maxSquadSize } : {}),
+                ...(data.minBasePrice !== undefined ? { minBasePrice: BigInt(Math.round(data.minBasePrice)) } : {})
               },
               create: {
                 auctionId: primaryAuction.id,
@@ -872,7 +909,8 @@ export class TournamentController {
                 fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
                 tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                 minSquadLimit: data.minSquadSize ?? 11,
-                maxSquadLimit: data.maxSquadSize ?? 15
+                maxSquadLimit: data.maxSquadSize ?? 15,
+                minBasePrice: data.minBasePrice !== undefined ? BigInt(Math.round(data.minBasePrice)) : null
               }
             });
           }
@@ -891,6 +929,7 @@ export class TournamentController {
         return t;
       });
 
+      await broadcastTournamentAuctions(id);
       res.json({ success: true, message: 'Tournament configuration updated.', data: updated });
     } catch (err) {
       next(err);
@@ -948,6 +987,7 @@ export class TournamentController {
         data.reason
       );
 
+      await broadcastTournamentAuctions(id);
       res.json({
         success: true,
         message: `Universal initial purse ₹${data.initialPurse.toLocaleString()} applied to ${result.affectedFranchises} franchises.`,
@@ -986,6 +1026,7 @@ export class TournamentController {
         data.reason
       );
 
+      await broadcastTournamentAuctions(id);
       res.json({
         success: true,
         message: `Purse adjustment (${data.adjustmentAmount > 0 ? '+' : ''}₹${data.adjustmentAmount.toLocaleString()}) applied across ${result.affectedFranchises} franchises.`,
@@ -1016,6 +1057,7 @@ export class TournamentController {
         data.reason
       );
 
+      await broadcastTournamentAuctions(id);
       res.json({
         success: true,
         message: `Purse updated for ${updated.name}.`,
@@ -1331,6 +1373,10 @@ export class TournamentController {
       const purseBig = BigInt(Math.round(parsed.initialPurse || Number(parent.settings?.initialPurse || 50000)));
       const minSquad = parsed.minSquadSize || parent.settings?.minSquadLimit || 11;
       const maxSquad = parsed.maxSquadSize || parent.settings?.maxSquadLimit || 15;
+      const minBase =
+        parsed.minBasePrice !== undefined
+          ? BigInt(Math.round(parsed.minBasePrice))
+          : (parent.settings?.minBasePrice ?? null);
 
       const created = await prisma.$transaction(async (tx) => {
         if (!parent.isEventSeries) {
@@ -1368,6 +1414,7 @@ export class TournamentController {
                 purseMode: parent.settings?.purseMode || 'UNIVERSAL',
                 minSquadLimit: minSquad,
                 maxSquadLimit: maxSquad,
+                minBasePrice: minBase,
                 categoriesConfigJson: [
                   {
                     key: cleanCat.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
@@ -1411,7 +1458,8 @@ export class TournamentController {
             rules: {
               create: {
                 minSquadLimit: minSquad,
-                maxSquadLimit: maxSquad
+                maxSquadLimit: maxSquad,
+                minBasePrice: minBase
               }
             }
           }

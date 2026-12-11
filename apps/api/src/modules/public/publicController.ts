@@ -1,9 +1,49 @@
 import { Request, Response, NextFunction } from 'express';
+import os from 'os';
 import { AuctionService } from '../auctions/auctionService';
 import { prisma } from '@auctionos/database';
 import { resolvePublicOrMemberTournament } from '../../middleware/tournamentAccess';
+import { config } from '../../config/env';
+import {
+  computeTeamPurseSummary,
+  resolveTournamentMinBasePrice
+} from '../auctions/purseHelper';
 
 export class PublicController {
+  static async getNetworkInfo(_req: Request, res: Response): Promise<void> {
+    const interfaces = os.networkInterfaces();
+    const addresses: Array<{ name: string; address: string; url: string; priority: number }> = [];
+
+    for (const [name, entries] of Object.entries(interfaces)) {
+      if (!entries) continue;
+      for (const entry of entries) {
+        if (entry.family !== 'IPv4' || entry.internal) continue;
+        if (entry.address.startsWith('169.254.')) continue; // skip APIPA link-local
+        const isVirtual = /vethernet|wsl|docker|hyper-v|vmware|virtualbox/i.test(name);
+        const isWifiOrEth = /wi-fi|wifi|wlan|ethernet|en0|eth0/i.test(name);
+        const priority = isVirtual ? 3 : isWifiOrEth ? 1 : 2;
+        addresses.push({
+          name,
+          address: entry.address,
+          url: `http://${entry.address}:${config.webPort}`,
+          priority
+        });
+      }
+    }
+
+    addresses.sort((a, b) => a.priority - b.priority);
+
+    res.json({
+      success: true,
+      data: {
+        webPort: config.webPort,
+        apiPort: config.port,
+        primaryUrl: addresses[0]?.url || `http://localhost:${config.webPort}`,
+        addresses: addresses.map(({ name, address, url }) => ({ name, address, url }))
+      }
+    });
+  }
+
   static async getAuctionSnapshot(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { id } = req.params;
@@ -44,46 +84,98 @@ export class PublicController {
         return;
       }
 
-      const teams = await prisma.team.findMany({
-        where: { tournamentId: access.tournament.id },
-        select: {
-          id: true,
-          name: true,
-          abbreviation: true,
-          logoUrl: true,
-          color: true,
-          initialPurse: true,
-          remainingPurse: true,
-          purchases: {
-            where: { isReversed: false },
-            select: {
-              id: true,
-              purchasePrice: true,
-              soldAt: true,
-              player: {
-                select: {
-                  id: true,
-                  playerNumber: true,
-                  fullName: true,
-                  role: true,
-                  photoUrl: true
+      const [tournamentMeta, teams] = await Promise.all([
+        prisma.tournament.findUnique({
+          where: { id: access.tournament.id },
+          select: {
+            settings: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true, basePriceRulesJson: true } },
+            auctions: {
+              orderBy: { createdAt: 'asc' },
+              take: 1,
+              select: {
+                status: true,
+                isPaused: true,
+                rules: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true } }
+              }
+            }
+          }
+        }),
+        prisma.team.findMany({
+          where: { tournamentId: access.tournament.id },
+          select: {
+            id: true,
+            name: true,
+            abbreviation: true,
+            logoUrl: true,
+            color: true,
+            initialPurse: true,
+            remainingPurse: true,
+            minSquadSize: true,
+            maxSquadSize: true,
+            purchases: {
+              where: { isReversed: false },
+              select: {
+                id: true,
+                playerId: true,
+                purchasePrice: true,
+                soldAt: true,
+                player: {
+                  select: {
+                    id: true,
+                    playerNumber: true,
+                    fullName: true,
+                    role: true,
+                    photoUrl: true
+                  }
                 }
               }
             }
           }
-        }
+        })
+      ]);
+
+      const primaryAuction = tournamentMeta?.auctions?.[0];
+      const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
+        tournamentId: access.tournament.id,
+        auctionRuleMinBasePrice: primaryAuction?.rules?.minBasePrice,
+        tournamentMinBasePrice: tournamentMeta?.settings?.minBasePrice,
+        basePriceRulesJson: tournamentMeta?.settings?.basePriceRulesJson
       });
 
-      const formatted = teams.map((t) => ({
-        ...t,
-        initialPurse: Number(t.initialPurse),
-        remainingPurse: Number(t.remainingPurse),
-        spentPurse: Number(t.initialPurse) - Number(t.remainingPurse),
-        purchases: t.purchases.map((p) => ({
-          ...p,
-          purchasePrice: Number(p.purchasePrice)
-        }))
-      }));
+      const formatted = teams.map((t) => {
+        const purse = computeTeamPurseSummary({
+          team: t,
+          auctionStatus: primaryAuction?.status,
+          isPaused: primaryAuction?.isPaused,
+          auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+          auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+          tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
+          tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit,
+          minBasePrice
+        });
+        return {
+          ...t,
+          initialPurse: purse.totalKitty,
+          remainingPurse: purse.availableBalance,
+          spentPurse: purse.amountSpent,
+          totalKitty: purse.totalKitty,
+          amountSpent: purse.amountSpent,
+          onHold: purse.onHold,
+          maximumBid: purse.maximumBid,
+          availableBalance: purse.availableBalance,
+          remainingSlots: purse.remainingSlots,
+          squadCount: purse.playersPurchased,
+          maxSquadLimit: purse.maxSquadSize,
+          minSquadLimit: purse.minSquadSize,
+          minBasePrice: purse.minBasePrice,
+          utilizationPercent: purse.utilizationPercent,
+          isSquadFull: purse.isSquadFull,
+          purchases: t.purchases.map((p) => ({
+            ...p,
+            purchasePrice: Number(p.purchasePrice)
+          }))
+        };
+      });
 
       res.json({ success: true, data: formatted });
     } catch (err) {

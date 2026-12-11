@@ -332,7 +332,8 @@ export class TournamentService {
           rules: {
             create: {
               minSquadLimit: tournament.settings?.minSquadLimit || 11,
-              maxSquadLimit: tournament.settings?.maxSquadLimit || 15
+              maxSquadLimit: tournament.settings?.maxSquadLimit || 15,
+              minBasePrice: tournament.settings?.minBasePrice ?? null
             }
           }
         }
@@ -699,6 +700,7 @@ export class TournamentService {
               purseMode: source.settings?.purseMode || 'UNIVERSAL',
               minSquadLimit: source.settings?.minSquadLimit ?? 11,
               maxSquadLimit: source.settings?.maxSquadLimit ?? 15,
+              minBasePrice: source.settings?.minBasePrice ?? null,
               categoryLimitsJson: source.settings?.categoryLimitsJson ?? undefined,
               categoriesConfigJson: source.settings?.categoriesConfigJson ?? (DEFAULT_CRICKET_CATEGORIES as any),
               bidIncrementRulesJson: source.settings?.bidIncrementRulesJson ?? undefined,
@@ -746,7 +748,8 @@ export class TournamentService {
               fixedIncrement: sourceAuction?.rules?.fixedIncrement || BigInt(500),
               tiersJson: sourceAuction?.rules?.tiersJson ?? undefined,
               minSquadLimit: source.settings?.minSquadLimit ?? 11,
-              maxSquadLimit: source.settings?.maxSquadLimit ?? 15
+              maxSquadLimit: source.settings?.maxSquadLimit ?? 15,
+              minBasePrice: sourceAuction?.rules?.minBasePrice ?? source.settings?.minBasePrice ?? null
             }
           }
         }

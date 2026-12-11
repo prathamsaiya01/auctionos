@@ -13,11 +13,22 @@ import { z } from 'zod';
 const updateAuctionSettingsSchema = z
   .object({
     mode: z.enum(['HYBRID', 'ONLINE', 'OFFLINE']).optional(),
-    countdownSeconds: z.number().int().min(5).max(120).optional()
+    countdownSeconds: z.number().int().min(5).max(120).optional(),
+    maxSquadLimit: z.number().int().min(1).max(50).optional(),
+    minSquadLimit: z.number().int().min(1).max(50).optional(),
+    minBasePrice: z.number().int().nonnegative().optional()
   })
-  .refine((v) => v.mode !== undefined || v.countdownSeconds !== undefined, {
-    message: 'Provide mode or countdownSeconds to update.'
-  });
+  .refine(
+    (v) =>
+      v.mode !== undefined ||
+      v.countdownSeconds !== undefined ||
+      v.maxSquadLimit !== undefined ||
+      v.minSquadLimit !== undefined ||
+      v.minBasePrice !== undefined,
+    {
+      message: 'Provide at least one auction setting to update.'
+    }
+  );
 
 async function ensureHostTournamentAccess(
   req: AuthenticatedRequest,
@@ -80,6 +91,11 @@ export class AuctionController {
       const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canConfigure');
       if (!access) return;
 
+      const tournamentSettings = await prisma.tournamentSettings.findUnique({
+        where: { tournamentId: data.tournamentId },
+        select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true }
+      });
+
       const auction = await prisma.auction.create({
         data: {
           tournamentId: data.tournamentId,
@@ -91,7 +107,10 @@ export class AuctionController {
           currency: data.currency,
           rules: {
             create: {
-              incrementType: 'PRICE_TIER'
+              incrementType: 'PRICE_TIER',
+              minSquadLimit: tournamentSettings?.minSquadLimit ?? 11,
+              maxSquadLimit: tournamentSettings?.maxSquadLimit ?? 15,
+              minBasePrice: tournamentSettings?.minBasePrice ?? null
             }
           }
         }
@@ -210,7 +229,8 @@ export class AuctionController {
         message: 'Player successfully marked SOLD!',
         data: {
           purchaseId: purchase.id,
-          purchasePrice: Number(purchase.purchasePrice)
+          purchasePrice: Number(purchase.purchasePrice),
+          audioSegment: (purchase as any).audioSegment || null
         }
       });
     } catch (err: any) {

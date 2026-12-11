@@ -443,6 +443,8 @@ export class ImportController {
               notes: p.notes ?? null,
               customFieldsJson: Object.keys(p.customFields).length > 0 ? p.customFields : undefined,
               basePrice: BigInt(p.basePrice),
+              isMarquee: Boolean(p.isMarquee),
+              marqueeCardNo: p.isMarquee ? (p.marqueeCardNo ?? null) : null,
               isVerified: true,
               stats: {
                 create: {
@@ -486,7 +488,7 @@ export class ImportController {
             }
           });
 
-          if (resolvedAuctionId) {
+          if (resolvedAuctionId && !p.isMarquee) {
             currentMaxLotSequence += 1;
             await tx.auctionLot.create({
               data: {

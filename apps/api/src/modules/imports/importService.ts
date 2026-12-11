@@ -31,6 +31,8 @@ export interface PlayerParsedRow {
     playerCategory: string;
     role: CricketRole;
     basePrice: number;
+    isMarquee: boolean;
+    marqueeCardNo?: number | null;
     photoUrl?: string | null;
     dateOfBirth?: string | null;
     age?: number | null;
@@ -99,6 +101,17 @@ const KNOWN_PLAYER_HEADERS: Record<string, string> = {
   base_price: 'base_price',
   'base price': 'base_price',
   base: 'base_price',
+  is_marquee: 'is_marquee',
+  'is marquee': 'is_marquee',
+  marquee: 'is_marquee',
+  marquee_player: 'is_marquee',
+  'marquee player': 'is_marquee',
+  marquee_card_no: 'marquee_card_no',
+  'marquee card no': 'marquee_card_no',
+  'marquee card number': 'marquee_card_no',
+  marquee_card_number: 'marquee_card_no',
+  card_no: 'marquee_card_no',
+  'card no': 'marquee_card_no',
   photo_url: 'photo_url',
   'photo url': 'photo_url',
   photo: 'photo_url',
@@ -503,7 +516,13 @@ export class ExcelImportService {
       }),
       prisma.player.findMany({
         where: { tournamentId },
-        select: { fullName: true, playerNumber: true }
+        select: {
+          fullName: true,
+          playerNumber: true,
+          isMarquee: true,
+          marqueeCardNo: true,
+          playerCategory: true
+        }
       }),
       prisma.tournamentCustomField.findMany({
         where: { tournamentId, importFromExcel: true },
@@ -564,8 +583,14 @@ export class ExcelImportService {
     const existingNumbers = new Set(
       existingPlayers.map((p) => p.playerNumber).filter((n) => typeof n === 'number' && n > 0)
     );
+    const existingMarqueeCardKeys = new Set(
+      existingPlayers
+        .filter((p) => p.isMarquee && typeof p.marqueeCardNo === 'number' && p.marqueeCardNo > 0)
+        .map((p) => `${String(p.playerCategory || '').trim().toUpperCase()}:${p.marqueeCardNo}`)
+    );
     const seenInFile = new Set<string>();
     const seenNumbersInFile = new Set<number>();
+    const seenMarqueeCardKeysInFile = new Set<string>();
 
     const parsedRows: PlayerParsedRow[] = rows.map((raw, idx) => {
       const errors: string[] = [];
@@ -651,6 +676,43 @@ export class ExcelImportService {
           errors.push('base_price must be a valid non-negative number.');
         } else {
           basePrice = Math.round(bp);
+        }
+      }
+
+      // Optional Is Marquee (YES / NO / blank) + Marquee Card No
+      let isMarquee = false;
+      if (!isBlank(norm.is_marquee)) {
+        const mqRaw = String(norm.is_marquee).trim().toUpperCase();
+        if (['YES', 'Y', 'TRUE', '1', 'MARQUEE'].includes(mqRaw)) {
+          isMarquee = true;
+        } else if (['NO', 'N', 'FALSE', '0', 'REGULAR'].includes(mqRaw)) {
+          isMarquee = false;
+        } else {
+          errors.push(`Invalid is_marquee '${norm.is_marquee}'. Allowed: YES or NO (or leave blank).`);
+        }
+      }
+
+      let marqueeCardNo: number | null = null;
+      if (!isBlank(norm.marquee_card_no)) {
+        const cleanedCard = String(norm.marquee_card_no).replace(/^#/, '').trim();
+        const parsedCard = Number(cleanedCard);
+        if (!isMarquee) {
+          errors.push(
+            `Invalid marquee assignment: Marquee Card No '${norm.marquee_card_no}' requires Is Marquee = YES.`
+          );
+        } else if (!Number.isInteger(parsedCard) || parsedCard < 1 || parsedCard > 999) {
+          errors.push(`marquee_card_no '${norm.marquee_card_no}' must be a positive whole number.`);
+        } else {
+          const cardScopeKey = `${resolvedCategory.trim().toUpperCase()}:${parsedCard}`;
+          if (existingMarqueeCardKeys.has(cardScopeKey) || seenMarqueeCardKeysInFile.has(cardScopeKey)) {
+            isDuplicate = true;
+            errors.push(
+              `Duplicate Marquee Card No '${String(parsedCard).padStart(2, '0')}' in category ${resolvedCategory}.`
+            );
+          } else {
+            marqueeCardNo = parsedCard;
+            seenMarqueeCardKeysInFile.add(cardScopeKey);
+          }
         }
       }
 
@@ -768,6 +830,8 @@ export class ExcelImportService {
           playerCategory: resolvedCategory,
           role: resolvedRole,
           basePrice,
+          isMarquee,
+          marqueeCardNo,
           photoUrl,
           dateOfBirth,
           age,
@@ -903,6 +967,8 @@ export class ExcelImportService {
       { header: 'category', key: 'category', width: 16 },
       { header: 'role', key: 'role', width: 18 },
       { header: 'base_price', key: 'base_price', width: 14 },
+      { header: 'is_marquee', key: 'is_marquee', width: 14 },
+      { header: 'marquee_card_no', key: 'marquee_card_no', width: 18 },
       { header: 'photo_url', key: 'photo_url', width: 32 },
       { header: 'date_of_birth', key: 'date_of_birth', width: 14 },
       { header: 'age', key: 'age', width: 8 },
@@ -950,12 +1016,14 @@ export class ExcelImportService {
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D234B' } };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
 
-    // Sample Row 1: Complete statistics
+    // Sample Row 1: Complete statistics (Regular Player)
     ws.addRow({
       player_name: 'Viraj Deshmukh',
       category: categories[0] || 'LEGENDS',
       role: 'BATSMAN',
       base_price: 2000,
+      is_marquee: 'NO',
+      marquee_card_no: '',
       photo_url: '',
       date_of_birth: '1991-05-14',
       age: 35,
@@ -985,10 +1053,21 @@ export class ExcelImportService {
       player_name: 'Aarav Patel (Minimal)',
       category: categories[1] || categories[0] || 'MEN',
       role: 'ALL_ROUNDER',
-      base_price: 1000
+      base_price: 1000,
+      is_marquee: 'NO'
     });
 
-    // Apply number formats & category/role dropdown validations for rows 2..500
+    // Sample Row 3: Marquee Player classification with optional card reference
+    ws.addRow({
+      player_name: 'Rohit Sharma (Marquee Sample)',
+      category: categories[1] || categories[0] || 'MEN',
+      role: 'BATSMAN',
+      base_price: 5000,
+      is_marquee: 'YES',
+      marquee_card_no: '01'
+    });
+
+    // Apply number formats & category/role/marquee dropdown validations for rows 2..200
     ws.getColumn('base_price').numFmt = '#,##0';
     ws.getColumn('batting_average').numFmt = '0.00';
     ws.getColumn('strike_rate').numFmt = '0.00';
@@ -996,19 +1075,47 @@ export class ExcelImportService {
     ws.getColumn('economy').numFmt = '0.00';
     ws.getColumn('overs').numFmt = '0.0';
 
+    const colLetterByKey = (key: string): string | null => {
+      const idx = cols.findIndex((c) => c.key === key);
+      if (idx < 0) return null;
+      let n = idx + 1;
+      let letter = '';
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        letter = String.fromCharCode(65 + rem) + letter;
+        n = Math.floor((n - 1) / 26);
+      }
+      return letter;
+    };
+
+    const catCol = colLetterByKey('category');
+    const roleCol = colLetterByKey('role');
+    const marqueeCol = colLetterByKey('is_marquee');
     const catFormula = `"${categories.join(',')}"`;
     const roleFormula = '"BATSMAN,BOWLER,ALL_ROUNDER,WICKET_KEEPER"';
+    const marqueeFormula = '"YES,NO"';
     for (let r = 2; r <= 200; r++) {
-      ws.getCell(`B${r}`).dataValidation = {
-        type: 'list',
-        allowBlank: false,
-        formulae: [catFormula]
-      };
-      ws.getCell(`C${r}`).dataValidation = {
-        type: 'list',
-        allowBlank: false,
-        formulae: [roleFormula]
-      };
+      if (catCol) {
+        ws.getCell(`${catCol}${r}`).dataValidation = {
+          type: 'list',
+          allowBlank: false,
+          formulae: [catFormula]
+        };
+      }
+      if (roleCol) {
+        ws.getCell(`${roleCol}${r}`).dataValidation = {
+          type: 'list',
+          allowBlank: false,
+          formulae: [roleFormula]
+        };
+      }
+      if (marqueeCol) {
+        ws.getCell(`${marqueeCol}${r}`).dataValidation = {
+          type: 'list',
+          allowBlank: true,
+          formulae: [marqueeFormula]
+        };
+      }
     }
 
     const instr = workbook.addWorksheet('Instructions');
@@ -1025,6 +1132,8 @@ export class ExcelImportService {
       ['category', 'REQUIRED', `Allowed values: ${categories.join(', ')} (case-insensitive).`],
       ['role', 'REQUIRED', 'Allowed values: BATSMAN, BOWLER, ALL_ROUNDER, WICKET_KEEPER (case-insensitive).'],
       ['base_price', 'REQUIRED', 'Non-negative integer base price in INR (e.g., 1000).'],
+      ['is_marquee', 'OPTIONAL', 'YES or NO (or blank). YES classifies player as MARQUEE (excluded from regular auction pool, eligible for Mystery Marquee Draft). NO or blank classifies player as REGULAR.'],
+      ['marquee_card_no', 'OPTIONAL', 'Optional positive card assignment reference (e.g., 01) for Marquee players ONLY. Must be unique per category; cannot be set when is_marquee is NO or blank.'],
       ['photo_url, age, city, batting_style, bowling_style, date_of_birth, previous_team, notes', 'OPTIONAL', 'Leave blank if unavailable. Empty cells are ignored without errors.'],
       ['Batting Stats (matches..sixes)', 'OPTIONAL', 'Leave blank when unavailable! AuctionOS NEVER converts blank cells to 0 and hides unavailable stats on showcase.'],
       ['Bowling Stats (wickets..five_wicket_hauls)', 'OPTIONAL', 'Leave blank when unavailable. Numeric fields validate only when non-blank.'],

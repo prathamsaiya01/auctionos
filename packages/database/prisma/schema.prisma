@@ -125,6 +125,24 @@ enum NotificationStatus {
   FAILED
 }
 
+enum MarqueeDraftStatus {
+  NOT_CONFIGURED
+  CONFIGURATION_IN_PROGRESS
+  CONFIGURATION_LOCKED
+  ORDER_DRAWN
+  SELECTION_IN_PROGRESS
+  READY_FOR_REVEAL
+  REVEAL_IN_PROGRESS
+  REVEALED
+  COMPLETED
+}
+
+enum MarqueeCardStatus {
+  AVAILABLE
+  SELECTED
+  REVEALED
+}
+
 // -------------------------------------------------------------
 // CORE ENTITIES
 // -------------------------------------------------------------
@@ -156,6 +174,7 @@ model User {
   invitationsSent        OwnerInvitation[]        @relation("SentInvitations")
   notifications          Notification[]
   shortlists             AuctionShortlist[]
+  marqueeAuditLogs       MarqueeDraftAuditLog[]
 
   @@index([email])
   @@index([role])
@@ -251,6 +270,7 @@ model Tournament {
   notifications      Notification[]
   chatMessages       TournamentChatMessage[]
   chatMutes          TournamentChatMute[]
+  marqueeDrafts      MarqueeDraft[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -266,6 +286,7 @@ model TournamentSettings {
   purseMode              String     @default("UNIVERSAL") // UNIVERSAL, INDIVIDUAL, IMPORTED
   minSquadLimit          Int        @default(11)
   maxSquadLimit          Int        @default(15)
+  minBasePrice           BigInt?
   categoryLimitsJson     Json?
   categoriesConfigJson   Json?
   bidIncrementRulesJson  Json?
@@ -367,8 +388,12 @@ model Team {
   invitations     OwnerInvitation[]
   bids            Bid[]
   purchases       Purchase[]
-  purseLedgers    PurseLedger[]
-  shortlists      AuctionShortlist[]
+  purseLedgers           PurseLedger[]
+  shortlists             AuctionShortlist[]
+  marqueeTurnDrafts      MarqueeDraft[]          @relation("MarqueeCurrentTurnTeam")
+  marqueeSelectedCards   MarqueeDraftCard[]      @relation("MarqueeSelectedTeam")
+  marqueeSelectionOrders MarqueeSelectionOrder[]
+  marqueeAllocations     MarqueeAllocation[]
 
   @@index([tournamentId])
 }
@@ -444,21 +469,27 @@ model Player {
   isVerified       Boolean                   @default(false)
   verifiedAt       DateTime?
   isActive         Boolean                   @default(true)
+  isMarquee        Boolean                   @default(false)
+  marqueeCardNo    Int?
+  allocationStatus String                    @default("AVAILABLE") // AVAILABLE, MARQUEE_ALLOCATED, SOLD
   updatedById      String?
   createdAt        DateTime                  @default(now())
   updatedAt        DateTime                  @updatedAt
 
-  tournament       Tournament                @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  stats            PlayerStatistics?
-  consents         PlayerNotificationConsent?
-  lots             AuctionLot[]
-  purchases        Purchase[]
-  shortlists       AuctionShortlist[]
-  notifications    Notification[]
+  tournament         Tournament                @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  stats              PlayerStatistics?
+  consents           PlayerNotificationConsent?
+  lots               AuctionLot[]
+  purchases          Purchase[]
+  shortlists         AuctionShortlist[]
+  notifications      Notification[]
+  marqueeCards       MarqueeDraftCard[]
+  marqueeAllocations MarqueeAllocation[]
 
   @@unique([tournamentId, playerNumber])
   @@index([tournamentId])
   @@index([tournamentId, isActive])
+  @@index([tournamentId, isMarquee])
   @@index([role])
 }
 
@@ -529,6 +560,9 @@ model Auction {
   isPaused                  Boolean       @default(false)
   sequenceLocked            Boolean       @default(false)
   randomizedAt              DateTime?
+  soldAudioCursorSeconds    Float         @default(0)
+  soldAudioDurationSeconds  Float         @default(157)
+  soldAudioPlayCount        Int           @default(0)
   startedAt                 DateTime?
   endedAt                   DateTime?
   createdAt                 DateTime      @default(now())
@@ -552,6 +586,7 @@ model AuctionRule {
   tiersJson            Json?         // Custom tier config
   minSquadLimit        Int           @default(11)
   maxSquadLimit        Int           @default(15)
+  minBasePrice         BigInt?
 
   auction              Auction       @relation(fields: [auctionId], references: [id], onDelete: Cascade)
 }
@@ -603,10 +638,11 @@ model Bid {
 
 model Purchase {
   id                String       @id @default(uuid())
-  lotId             String
+  lotId             String?
   teamId            String
   playerId          String
   purchasePrice     BigInt
+  acquisitionType   String       @default("AUCTION") // AUCTION, MARQUEE_DRAFT
   soldAt            DateTime     @default(now())
   isReversed        Boolean      @default(false)
   reversedAt        DateTime?
@@ -617,10 +653,11 @@ model Purchase {
   posterGeneratedAt DateTime?
   posterError       String?
 
-  lot             AuctionLot   @relation(fields: [lotId], references: [id], onDelete: Cascade)
-  team            Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  player          Player       @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  purseLedger     PurseLedger?
+  lot               AuctionLot?        @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  team              Team               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player            Player             @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  purseLedger       PurseLedger?
+  marqueeAllocation MarqueeAllocation?
 
   @@index([lotId])
   @@index([teamId])
@@ -846,4 +883,139 @@ model TournamentChatMute {
   @@index([tournamentId, isActive])
   @@index([tournamentId, targetGuestSessionId])
   @@index([tournamentId, targetUserId])
+}
+
+// -------------------------------------------------------------
+// MYSTERY MARQUEE PLAYER DRAFT
+// -------------------------------------------------------------
+
+model MarqueeDraft {
+  id                     String             @id @default(uuid())
+  tournamentId           String
+  categoryKey            String             // e.g. "MEN", "WOMEN"
+  categoryLabel          String             // e.g. "Men's", "Women's"
+  status                 MarqueeDraftStatus @default(NOT_CONFIGURED)
+  version                Int                @default(1)
+  cardBackImageUrl       String?
+  cardFrontImageUrl      String?
+  ceremonyBgImageUrl     String?
+  allocationFee          BigInt             @default(0)
+  isPublicVisible        Boolean            @default(false)
+  participatingTeamIds   Json?
+  participatingTeamCount Int                @default(0)
+  currentTurnPosition    Int?
+  currentTurnTeamId      String?
+  configLockedAt         DateTime?
+  configLockedById       String?
+  orderDrawnAt           DateTime?
+  orderDrawnById         String?
+  selectionStartedAt     DateTime?
+  revealStartedAt        DateTime?
+  revealedAt             DateTime?
+  revealedById           String?
+  completedAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  tournament             Tournament              @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  currentTurnTeam        Team?                   @relation("MarqueeCurrentTurnTeam", fields: [currentTurnTeamId], references: [id], onDelete: SetNull)
+  cards                  MarqueeDraftCard[]
+  selectionOrders        MarqueeSelectionOrder[]
+  allocations            MarqueeAllocation[]
+  auditLogs              MarqueeDraftAuditLog[]
+
+  @@unique([tournamentId, categoryKey])
+  @@index([tournamentId])
+  @@index([status])
+}
+
+model MarqueeDraftCard {
+  id                String            @id @default(uuid())
+  draftId           String
+  cardNumber        Int
+  playerId          String?
+  status            MarqueeCardStatus @default(AVAILABLE)
+  selectedByTeamId  String?
+  selectedByUserId  String?
+  selectionPosition Int?
+  allocationMethod  String            @default("OWNER") // OWNER, MANUAL
+  allocatedByUserId String?
+  allocationReason  String?
+  selectedAt        DateTime?
+  revealedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  draft             MarqueeDraft       @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  player            Player?            @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  selectedByTeam    Team?              @relation("MarqueeSelectedTeam", fields: [selectedByTeamId], references: [id], onDelete: SetNull)
+  allocations       MarqueeAllocation[]
+
+  @@unique([draftId, cardNumber])
+  @@unique([draftId, playerId])
+  @@unique([draftId, selectedByTeamId])
+  @@index([draftId, status])
+}
+
+model MarqueeSelectionOrder {
+  id          String       @id @default(uuid())
+  draftId     String
+  teamId      String
+  position    Int
+  hasSelected Boolean      @default(false)
+  isSkipped   Boolean      @default(false)
+  selectedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  draft       MarqueeDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([draftId, position])
+  @@unique([draftId, teamId])
+  @@index([draftId, position])
+}
+
+model MarqueeAllocation {
+  id                String    @id @default(uuid())
+  draftId           String
+  cardId            String
+  teamId            String
+  playerId          String
+  selectionPosition Int?
+  allocationFee     BigInt    @default(0)
+  allocationMethod  String    @default("OWNER") // OWNER, MANUAL
+  allocatedByUserId String?
+  allocationReason  String?
+  status            String    @default("MARQUEE_ALLOCATED") // MARQUEE_ALLOCATED, CORRECTED_REVERSED
+  purchaseId        String?   @unique
+  allocatedAt       DateTime  @default(now())
+  correctedAt       DateTime?
+  correctedById     String?
+  correctionReason  String?
+
+  draft             MarqueeDraft     @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  card              MarqueeDraftCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  team              Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player            Player           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  purchase          Purchase?        @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+
+  @@index([draftId])
+  @@index([cardId])
+  @@index([teamId])
+  @@index([playerId])
+}
+
+model MarqueeDraftAuditLog {
+  id        String       @id @default(uuid())
+  draftId   String
+  actorId   String?
+  action    String
+  details   Json?
+  reason    String?
+  createdAt DateTime     @default(now())
+
+  draft     MarqueeDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  actor     User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([draftId, createdAt])
 }

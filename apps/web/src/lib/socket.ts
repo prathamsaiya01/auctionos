@@ -1,6 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-
-const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:4000';
+import { getRuntimeSocketUrl } from './runtimeUrls';
 
 let socket: Socket | null = null;
 let activeToken: string | null = null;
@@ -24,7 +23,7 @@ export function getSocket(token?: string, teamId?: string): Socket {
   if (!socket) {
     activeToken = savedToken;
     activeTeamId = normalizedTeamId;
-    socket = io(SOCKET_URL, {
+    socket = io(getRuntimeSocketUrl(), {
       auth: {
         token: savedToken,
         teamId: teamId || undefined

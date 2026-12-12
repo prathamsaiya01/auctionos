@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "bootstrap:staging": "node dist/scripts/bootstrapStagingAdmin.js",
+    "gokul:import": "node dist/scripts/gokulCupImport.js"
   },
   "dependencies": {
     "@auctionos/auction-engine": "*",

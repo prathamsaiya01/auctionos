@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 import ExcelJS from 'exceljs';
 import {
   AuctionMode,
@@ -8,6 +9,9 @@ import {
   TournamentStatus,
   prisma
 } from '@auctionos/database';
+
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 export interface GokulParsedPlayer {
   rowNumber: number;
@@ -380,7 +384,133 @@ const KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES = [
   'AuctionOS Stress Test 01 (Copy)'
 ];
 
-export async function replaceTestWithGokulCup(workbookPath: string) {
+export interface GokulImportOptions {
+  adminEmail?: string;
+  orgSlug?: string;
+  skipTestCleanup?: boolean;
+}
+
+const HOST_ALLOWED_ROLES = ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'];
+
+const CREATOR_PERMISSIONS = {
+  canConfigure: true,
+  canManageTeams: true,
+  canManagePlayers: true,
+  canRunAuction: true,
+  canAdjustPurse: true,
+  canManageOwners: true
+};
+
+export async function resolveHostAdminAndOrganization(options: GokulImportOptions = {}) {
+  const requestedEmail = (
+    options.adminEmail ??
+    process.env.BOOTSTRAP_ADMIN_EMAIL ??
+    process.env.GOKUL_HOST_EMAIL ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+
+  const requestedOrgSlug = (
+    options.orgSlug ??
+    process.env.BOOTSTRAP_ORG_SLUG ??
+    process.env.GOKUL_ORG_SLUG ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+
+  let hostUser = requestedEmail
+    ? await prisma.user.findFirst({
+        where: { email: { equals: requestedEmail, mode: 'insensitive' } },
+        include: { orgMemberships: { include: { organization: true }, take: 1 } }
+      })
+    : (await prisma.user.findFirst({
+        where: { email: 'admin@auctionos.com', isActive: true },
+        include: { orgMemberships: { include: { organization: true }, take: 1 } }
+      })) ||
+      (await prisma.user.findFirst({
+        where: {
+          role: { in: HOST_ALLOWED_ROLES as any },
+          isActive: true,
+          orgMemberships: { some: {} }
+        },
+        include: { orgMemberships: { include: { organization: true }, take: 1 } },
+        orderBy: { createdAt: 'asc' }
+      })) ||
+      (await prisma.user.findFirst({
+        where: { role: { in: HOST_ALLOWED_ROLES as any }, isActive: true },
+        include: { orgMemberships: { include: { organization: true }, take: 1 } },
+        orderBy: { createdAt: 'asc' }
+      }));
+
+  if (!hostUser) {
+    if (requestedEmail) {
+      throw new Error(
+        `Host Admin user "${requestedEmail}" was not found. Bootstrap the initial Host Admin first (e.g. npm run bootstrap:staging --workspace=@auctionos/api).`
+      );
+    }
+    throw new Error(
+      'No active Host Admin user found in the database. Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD and run staging bootstrap first.'
+    );
+  }
+
+  if (!hostUser.isActive) {
+    throw new Error(`Host Admin user "${hostUser.email}" is deactivated (isActive=false).`);
+  }
+
+  if (!HOST_ALLOWED_ROLES.includes(hostUser.role)) {
+    throw new Error(
+      `User "${hostUser.email}" has role "${hostUser.role}" which is not permitted to host Gokul Cup tournaments.`
+    );
+  }
+
+  let org = requestedOrgSlug
+    ? await prisma.organization.findUnique({ where: { slug: requestedOrgSlug } })
+    : hostUser.orgMemberships[0]?.organization ||
+      (await prisma.organization.findFirst({ where: { slug: 'apex-cricket-league' } })) ||
+      (await prisma.organization.findFirst({ orderBy: { createdAt: 'asc' } }));
+
+  if (!org) {
+    if (requestedOrgSlug) {
+      throw new Error(
+        `Organization "${requestedOrgSlug}" was not found. Run staging bootstrap to create the organization and owner membership first.`
+      );
+    }
+    throw new Error(
+      'No organization found in the database. Run staging bootstrap (bootstrapStagingAdmin) before importing Gokul Cup data.'
+    );
+  }
+
+  if (requestedOrgSlug && hostUser.role !== 'SUPER_ADMIN') {
+    const member = await prisma.organizationMembership.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: org.id,
+          userId: hostUser.id
+        }
+      }
+    });
+    if (!member) {
+      throw new Error(
+        `Host Admin "${hostUser.email}" does not have membership in organization "${org.slug}". Re-run staging bootstrap to link membership.`
+      );
+    }
+  }
+
+  return { hostUser, org };
+}
+
+export async function replaceTestWithGokulCup(
+  workbookPath: string,
+  options: GokulImportOptions = {}
+) {
+  if (!fs.existsSync(workbookPath)) {
+    throw new Error(
+      `Gokul Cup workbook file not found at "${workbookPath}". Pass --file <path> or set GOKUL_IMPORT_FILE.`
+    );
+  }
+
   const parsed = await parseGokulWorkbook(workbookPath, {
     LEGENDS: 2000,
     MEN: 2000,
@@ -397,31 +527,21 @@ export async function replaceTestWithGokulCup(workbookPath: string) {
     throw new Error(`Unexpected parsed player counts: ${JSON.stringify(parsed.counts)}`);
   }
 
-  const org = await prisma.organization.findFirst({
-    where: { slug: 'apex-cricket-league' }
-  }) || await prisma.organization.findFirst({ orderBy: { createdAt: 'asc' } });
-
-  const hostUser = await prisma.user.findFirst({
-    where: { email: 'admin@auctionos.com' }
-  }) || await prisma.user.findFirst({
-    where: { role: { in: ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'] } }
-  });
-
-  if (!org || !hostUser) {
-    throw new Error('Could not resolve host admin user or organization.');
-  }
+  const { hostUser, org } = await resolveHostAdminAndOrganization(options);
 
   const result = await prisma.$transaction(async (tx) => {
-    const testTournaments = await tx.tournament.findMany({
-      where: {
-        OR: [
-          { slug: { in: KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES } },
-          { name: { in: KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES } },
-          { name: { contains: 'Stress Test', mode: 'insensitive' } }
-        ]
-      },
-      select: { id: true, name: true, slug: true }
-    });
+    const testTournaments = options.skipTestCleanup
+      ? []
+      : await tx.tournament.findMany({
+          where: {
+            OR: [
+              { slug: { in: KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES } },
+              { name: { in: KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES } },
+              { name: { contains: 'Stress Test', mode: 'insensitive' } }
+            ]
+          },
+          select: { id: true, name: true, slug: true }
+        });
 
     const removedTestTournaments = testTournaments.map((t) => ({ id: t.id, name: t.name }));
     const testIds = testTournaments.map((t) => t.id);
@@ -440,7 +560,7 @@ export async function replaceTestWithGokulCup(workbookPath: string) {
 
     // Create or reuse Parent Event Series: GOKUL CUP — SEASON 2
     const parentSeries = await tx.tournament.upsert({
-      where: { organizationId_slug: { organizationId: org.id, slug: 'gokul-cup-season-2' } },
+        where: { organizationId_slug: { organizationId: org.id, slug: 'gokul-cup-season-2' } },
       update: {
         name: 'GOKUL CUP — SEASON 2',
         description: 'Official Gokul Cup Season 2 Multi-Category Cricket Auction featuring Legends, Men & Women.',
@@ -476,6 +596,18 @@ export async function replaceTestWithGokulCup(workbookPath: string) {
             ]
           }
         }
+      }
+    });
+
+    await tx.tournamentMember.upsert({
+      where: { tournamentId_userId: { tournamentId: parentSeries.id, userId: hostUser.id } },
+      update: { isActive: true },
+      create: {
+        tournamentId: parentSeries.id,
+        userId: hostUser.id,
+        role: 'CREATOR',
+        permissionsJson: CREATOR_PERMISSIONS,
+        isActive: true
       }
     });
 
@@ -548,6 +680,18 @@ export async function replaceTestWithGokulCup(workbookPath: string) {
         }
       });
 
+      await tx.tournamentMember.upsert({
+        where: { tournamentId_userId: { tournamentId: tournament.id, userId: hostUser.id } },
+        update: { isActive: true },
+        create: {
+          tournamentId: tournament.id,
+          userId: hostUser.id,
+          role: 'CREATOR',
+          permissionsJson: CREATOR_PERMISSIONS,
+          isActive: true
+        }
+      });
+
       let primaryAuction = await tx.auction.findFirst({
         where: { tournamentId: tournament.id },
         orderBy: { createdAt: 'asc' }
@@ -593,25 +737,58 @@ export async function replaceTestWithGokulCup(workbookPath: string) {
   return { parsed, result };
 }
 
+function resolveCliWorkbookPath(argv: string[]): string {
+  const eqArg = argv.find((a) => a.startsWith('--file='));
+  const fileFlagIdx = argv.indexOf('--file');
+  const flagPath = eqArg
+    ? eqArg.slice('--file='.length)
+    : fileFlagIdx !== -1 && argv[fileFlagIdx + 1]
+    ? argv[fileFlagIdx + 1]
+    : undefined;
+  const positionalXlsx = argv.find((a) => !a.startsWith('--') && a.toLowerCase().endsWith('.xlsx'));
+  const envPath = process.env.GOKUL_IMPORT_FILE;
+
+  const candidate = flagPath || positionalXlsx || envPath;
+  if (candidate) {
+    const resolved = path.resolve(process.cwd(), candidate);
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`Workbook file not found at "${resolved}".`);
+    }
+    return resolved;
+  }
+
+  const localCandidates = [
+    path.resolve(process.cwd(), 'AuctionOS_Player_Import_Template_(2).xlsx'),
+    path.resolve(process.cwd(), 'AuctionOS_Player_Import_Template.xlsx'),
+    'C:/Users/prath/.gemini/antigravity/brain/c3fa934e-bcb2-4242-adab-0e557700ae99/.user_uploaded/media_1797055778218_2c9e23ce.xlsx'
+  ];
+  const found = localCandidates.find((c) => fs.existsSync(c));
+  if (!found) {
+    throw new Error(
+      'No Gokul Cup workbook path specified or found. Pass --file /path/to/AuctionOS_Player_Import_Template.xlsx or set GOKUL_IMPORT_FILE.'
+    );
+  }
+  return found;
+}
+
 if (require.main === module) {
   const mode = process.argv.includes('--apply') ? 'APPLY' : 'DRY_RUN';
-  const defaultPath = path.resolve(
-    process.cwd(),
-    process.argv.find((a) => a.endsWith('.xlsx')) ||
-      'C:/Users/prath/.gemini/antigravity/brain/c3fa934e-bcb2-4242-adab-0e557700ae99/.user_uploaded/media_1797055778218_2c9e23ce.xlsx'
-  );
 
   (async () => {
     try {
+      const workbookPath = resolveCliWorkbookPath(process.argv.slice(2));
       if (mode === 'DRY_RUN') {
-        const parsed = await parseGokulWorkbook(defaultPath);
+        const parsed = await parseGokulWorkbook(workbookPath);
         console.log('DRY RUN COUNTS:', parsed.counts);
         console.log('EXCLUDED COUNT:', parsed.excludedPlayers.length);
       } else {
-        const { parsed, result } = await replaceTestWithGokulCup(defaultPath);
+        const { parsed, result } = await replaceTestWithGokulCup(workbookPath);
         console.log('APPLIED CLEANUP & GOKUL CUP IMPORT:');
         console.log(JSON.stringify({ counts: parsed.counts, ...result }, null, 2));
       }
+    } catch (err: any) {
+      console.error(`GOKUL CUP IMPORT FAILED: ${err?.message || err}`);
+      process.exitCode = 1;
     } finally {
       await prisma.$disconnect();
     }

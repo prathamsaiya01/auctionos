@@ -360,6 +360,18 @@ export default function AuctioneerConsolePage() {
     refetchInterval: 3000
   });
 
+  // Host-only full player record for private auctioneer/additional notes during live lot
+  const { data: hostCurrentPlayer } = useQuery({
+    queryKey: ['host-current-player', snapshot?.currentLot?.player?.id],
+    queryFn: async () => {
+      const pid = snapshot?.currentLot?.player?.id;
+      if (!pid) return null;
+      const res: any = await api.get(`/players/${pid}`);
+      return res.data || null;
+    },
+    enabled: !!snapshot?.currentLot?.player?.id
+  });
+
   // Set default selected team if none is selected
   useEffect(() => {
     if (snapshot?.teams && snapshot.teams.length > 0 && !selectedTeamId) {
@@ -1502,7 +1514,7 @@ export default function AuctioneerConsolePage() {
                         Matches
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.matches ?? 42}
+                        {player.stats?.matches ?? '—'}
                       </span>
                     </div>
 
@@ -1511,7 +1523,7 @@ export default function AuctioneerConsolePage() {
                         Runs
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {(player.stats?.runs ?? 1286).toLocaleString()}
+                        {player.stats?.runs != null ? player.stats.runs.toLocaleString() : '—'}
                       </span>
                     </div>
 
@@ -1520,7 +1532,7 @@ export default function AuctioneerConsolePage() {
                         Wickets
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.wickets ?? 38}
+                        {player.stats?.wickets ?? '—'}
                       </span>
                     </div>
 
@@ -1529,7 +1541,7 @@ export default function AuctioneerConsolePage() {
                         Average
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.battingAverage ?? '34.76'}
+                        {player.stats?.battingAverage ?? '—'}
                       </span>
                     </div>
 
@@ -1538,7 +1550,7 @@ export default function AuctioneerConsolePage() {
                         Strike Rate
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.strikeRate ?? '142.3'}
+                        {player.stats?.strikeRate ?? '—'}
                       </span>
                     </div>
 
@@ -1547,10 +1559,43 @@ export default function AuctioneerConsolePage() {
                         Economy
                       </span>
                       <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.economy ?? '7.98'}
+                        {player.stats?.economy ?? '—'}
                       </span>
                     </div>
                   </div>
+
+                  {/* Host-Only Live Auctioneer Cues & Notes */}
+                  {(hostCurrentPlayer?.stats?.auctioneerNotes ||
+                    hostCurrentPlayer?.stats?.additionalNotes ||
+                    hostCurrentPlayer?.internalAdminNotes ||
+                    hostCurrentPlayer?.stats?.achievements ||
+                    hostCurrentPlayer?.stats?.awards) && (
+                    <div className="bg-amber-50/90 border border-amber-300/80 rounded-xl p-2.5 text-left space-y-1">
+                      <div className="text-[9px] font-black uppercase tracking-wider text-amber-900">
+                        Host Cues &amp; Private Notes
+                      </div>
+                      {hostCurrentPlayer.stats?.auctioneerNotes && (
+                        <p className="text-[11px] font-semibold text-royal-brown leading-snug">
+                          Cue: {hostCurrentPlayer.stats.auctioneerNotes}
+                        </p>
+                      )}
+                      {hostCurrentPlayer.stats?.additionalNotes && (
+                        <p className="text-[11px] text-[#5C3016] leading-snug">
+                          Notes: {hostCurrentPlayer.stats.additionalNotes}
+                        </p>
+                      )}
+                      {hostCurrentPlayer.internalAdminNotes && (
+                        <p className="text-[11px] text-rose-800 leading-snug">
+                          Internal: {hostCurrentPlayer.internalAdminNotes}
+                        </p>
+                      )}
+                      {(hostCurrentPlayer.stats?.awards || hostCurrentPlayer.stats?.achievements) && (
+                        <p className="text-[11px] text-emerald-900 leading-snug">
+                          Honors: {hostCurrentPlayer.stats?.awards || hostCurrentPlayer.stats?.achievements}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="h-full flex flex-col items-center justify-center text-center p-6 min-h-[260px]">

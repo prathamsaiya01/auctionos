@@ -1280,206 +1280,19 @@ export class MarqueeDraftService {
   }
 
   /**
-   * FRANCHISE OWNER: Strict turn-based mystery card selection.
-   * Atomic DB row locking prevents concurrent selections, duplicate picks, and out-of-turn requests.
+   * DEPRECATED FOR OWNERS: Franchise owners have view-only access for the Marquee Player Draft.
+   * All hidden Marquee Jersey Card selections and assignments are exclusively Host-controlled
+   * via `manualAllocateCard`.
    */
-  static async selectCard(params: {
+  static async selectCard(_params: {
     draftId: string;
     cardId: string;
     actorUserId: string;
   }) {
-    const txRes = await prisma.$transaction(async (tx) => {
-      // Lock draft & target card rows to serialize concurrent selection requests
-      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
-      await tx.$queryRaw`SELECT id FROM "MarqueeDraftCard" WHERE id = ${params.cardId} FOR UPDATE`;
-
-      const draft = await tx.marqueeDraft.findUnique({
-        where: { id: params.draftId },
-        include: {
-          cards: { orderBy: { cardNumber: 'asc' } },
-          selectionOrders: {
-            include: { team: { select: { id: true, name: true, abbreviation: true, logoUrl: true, color: true } } },
-            orderBy: { position: 'asc' }
-          }
-        }
-      });
-
-      if (!draft) {
-        throw httpError(404, 'Marquee draft not found.');
-      }
-
-      if (draft.status !== 'SELECTION_IN_PROGRESS') {
-        throw httpError(
-          409,
-          draft.status === 'READY_FOR_REVEAL' || draft.status === 'REVEALED' || draft.status === 'COMPLETED'
-            ? 'All mystery cards have already been selected.'
-            : `Selection is not currently active (status: ${draft.status}).`
-        );
-      }
-
-      if (!draft.currentTurnTeamId || !draft.currentTurnPosition) {
-        throw httpError(409, 'No active franchise turn is currently set.');
-      }
-
-      const activeOrder = draft.selectionOrders.find(
-        (o) => o.teamId === draft.currentTurnTeamId && !o.hasSelected && !o.isSkipped
-      );
-      if (!activeOrder) {
-        throw httpError(409, 'Active selection order entry is invalid or already completed.');
-      }
-
-      // Enforce strict franchise-owner membership for ONLY the active turn team
-      const membership = await tx.teamMembership.findFirst({
-        where: {
-          userId: params.actorUserId,
-          teamId: draft.currentTurnTeamId,
-          status: 'APPROVED'
-        },
-        select: { id: true, teamId: true }
-      });
-
-      if (!membership) {
-        // Provide informative 403 error if user owns a different franchise in this draft
-        const otherMembership = await tx.teamMembership.findFirst({
-          where: {
-            userId: params.actorUserId,
-            status: 'APPROVED',
-            team: { tournamentId: draft.tournamentId }
-          },
-          select: { team: { select: { name: true } } }
-        });
-
-        if (otherMembership) {
-          throw httpError(
-            403,
-            `Out of turn: It is currently ${activeOrder.team.name}'s turn (Position #${activeOrder.position}), not ${otherMembership.team.name}'s turn.`
-          );
-        }
-        throw httpError(403, 'Forbidden: You are not an approved owner for the franchise whose turn is active.');
-      }
-
-      // Ensure this franchise has not already selected a card
-      const alreadyPicked = draft.cards.find((c) => c.selectedByTeamId === draft.currentTurnTeamId);
-      if (alreadyPicked) {
-        throw httpError(409, `${activeOrder.team.name} has already confirmed a mystery card selection.`);
-      }
-
-      const card = draft.cards.find((c) => c.id === params.cardId);
-      if (!card) {
-        throw httpError(404, 'Mystery card not found in this draft.');
-      }
-      if (card.status !== 'AVAILABLE' || card.selectedByTeamId !== null) {
-        throw httpError(409, `Mystery Card #${card.cardNumber} has already been selected.`);
-      }
-
-      const now = new Date();
-
-      await tx.marqueeDraftCard.update({
-        where: { id: card.id },
-        data: {
-          status: 'SELECTED',
-          selectedByTeamId: activeOrder.teamId,
-          selectedByUserId: params.actorUserId,
-          selectionPosition: activeOrder.position,
-          selectedAt: now
-        }
-      });
-
-      await tx.marqueeSelectionOrder.update({
-        where: { id: activeOrder.id },
-        data: {
-          hasSelected: true,
-          selectedAt: now
-        }
-      });
-
-      const remainingOrders = draft.selectionOrders.filter(
-        (o) => o.id !== activeOrder.id && !o.hasSelected && !o.isSkipped
-      );
-      const nextOrder = remainingOrders[0] || null;
-
-      await tx.marqueeDraft.update({
-        where: { id: draft.id },
-        data: {
-          currentTurnPosition: nextOrder ? nextOrder.position : null,
-          currentTurnTeamId: nextOrder ? nextOrder.teamId : null,
-          status: nextOrder ? 'SELECTION_IN_PROGRESS' : 'READY_FOR_REVEAL',
-          version: { increment: 1 }
-        }
-      });
-
-      // NEVER log playerId in selection audit log details before reveal
-      await tx.marqueeDraftAuditLog.create({
-        data: {
-          draftId: draft.id,
-          actorId: params.actorUserId,
-          action: 'CARD_SELECTED',
-          details: {
-            cardId: card.id,
-            cardNumber: card.cardNumber,
-            teamId: activeOrder.teamId,
-            teamName: activeOrder.team.name,
-            selectionPosition: activeOrder.position,
-            nextTurnTeamId: nextOrder?.teamId || null,
-            nextTurnPosition: nextOrder?.position || null
-          }
-        }
-      });
-
-      return {
-        tournamentId: draft.tournamentId,
-        categoryKey: draft.categoryKey,
-        draftId: draft.id,
-        cardId: card.id,
-        cardNumber: card.cardNumber,
-        team: activeOrder.team,
-        selectionPosition: activeOrder.position,
-        nextOrder,
-        allCompleted: !nextOrder
-      };
-    });
-
-    const publicSnap = await MarqueeDraftService.broadcastPublicState(
-      txRes.tournamentId,
-      txRes.categoryKey
+    throw httpError(
+      403,
+      'Franchise owners have view-only access. Only the Tournament Host may manually select and assign Marquee Jersey Cards on behalf of franchises.'
     );
-    const rooms = MarqueeDraftService.getRooms(txRes.tournamentId, txRes.categoryKey);
-
-    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_CARD_SELECTED, {
-      draftId: txRes.draftId,
-      cardId: txRes.cardId,
-      cardNumber: txRes.cardNumber,
-      teamId: txRes.team.id,
-      team: txRes.team,
-      selectionPosition: txRes.selectionPosition
-    });
-
-    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_SELECTION_COMPLETED, {
-      draftId: txRes.draftId,
-      teamId: txRes.team.id,
-      team: txRes.team,
-      cardNumber: txRes.cardNumber,
-      selectionPosition: txRes.selectionPosition
-    });
-
-    if (txRes.allCompleted) {
-      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_ALL_SELECTIONS_COMPLETED, {
-        draftId: txRes.draftId,
-        tournamentId: txRes.tournamentId,
-        categoryKey: txRes.categoryKey
-      });
-    } else if (txRes.nextOrder) {
-      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_TURN_ACTIVATED, {
-        draftId: txRes.draftId,
-        tournamentId: txRes.tournamentId,
-        categoryKey: txRes.categoryKey,
-        position: txRes.nextOrder.position,
-        teamId: txRes.nextOrder.teamId,
-        team: txRes.nextOrder.team
-      });
-    }
-
-    return publicSnap;
   }
 
   /**
@@ -1700,6 +1513,170 @@ export class MarqueeDraftService {
         position: txRes.nextOrder.position,
         teamId: txRes.nextOrder.teamId,
         team: txRes.nextOrder.team
+      });
+    }
+
+    return publicSnap;
+  }
+
+  /**
+   * HOST: Undo the most recent pre-reveal Marquee card selection.
+   * Restores the card to AVAILABLE, clears the franchise's pick status, restores turn to that franchise,
+   * reverts READY_FOR_REVEAL -> SELECTION_IN_PROGRESS if needed, and broadcasts synchronized state.
+   */
+  static async undoLastSelection(params: {
+    draftId: string;
+    actorId: string;
+    reason?: string;
+  }) {
+    const cleanReason = String(params.reason || '').trim();
+
+    const txRes = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
+
+      const draft = await tx.marqueeDraft.findUnique({
+        where: { id: params.draftId },
+        include: {
+          cards: { orderBy: { cardNumber: 'asc' } },
+          selectionOrders: {
+            include: {
+              team: { select: { id: true, name: true, abbreviation: true, logoUrl: true, color: true } }
+            },
+            orderBy: { position: 'asc' }
+          }
+        }
+      });
+
+      if (!draft) {
+        throw httpError(404, 'Marquee draft not found.');
+      }
+
+      if (draft.status !== 'SELECTION_IN_PROGRESS' && draft.status !== 'READY_FOR_REVEAL') {
+        throw httpError(
+          409,
+          `Undo is only allowed before Grand Reveal starts (current status: ${draft.status}).`
+        );
+      }
+
+      const pickedCards = draft.cards.filter(
+        (c) => c.status === 'SELECTED' && c.selectedByTeamId !== null
+      );
+
+      if (pickedCards.length === 0) {
+        throw httpError(409, 'No marquee card selection is available to undo.');
+      }
+
+      // Most recent pick by selectedAt descending, then highest selectionPosition, then cardNumber
+      pickedCards.sort((a, b) => {
+        const tDiff = (b.selectedAt?.getTime() || 0) - (a.selectedAt?.getTime() || 0);
+        if (tDiff !== 0) return tDiff;
+        const pDiff = (b.selectionPosition || 0) - (a.selectionPosition || 0);
+        if (pDiff !== 0) return pDiff;
+        return b.cardNumber - a.cardNumber;
+      });
+
+      const lastCard = pickedCards[0];
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraftCard" WHERE id = ${lastCard.id} FOR UPDATE`;
+
+      const targetOrder = draft.selectionOrders.find(
+        (o) => o.teamId === lastCard.selectedByTeamId
+      );
+
+      await tx.marqueeDraftCard.update({
+        where: { id: lastCard.id },
+        data: {
+          status: 'AVAILABLE',
+          selectedByTeamId: null,
+          selectedByUserId: null,
+          selectionPosition: null,
+          allocationMethod: 'OWNER',
+          allocatedByUserId: null,
+          allocationReason: null,
+          selectedAt: null
+        }
+      });
+
+      if (targetOrder) {
+        await tx.marqueeSelectionOrder.update({
+          where: { id: targetOrder.id },
+          data: {
+            hasSelected: false,
+            selectedAt: null
+          }
+        });
+      }
+
+      // Restore turn to the undone franchise so Host can immediately pick cleanly in order
+      const restoredTeamId = targetOrder?.teamId || lastCard.selectedByTeamId!;
+      const restoredPos = targetOrder?.position || lastCard.selectionPosition || 1;
+
+      await tx.marqueeDraft.update({
+        where: { id: draft.id },
+        data: {
+          status: 'SELECTION_IN_PROGRESS',
+          currentTurnTeamId: restoredTeamId,
+          currentTurnPosition: restoredPos,
+          version: { increment: 1 }
+        }
+      });
+
+      // NEVER log playerId or player identity before Grand Reveal
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorId,
+          action: 'SELECTION_UNDONE',
+          reason: cleanReason || 'Host undid latest marquee card selection',
+          details: {
+            categoryKey: draft.categoryKey,
+            cardId: lastCard.id,
+            cardNumber: lastCard.cardNumber,
+            undoneTeamId: restoredTeamId,
+            undoneTeamName: targetOrder?.team.name || restoredTeamId,
+            restoredPosition: restoredPos,
+            previousStatus: draft.status
+          }
+        }
+      });
+
+      return {
+        tournamentId: draft.tournamentId,
+        categoryKey: draft.categoryKey,
+        draftId: draft.id,
+        cardId: lastCard.id,
+        cardNumber: lastCard.cardNumber,
+        restoredTeamId,
+        restoredPosition: restoredPos,
+        restoredTeam: targetOrder?.team || null
+      };
+    });
+
+    const publicSnap = await MarqueeDraftService.broadcastPublicState(
+      txRes.tournamentId,
+      txRes.categoryKey
+    );
+    const rooms = MarqueeDraftService.getRooms(txRes.tournamentId, txRes.categoryKey);
+
+    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_SELECTION_UNDONE, {
+      draftId: txRes.draftId,
+      cardId: txRes.cardId,
+      cardNumber: txRes.cardNumber,
+      teamId: txRes.restoredTeamId,
+      position: txRes.restoredPosition,
+      team: txRes.restoredTeam
+    });
+    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED, {
+      type: 'SELECTION_UNDONE',
+      draft: publicSnap
+    });
+    if (txRes.restoredTeam) {
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_TURN_ACTIVATED, {
+        draftId: txRes.draftId,
+        tournamentId: txRes.tournamentId,
+        categoryKey: txRes.categoryKey,
+        position: txRes.restoredPosition,
+        teamId: txRes.restoredTeamId,
+        team: txRes.restoredTeam
       });
     }
 

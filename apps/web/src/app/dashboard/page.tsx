@@ -14,6 +14,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/Badge';
+import { PreAuctionPlayerManagementCard } from '@/components/players/PreAuctionPlayerManagementCard';
 import {
   Trophy,
   Users,
@@ -214,6 +215,9 @@ export default function DashboardPage() {
             <MetricCard label="Players" value={totalPlayers} subtitle="Configurable showcase stats" icon={<UserCheck className="w-5 h-5" />} colorTheme="emerald" />
             <MetricCard label="Live Rooms" value={totalAuctions} subtitle="Real-time Socket.IO engines" icon={<Gavel className="w-5 h-5" />} colorTheme="amber" />
           </div>
+
+          {/* Pre-Auction Player Management Card (White Admin Landing Section) */}
+          {!isOwner && <PreAuctionPlayerManagementCard />}
 
           {/* Stage Filter Strip */}
           {actionError && (

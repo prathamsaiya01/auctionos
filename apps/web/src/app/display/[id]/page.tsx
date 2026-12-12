@@ -378,27 +378,27 @@ export default function PublicAuctionDisplayPage() {
               <div className="grid grid-cols-3 gap-2 text-center pt-2">
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">MATCHES</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.matches ?? 42}</span>
+                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.matches ?? '—'}</span>
                 </div>
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">RUNS</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{(player.stats?.runs ?? 1286).toLocaleString()}</span>
+                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.runs != null ? player.stats.runs.toLocaleString() : '—'}</span>
                 </div>
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">WICKETS</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.wickets ?? 38}</span>
+                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.wickets ?? '—'}</span>
                 </div>
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">AVG</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.battingAverage ?? '34.76'}</span>
+                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.battingAverage ?? '—'}</span>
                 </div>
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">STRIKE RATE</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.strikeRate ?? '142.3'}</span>
+                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.strikeRate ?? '—'}</span>
                 </div>
                 <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
                   <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">ECONOMY</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.economy ?? '7.98'}</span>
+                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.economy ?? '—'}</span>
                 </div>
               </div>
             </div>

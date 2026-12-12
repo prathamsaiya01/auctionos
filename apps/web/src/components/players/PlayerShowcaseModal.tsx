@@ -104,12 +104,18 @@ export function getVisibleCustomStatements(
   const narrativeFields: Array<{ key: string; label: string }> = [
     { key: 'playerIntro', label: 'Player Introduction' },
     { key: 'achievements', label: 'Career Achievements' },
+    { key: 'awards', label: 'Awards & Honors' },
     { key: 'strengths', label: 'Key Strengths' },
-    { key: 'experience', label: 'Tournament Experience' },
+    { key: 'specialSkills', label: 'Special Skills' },
+    { key: 'experience', label: 'Experience Summary' },
+    { key: 'tournamentExperience', label: 'Tournament Experience' },
     { key: 'captaincyExperience', label: 'Captaincy Experience' },
     { key: 'fieldingAchievements', label: 'Fielding Highlights' },
     { key: 'wicketkeepingExperience', label: 'Wicketkeeping Experience' },
-    { key: 'auctioneerNotes', label: 'Auctioneer Announcement' }
+    { key: 'preferredBattingPosition', label: 'Preferred Batting Position' },
+    { key: 'preferredBowlingType', label: 'Preferred Bowling Type' },
+    { key: 'auctioneerNotes', label: 'Auctioneer Announcement' },
+    { key: 'additionalNotes', label: 'Additional Notes' }
   ];
 
   narrativeFields.forEach((nf) => {

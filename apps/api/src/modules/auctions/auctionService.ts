@@ -384,9 +384,9 @@ export class AuctionService {
           battingStyle: activeLot.player.battingStyle as any,
           bowlingStyle: activeLot.player.bowlingStyle as any,
           previousTeam: activeLot.player.previousTeam || null,
-          notes: activeLot.player.notes || null,
+          notes: null,
           customFieldsJson: (activeLot.player.customFieldsJson as any) || null,
-          stats: formatPlayerStatistics(activeLot.player.stats)
+          stats: formatPlayerStatistics(activeLot.player.stats, false)
         },
         bidHistory: activeLot.bids.map((b) => ({
           id: b.id,

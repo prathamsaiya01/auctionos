@@ -1,15 +1,312 @@
 import { Response, NextFunction } from 'express';
-import { prisma } from '@auctionos/database';
+import { prisma, TournamentStatus } from '@auctionos/database';
 import { AuthenticatedRequest } from '../../middleware/auth';
 import {
   requireHostTournamentAccess,
-  resolvePublicOrMemberTournament
+  resolvePublicOrMemberTournament,
+  verifyHostTournamentAccess
 } from '../../middleware/tournamentAccess';
-import { createPlayerSchema, updatePlayerSchema, LotStatus, AuctionStatus } from '@auctionos/shared';
-import { formatPlayerStatistics, toNullableInt, toNullableNumber } from './playerSerializer';
+import { createPlayerSchema, updatePlayerSchema, LotStatus, AuctionStatus, UserRole } from '@auctionos/shared';
+import {
+  computePlayerProfileCompletion,
+  formatPlayerStatistics,
+  toNullableInt,
+  toNullableNumber,
+  toNullableString
+} from './playerSerializer';
 import { resolveUniquePlayerNumber } from './playerNumberHelper';
 
+const ADMIN_PRIVILEGED_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.ORG_ADMIN,
+  UserRole.TOURNAMENT_ADMIN,
+  UserRole.AUCTIONEER,
+  UserRole.ASSISTANT_AUCTIONEER
+]);
+
+function buildStatsPayload(s: Record<string, any> | null | undefined, mode: 'create' | 'update') {
+  const src = s || {};
+  const assign = <T>(key: string, fn: (v: any) => T) => {
+    if (mode === 'create') return fn(src[key]);
+    return src[key] !== undefined ? fn(src[key]) : undefined;
+  };
+  return {
+    matches: assign('matches', toNullableInt),
+    innings: assign('innings', toNullableInt),
+    runs: assign('runs', toNullableInt),
+    highestScore: assign('highestScore', toNullableInt),
+    battingAverage: assign('battingAverage', toNullableNumber),
+    strikeRate: assign('strikeRate', toNullableNumber),
+    centuries: assign('centuries', toNullableInt),
+    fifties: assign('fifties', toNullableInt),
+    fours: assign('fours', toNullableInt),
+    sixes: assign('sixes', toNullableInt),
+    wickets: assign('wickets', toNullableInt),
+    overs: assign('overs', toNullableNumber),
+    runsConceded: assign('runsConceded', toNullableInt),
+    bowlingAverage: assign('bowlingAverage', toNullableNumber),
+    economy: assign('economy', toNullableNumber),
+    bestBowling: assign('bestBowling', toNullableString),
+    fiveWicketHauls: assign('fiveWicketHauls', toNullableInt),
+    catches: assign('catches', toNullableInt),
+    stumpings: assign('stumpings', toNullableInt),
+    dismissals: assign('dismissals', toNullableInt),
+    wicketkeepingExperience: assign('wicketkeepingExperience', toNullableString),
+    fieldingAchievements: assign('fieldingAchievements', toNullableString),
+    achievements: assign('achievements', toNullableString),
+    playerIntro: assign('playerIntro', toNullableString),
+    strengths: assign('strengths', toNullableString),
+    experience: assign('experience', toNullableString),
+    tournamentExperience: assign('tournamentExperience', toNullableString),
+    awards: assign('awards', toNullableString),
+    captaincyExperience: assign('captaincyExperience', toNullableString),
+    specialSkills: assign('specialSkills', toNullableString),
+    preferredBattingPosition: assign('preferredBattingPosition', toNullableString),
+    preferredBowlingType: assign('preferredBowlingType', toNullableString),
+    additionalNotes: assign('additionalNotes', toNullableString),
+    statsSource: assign('statsSource', toNullableString),
+    auctioneerNotes: assign('auctioneerNotes', toNullableString)
+  };
+}
+
+async function resolveAdminAccessibleTournaments(user: AuthenticatedRequest['user']) {
+  if (!user) return [];
+  const allTournaments = await prisma.tournament.findMany({
+    where: {
+      isEventSeries: false,
+      status: { not: TournamentStatus.ARCHIVED }
+    },
+    select: {
+      id: true,
+      name: true,
+      categoryLabel: true,
+      parentTournament: { select: { id: true, name: true } },
+      _count: { select: { teams: true, players: true } }
+    },
+    orderBy: [{ createdAt: 'asc' }]
+  });
+
+  const authorized: typeof allTournaments = [];
+  for (const t of allTournaments) {
+    const check = await verifyHostTournamentAccess(user, t.id);
+    if (check.ok) authorized.push(t);
+  }
+  return authorized;
+}
+
 export class PlayerController {
+  /**
+   * GET /api/v1/players/admin/summary
+   * Pre-Auction Player Management metrics for Host/Admin landing dashboard.
+   */
+  static async adminSummary(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ success: false, message: 'Authentication required.' });
+        return;
+      }
+      const tournaments = await resolveAdminAccessibleTournaments(req.user);
+      if (tournaments.length === 0 && !ADMIN_PRIVILEGED_ROLES.has(req.user.role)) {
+        res.status(403).json({ success: false, message: 'Forbidden: Only authorized hosts/admins can access player management.' });
+        return;
+      }
+
+      const requestedTournamentId = typeof req.query.tournamentId === 'string' && req.query.tournamentId !== 'ALL'
+        ? req.query.tournamentId
+        : undefined;
+      let tournamentIds = tournaments.map((t) => t.id);
+      if (requestedTournamentId) {
+        if (!tournamentIds.includes(requestedTournamentId)) {
+          res.status(403).json({ success: false, message: 'Forbidden: No host access to the requested tournament.' });
+          return;
+        }
+        tournamentIds = [requestedTournamentId];
+      }
+      const players = tournamentIds.length
+        ? await prisma.player.findMany({
+            where: {
+              tournamentId: { in: tournamentIds },
+              NOT: { playerCategory: { contains: 'kid', mode: 'insensitive' } }
+            },
+            include: { stats: true }
+          })
+        : [];
+
+      let completedProfiles = 0;
+      let incompleteProfiles = 0;
+      let missingStatistics = 0;
+      let notesPending = 0;
+      const byCategory: Record<string, number> = { LEGENDS: 0, MEN: 0, WOMEN: 0 };
+
+      for (const p of players) {
+        const comp = computePlayerProfileCompletion({
+          ...p,
+          basePrice: Number(p.basePrice),
+          stats: formatPlayerStatistics(p.stats, true)
+        });
+        if (comp.status === 'READY_FOR_AUCTION') completedProfiles += 1;
+        else incompleteProfiles += 1;
+        if (comp.missingStatsWarning) missingStatistics += 1;
+        if (comp.notesPending) notesPending += 1;
+
+        const catUpper = `${p.playerCategory || ''}`.toUpperCase();
+        if (catUpper.includes('LEGEND')) byCategory.LEGENDS += 1;
+        else if (catUpper.includes('WOMEN') || catUpper.includes('WOMAN')) byCategory.WOMEN += 1;
+        else byCategory.MEN += 1;
+      }
+
+      res.json({
+        success: true,
+        data: {
+          totalPlayers: players.length,
+          completedProfiles,
+          incompleteProfiles,
+          missingStatistics,
+          notesPending,
+          byCategory,
+          tournaments: tournaments.map((t) => ({
+            id: t.id,
+            name: t.name,
+            categoryLabel: t.categoryLabel,
+            parentName: t.parentTournament?.name || null,
+            playersCount: t._count.players,
+            teamsCount: t._count.teams
+          }))
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * GET /api/v1/players/admin/manage
+   * Paginated, searchable, filterable Pre-Auction Player Management listing.
+   */
+  static async adminManageList(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ success: false, message: 'Authentication required.' });
+        return;
+      }
+      const tournaments = await resolveAdminAccessibleTournaments(req.user);
+      if (tournaments.length === 0 && !ADMIN_PRIVILEGED_ROLES.has(req.user.role)) {
+        res.status(403).json({ success: false, message: 'Forbidden: Host/Admin access required.' });
+        return;
+      }
+
+      const selectedTournamentId = req.query.tournamentId ? String(req.query.tournamentId) : '';
+      const categoryFilter = String(req.query.category || 'ALL').trim().toUpperCase();
+      const statusFilter = String(req.query.profileStatus || 'ALL').trim().toUpperCase();
+      const search = String(req.query.search || '').trim().toLowerCase();
+      const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+      const limit = Math.min(100, Math.max(5, parseInt(String(req.query.limit || '25'), 10) || 25));
+
+      const allowedIds = new Set(tournaments.map((t) => t.id));
+      const targetIds =
+        selectedTournamentId && allowedIds.has(selectedTournamentId)
+          ? [selectedTournamentId]
+          : Array.from(allowedIds);
+
+      const rawPlayers = targetIds.length
+        ? await prisma.player.findMany({
+            where: {
+              tournamentId: { in: targetIds },
+              NOT: { playerCategory: { contains: 'kid', mode: 'insensitive' } }
+            },
+            include: {
+              tournament: { select: { id: true, name: true, categoryLabel: true } },
+              stats: true,
+              purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true } }
+            },
+            orderBy: [{ playerCategory: 'asc' }, { playerNumber: 'asc' }, { fullName: 'asc' }]
+          })
+        : [];
+
+      const updaterIds = Array.from(
+        new Set(rawPlayers.map((p) => p.updatedById).filter((v): v is string => Boolean(v)))
+      );
+      const updaters = updaterIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: updaterIds } },
+            select: { id: true, fullName: true, email: true }
+          })
+        : [];
+      const updaterMap = new Map(updaters.map((u) => [u.id, u]));
+
+      const enriched = rawPlayers.map((p) => {
+        const formattedStats = formatPlayerStatistics(p.stats, true);
+        const completion = computePlayerProfileCompletion({
+          ...p,
+          basePrice: Number(p.basePrice),
+          stats: formattedStats
+        });
+        const catCombined = `${p.tournament?.categoryLabel || ''} ${p.playerCategory || ''}`.toUpperCase();
+        const canonicalCategory = catCombined.includes('LEGEND')
+          ? 'LEGENDS'
+          : catCombined.includes('WOMEN') || catCombined.includes('WOMAN')
+            ? 'WOMEN'
+            : 'MEN';
+
+        return {
+          ...p,
+          basePrice: Number(p.basePrice),
+          stats: formattedStats,
+          canonicalCategory,
+          profileCompletion: completion,
+          updatedByUser: p.updatedById ? updaterMap.get(p.updatedById) || null : null,
+          isLockedSold: p.purchases.length > 0 || p.allocationStatus === 'SOLD',
+          purchases: p.purchases.map((pur) => ({ ...pur, purchasePrice: Number(pur.purchasePrice) }))
+        };
+      });
+
+      const filtered = enriched.filter((p) => {
+        if (categoryFilter !== 'ALL' && p.canonicalCategory !== categoryFilter) {
+          return false;
+        }
+        if (statusFilter === 'COMPLETE' || statusFilter === 'READY_FOR_AUCTION') {
+          if (p.profileCompletion.status !== 'READY_FOR_AUCTION') return false;
+        } else if (statusFilter === 'INCOMPLETE') {
+          if (p.profileCompletion.status === 'READY_FOR_AUCTION') return false;
+        } else if (statusFilter === 'MISSING_STATS') {
+          if (!p.profileCompletion.missingStatsWarning) return false;
+        } else if (statusFilter === 'NOTES_PENDING') {
+          if (!p.profileCompletion.notesPending) return false;
+        }
+        if (search) {
+          const hay = `${p.fullName} ${p.city || ''} ${p.playerCategory} ${p.role} #${p.playerNumber}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const safePage = Math.min(page, totalPages);
+      const paged = filtered.slice((safePage - 1) * limit, safePage * limit);
+
+      res.json({
+        success: true,
+        data: {
+          players: paged,
+          pagination: {
+            total,
+            page: safePage,
+            limit,
+            totalPages
+          },
+          tournaments: tournaments.map((t) => ({
+            id: t.id,
+            name: t.name,
+            categoryLabel: t.categoryLabel
+          }))
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
@@ -57,15 +354,23 @@ export class PlayerController {
         orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
       });
 
-      const formatted = players.map((p) => ({
-        ...p,
-        stats: formatPlayerStatistics(p.stats),
-        basePrice: Number(p.basePrice),
-        purchases: p.purchases.map((pur) => ({
-          ...pur,
-          purchasePrice: Number(pur.purchasePrice)
-        }))
-      }));
+      const formatted = players.map((p) => {
+        const stats = formatPlayerStatistics(p.stats, true);
+        return {
+          ...p,
+          stats,
+          profileCompletion: computePlayerProfileCompletion({
+            ...p,
+            basePrice: Number(p.basePrice),
+            stats
+          }),
+          basePrice: Number(p.basePrice),
+          purchases: p.purchases.map((pur) => ({
+            ...pur,
+            purchasePrice: Number(pur.purchasePrice)
+          }))
+        };
+      });
 
       res.json({ success: true, data: formatted });
     } catch (err: any) {
@@ -129,7 +434,6 @@ export class PlayerController {
           battingStyle: true,
           bowlingStyle: true,
           previousTeam: true,
-          notes: true,
           customFieldsJson: true,
           playerCategory: true,
           basePrice: true,
@@ -179,7 +483,7 @@ export class PlayerController {
 
         return {
           ...p,
-          stats: formatPlayerStatistics(p.stats),
+          stats: formatPlayerStatistics(p.stats, false),
           basePrice: Number(p.basePrice),
           auctionStatus,
           soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
@@ -219,6 +523,9 @@ export class PlayerController {
       const player = await prisma.player.findUnique({
         where: { id },
         include: {
+          tournament: {
+            select: { id: true, name: true, categoryLabel: true, season: true }
+          },
           stats: true,
           consents: true,
           purchases: {
@@ -242,10 +549,29 @@ export class PlayerController {
         return;
       }
 
+      const access = await requireHostTournamentAccess(req, res, player.tournamentId);
+      if (!access) return;
+
+      const updatedByUser = player.updatedById
+        ? await prisma.user.findUnique({
+            where: { id: player.updatedById },
+            select: { id: true, fullName: true, email: true }
+          })
+        : null;
+
+      const formattedStats = formatPlayerStatistics(player.stats, true);
+
       res.json({
         success: true,
         data: {
           ...player,
+          stats: formattedStats,
+          profileCompletion: computePlayerProfileCompletion({
+            ...player,
+            basePrice: Number(player.basePrice),
+            stats: formattedStats
+          }),
+          updatedByUser,
           basePrice: Number(player.basePrice),
           purchases: player.purchases.map((p) => ({
             ...p,
@@ -284,37 +610,7 @@ export class PlayerController {
       const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canManagePlayers');
       if (!access) return;
 
-      const s = data.stats || {};
-      const statsCreateData = {
-        matches: toNullableInt(s.matches),
-        innings: toNullableInt(s.innings),
-        runs: toNullableInt(s.runs),
-        highestScore: toNullableInt(s.highestScore),
-        battingAverage: toNullableNumber(s.battingAverage),
-        strikeRate: toNullableNumber(s.strikeRate),
-        centuries: toNullableInt(s.centuries),
-        fifties: toNullableInt(s.fifties),
-        fours: toNullableInt(s.fours),
-        sixes: toNullableInt(s.sixes),
-        wickets: toNullableInt(s.wickets),
-        overs: toNullableNumber(s.overs),
-        runsConceded: toNullableInt(s.runsConceded),
-        bowlingAverage: toNullableNumber(s.bowlingAverage),
-        economy: toNullableNumber(s.economy),
-        bestBowling: s.bestBowling ? String(s.bestBowling) : null,
-        fiveWicketHauls: toNullableInt(s.fiveWicketHauls),
-        catches: toNullableInt(s.catches),
-        stumpings: toNullableInt(s.stumpings),
-        dismissals: toNullableInt(s.dismissals),
-        wicketkeepingExperience: s.wicketkeepingExperience ? String(s.wicketkeepingExperience) : null,
-        fieldingAchievements: s.fieldingAchievements ? String(s.fieldingAchievements) : null,
-        achievements: s.achievements ? String(s.achievements) : null,
-        playerIntro: s.playerIntro ? String(s.playerIntro) : null,
-        strengths: s.strengths ? String(s.strengths) : null,
-        experience: s.experience ? String(s.experience) : null,
-        captaincyExperience: s.captaincyExperience ? String(s.captaincyExperience) : null,
-        auctioneerNotes: s.auctioneerNotes ? String(s.auctioneerNotes) : null
-      };
+      const statsCreateData = buildStatsPayload(data.stats, 'create');
 
       const player = await prisma.$transaction(async (tx) => {
         const assignedNumber = await resolveUniquePlayerNumber(tx, data.tournamentId, data.playerNumber);
@@ -339,6 +635,10 @@ export class PlayerController {
             playerCategory: data.playerCategory,
             previousTeam: data.previousTeam || null,
             notes: data.notes || null,
+            auctionTags: toNullableString(data.auctionTags),
+            internalAdminNotes: toNullableString(data.internalAdminNotes),
+            profileStatus: data.profileStatus || 'INCOMPLETE',
+            updatedById: req.user?.id || null,
             customFieldsJson: data.customFieldsJson ?? undefined,
             basePrice: BigInt(data.basePrice),
             isMarquee: Boolean(data.isMarquee),
@@ -408,7 +708,7 @@ export class PlayerController {
         message: 'Player created successfully',
         data: {
           ...player,
-          stats: formatPlayerStatistics(player.stats),
+          stats: formatPlayerStatistics(player.stats, true),
           basePrice: Number(player.basePrice)
         }
       });
@@ -561,6 +861,11 @@ export class PlayerController {
           ...(data.playerCategory !== undefined ? { playerCategory: data.playerCategory } : {}),
           ...(data.previousTeam !== undefined ? { previousTeam: data.previousTeam } : {}),
           ...(data.notes !== undefined ? { notes: data.notes } : {}),
+          ...(data.auctionTags !== undefined ? { auctionTags: toNullableString(data.auctionTags) } : {}),
+          ...(data.internalAdminNotes !== undefined
+            ? { internalAdminNotes: toNullableString(data.internalAdminNotes) }
+            : {}),
+          ...(data.profileStatus !== undefined ? { profileStatus: data.profileStatus } : {}),
           ...(data.customFieldsJson !== undefined ? { customFieldsJson: data.customFieldsJson ?? undefined } : {}),
           ...(data.basePrice !== undefined ? { basePrice: BigInt(data.basePrice) } : {}),
           ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
@@ -591,26 +896,20 @@ export class PlayerController {
         }
 
         if (data.stats) {
-          const s = data.stats;
-          const statsUpdate = {
-            matches: s.matches !== undefined ? toNullableInt(s.matches) : undefined,
-            innings: s.innings !== undefined ? toNullableInt(s.innings) : undefined,
-            runs: s.runs !== undefined ? toNullableInt(s.runs) : undefined,
-            highestScore: s.highestScore !== undefined ? toNullableInt(s.highestScore) : undefined,
-            battingAverage: s.battingAverage !== undefined ? toNullableNumber(s.battingAverage) : undefined,
-            strikeRate: s.strikeRate !== undefined ? toNullableNumber(s.strikeRate) : undefined,
-            wickets: s.wickets !== undefined ? toNullableInt(s.wickets) : undefined,
-            bowlingAverage: s.bowlingAverage !== undefined ? toNullableNumber(s.bowlingAverage) : undefined,
-            economy: s.economy !== undefined ? toNullableNumber(s.economy) : undefined,
-            catches: s.catches !== undefined ? toNullableInt(s.catches) : undefined,
-            stumpings: s.stumpings !== undefined ? toNullableInt(s.stumpings) : undefined,
-            achievements: s.achievements !== undefined ? (s.achievements ? String(s.achievements) : null) : undefined,
-            auctioneerNotes: s.auctioneerNotes !== undefined ? (s.auctioneerNotes ? String(s.auctioneerNotes) : null) : undefined
-          };
+          const statsUpdate = buildStatsPayload(data.stats, 'update');
+          const statsCreate = buildStatsPayload(data.stats, 'create');
           await tx.playerStatistics.upsert({
             where: { playerId: existing.id },
             update: statsUpdate,
-            create: { playerId: existing.id, ...statsUpdate }
+            create: { playerId: existing.id, ...statsCreate }
+          });
+        }
+
+        // Automatically promote NOT_STARTED -> INCOMPLETE on manual edit unless explicitly marked READY_FOR_AUCTION
+        if (data.profileStatus === undefined && saved.profileStatus === 'NOT_STARTED') {
+          await tx.player.update({
+            where: { id: existing.id },
+            data: { profileStatus: 'INCOMPLETE' }
           });
         }
 
@@ -640,12 +939,29 @@ export class PlayerController {
         include: { stats: true }
       });
 
+      const updatedByUser = refreshed?.updatedById
+        ? await prisma.user.findUnique({
+            where: { id: refreshed.updatedById },
+            select: { id: true, fullName: true, email: true }
+          })
+        : null;
+
+      const formattedStats = formatPlayerStatistics(refreshed?.stats, true);
+
       res.json({
         success: true,
         message: 'Player updated successfully.',
         data: {
           ...refreshed,
-          stats: formatPlayerStatistics(refreshed?.stats),
+          stats: formattedStats,
+          profileCompletion: refreshed
+            ? computePlayerProfileCompletion({
+                ...refreshed,
+                basePrice: Number(refreshed.basePrice),
+                stats: formattedStats
+              })
+            : null,
+          updatedByUser,
           basePrice: Number(refreshed?.basePrice || 0)
         }
       });

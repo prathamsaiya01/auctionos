@@ -784,15 +784,15 @@ export default function TeamOwnerLivePage() {
                       <div className="grid grid-cols-3 gap-2 text-center pt-2">
                         <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
                           <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Matches</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.matches ?? 42}</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.matches ?? '—'}</span>
                         </div>
                         <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
                           <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Runs</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.runs ?? 1286}</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.runs != null ? player.stats.runs.toLocaleString() : '—'}</span>
                         </div>
                         <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
                           <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Wickets</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.wickets ?? 38}</span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.wickets ?? '—'}</span>
                         </div>
                       </div>
                     )}

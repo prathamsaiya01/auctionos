@@ -325,8 +325,11 @@ export class ImportController {
       const access = await requireHostTournamentAccess(req, res, tournamentId, 'canManagePlayers');
       if (!access) return;
 
+      const updateExisting = String(req.body.updateExisting || req.query.updateExisting || '').toLowerCase() === 'true';
       const { headers, rows } = await ExcelImportService.parseWorkbook(file.buffer, ['Players']);
-      const validation = await ExcelImportService.validatePlayerRows(tournamentId, headers, rows);
+      const validation = await ExcelImportService.validatePlayerRows(tournamentId, headers, rows, undefined, {
+        updateExisting
+      });
 
       const validCount = validation.parsedRows.filter((r) => r.isValid).length;
       const duplicateCount = validation.parsedRows.filter((r) => r.isDuplicate).length;
@@ -370,7 +373,7 @@ export class ImportController {
 
   static async confirmPlayerImport(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const { importJobId, tournamentId, targetAuctionId, customMapping, autoQueue = true } = req.body;
+      const { importJobId, tournamentId, targetAuctionId, customMapping, autoQueue = true, updateExisting = false } = req.body;
       const job = uploadJobs.get(importJobId);
       if (!job || job.tournamentId !== tournamentId) {
         res.status(404).json({ success: false, message: 'Import session expired. Please upload file again.' });
@@ -384,7 +387,8 @@ export class ImportController {
         tournamentId,
         job.headers,
         job.rows,
-        customMapping
+        customMapping,
+        { updateExisting: Boolean(updateExisting) }
       );
 
       if (liveValidation.missingRequiredColumns.length > 0) {
@@ -424,6 +428,63 @@ export class ImportController {
       await prisma.$transaction(async (tx) => {
         for (const row of validRows) {
           const p = row.mapped;
+
+          if (row.willUpdateExisting) {
+            const existingPlayer = await tx.player.findFirst({
+              where: {
+                tournamentId,
+                fullName: { equals: p.fullName, mode: 'insensitive' }
+              },
+              include: { stats: true }
+            });
+
+            if (existingPlayer) {
+              // Merge strictly non-blank incoming cells; blank Excel cells NEVER overwrite manual edits/notes/stats
+              const nonNullStatsUpdate: Record<string, any> = {};
+              for (const [k, v] of Object.entries(p.stats || {})) {
+                if (v !== null && v !== undefined && String(v).trim() !== '') {
+                  nonNullStatsUpdate[k] = v;
+                }
+              }
+
+              const existingCf = (existingPlayer.customFieldsJson as Record<string, any>) || {};
+              const mergedCf =
+                Object.keys(p.customFields).length > 0 ? { ...existingCf, ...p.customFields } : undefined;
+
+              await tx.player.update({
+                where: { id: existingPlayer.id },
+                data: {
+                  updatedById: req.user!.id,
+                  ...(p.photoUrl ? { photoUrl: p.photoUrl } : {}),
+                  ...(p.dateOfBirth ? { dateOfBirth: new Date(p.dateOfBirth) } : {}),
+                  ...(p.age !== null && p.age !== undefined ? { age: p.age } : {}),
+                  ...(p.city ? { city: p.city } : {}),
+                  ...(p.battingStyle ? { battingStyle: p.battingStyle } : {}),
+                  ...(p.bowlingStyle ? { bowlingStyle: p.bowlingStyle } : {}),
+                  ...(p.previousTeam ? { previousTeam: p.previousTeam } : {}),
+                  ...(p.notes ? { notes: p.notes } : {}),
+                  ...(p.auctionTags ? { auctionTags: p.auctionTags } : {}),
+                  ...(p.internalAdminNotes ? { internalAdminNotes: p.internalAdminNotes } : {}),
+                  ...(p.basePrice >= 0 && existingPlayer.allocationStatus === 'AVAILABLE'
+                    ? { basePrice: BigInt(p.basePrice) }
+                    : {}),
+                  ...(mergedCf ? { customFieldsJson: mergedCf } : {})
+                }
+              });
+
+              if (Object.keys(nonNullStatsUpdate).length > 0) {
+                await tx.playerStatistics.upsert({
+                  where: { playerId: existingPlayer.id },
+                  update: nonNullStatsUpdate,
+                  create: { playerId: existingPlayer.id, ...nonNullStatsUpdate }
+                });
+              }
+
+              importedCount += 1;
+              continue;
+            }
+          }
+
           const assignedNumber = await resolveUniquePlayerNumber(tx, tournamentId, p.playerNumber ?? null);
           const player = await tx.player.create({
             data: {
@@ -441,8 +502,11 @@ export class ImportController {
               playerCategory: p.playerCategory,
               previousTeam: p.previousTeam ?? null,
               notes: p.notes ?? null,
+              auctionTags: p.auctionTags ?? null,
+              internalAdminNotes: p.internalAdminNotes ?? null,
+              profileStatus: 'NOT_STARTED',
               customFieldsJson: Object.keys(p.customFields).length > 0 ? p.customFields : undefined,
-              basePrice: BigInt(p.basePrice),
+              basePrice: BigInt(Math.max(0, p.basePrice)),
               isMarquee: Boolean(p.isMarquee),
               marqueeCardNo: p.isMarquee ? (p.marqueeCardNo ?? null) : null,
               isVerified: true,
@@ -474,7 +538,14 @@ export class ImportController {
                   playerIntro: p.stats.playerIntro,
                   strengths: p.stats.strengths,
                   experience: p.stats.experience,
+                  tournamentExperience: p.stats.tournamentExperience,
+                  awards: p.stats.awards,
                   captaincyExperience: p.stats.captaincyExperience,
+                  specialSkills: p.stats.specialSkills,
+                  preferredBattingPosition: p.stats.preferredBattingPosition,
+                  preferredBowlingType: p.stats.preferredBowlingType,
+                  additionalNotes: p.stats.additionalNotes,
+                  statsSource: p.stats.statsSource,
                   auctioneerNotes: p.stats.auctioneerNotes
                 }
               },

@@ -87,12 +87,14 @@ export default function MarqueeDraftStagePage() {
     }
   });
 
-  const handleOwnerSelect = async (card: MarqueeDraftCardDto) => {
-    if (!draft?.id || selectingBusy) return;
+  const handleHostAssignCard = async (card: MarqueeDraftCardDto) => {
+    if (!draft?.id || !draft.currentTurnTeamId || selectingBusy) return;
     setSelectingBusy(true);
     try {
-      await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
-        cardId: card.id
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/manual-allocate`, {
+        teamId: draft.currentTurnTeamId,
+        cardId: card.id,
+        confirmOutOfTurnOverride: false
       });
       await refetch();
     } finally {
@@ -101,9 +103,17 @@ export default function MarqueeDraftStagePage() {
   };
 
   const handleHostAction = async (
-    action: 'draw' | 'start-selection' | 'reveal'
+    action: 'draw' | 'start-selection' | 'undo-selection' | 'reset' | 'reveal'
   ) => {
     if (!draft?.id || hostActionBusy) return;
+    if (action === 'reset' && typeof window !== 'undefined') {
+      const ok = window.confirm('Reset the Marquee Draft selection order and clear all picked cards?');
+      if (!ok) return;
+    }
+    if (action === 'undo-selection' && typeof window !== 'undefined') {
+      const ok = window.confirm('Undo the latest Marquee Card selection?');
+      if (!ok) return;
+    }
     setHostActionBusy(action);
     try {
       const path =
@@ -111,8 +121,19 @@ export default function MarqueeDraftStagePage() {
           ? `/marquee-draft/host/drafts/${draft.id}/draw-order`
           : action === 'start-selection'
             ? `/marquee-draft/host/drafts/${draft.id}/start-selection`
-            : `/marquee-draft/host/drafts/${draft.id}/reveal`;
-      await api.post(path, {});
+            : action === 'undo-selection'
+              ? `/marquee-draft/host/drafts/${draft.id}/undo-selection`
+              : action === 'reset'
+                ? `/marquee-draft/host/drafts/${draft.id}/reset-order`
+                : `/marquee-draft/host/drafts/${draft.id}/reveal`;
+      const body =
+        action === 'reset'
+          ? {
+              reason: 'Host reset marquee draft from live stage',
+              confirmOverride: true
+            }
+          : {};
+      await api.post(path, body);
       await refetch();
       if (action === 'draw') setShowCeremonyModal(true);
       if (action === 'reveal') confetti({ particleCount: 140, spread: 90, origin: { y: 0.55 } });
@@ -169,9 +190,11 @@ export default function MarqueeDraftStagePage() {
         selectingBusy={selectingBusy}
         hostActionBusy={hostActionBusy}
         onSelectCategory={(catKey) => setSelectedCategory(catKey)}
-        onOwnerSelectCard={isOwnerRole ? handleOwnerSelect : undefined}
+        onHostAssignCard={isHostRole ? handleHostAssignCard : undefined}
         onHostDrawOrder={() => handleHostAction('draw')}
         onHostStartSelection={() => handleHostAction('start-selection')}
+        onHostUndoSelection={() => handleHostAction('undo-selection')}
+        onHostResetDraft={() => handleHostAction('reset')}
         onHostTriggerReveal={() => handleHostAction('reveal')}
         onExit={() => router.back()}
         exitLabel="Back to Dashboard"

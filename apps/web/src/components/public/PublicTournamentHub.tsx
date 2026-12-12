@@ -27,6 +27,7 @@ import {
   PlayerShowcaseModal,
   getVisiblePlayerStats
 } from '@/components/players/PlayerShowcaseModal';
+import { MarqueeSpectatorArena } from '@/components/marquee/MarqueeSpectatorArena';
 import {
   Trophy,
   Tv,
@@ -534,6 +535,11 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
               })}
             </div>
           </section>
+        )}
+
+        {/* Public Live Marquee Player Draft (Phase A Order -> Phase B Hidden Cards -> Phase C Grand Reveal) */}
+        {resolvedId && (
+          <MarqueeSpectatorArena tournamentId={resolvedId} />
         )}
 
         {/* Category-Specific Stage / Upcoming Preview / Completed Summary */}

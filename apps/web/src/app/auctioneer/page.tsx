@@ -11,6 +11,7 @@ import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
+import { PreAuctionPlayerManagementCard } from '@/components/players/PreAuctionPlayerManagementCard';
 import {
   Gavel,
   Play,
@@ -228,6 +229,9 @@ export default function AuctioneerSelectionDashboardPage() {
               </div>
             </div>
           </div>
+
+          {/* Pre-Auction Player Management Section */}
+          <PreAuctionPlayerManagementCard />
 
           {/* Filter Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-3">

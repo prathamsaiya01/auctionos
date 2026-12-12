@@ -110,6 +110,7 @@ export function useMarqueeDraftSocket({
     socket.on(SOCKET_EVENTS.MARQUEE_ALL_SELECTIONS_COMPLETED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED, handleMutation);
+    socket.on(SOCKET_EVENTS.MARQUEE_SELECTION_UNDONE, handleMutation);
 
     if (socket.connected) {
       setConnected(true);
@@ -134,6 +135,7 @@ export function useMarqueeDraftSocket({
       socket.off(SOCKET_EVENTS.MARQUEE_ALL_SELECTIONS_COMPLETED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED, handleMutation);
+      socket.off(SOCKET_EVENTS.MARQUEE_SELECTION_UNDONE, handleMutation);
     };
   }, [tournamentId, categoryKey, token, teamId]);
 

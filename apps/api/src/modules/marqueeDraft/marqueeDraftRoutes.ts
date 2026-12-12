@@ -45,6 +45,7 @@ router.post('/host/drafts/:draftId/start-selection', authenticate, hostRoles, Ma
 router.post('/host/drafts/:draftId/reset-order', authenticate, hostRoles, MarqueeDraftController.hostResetOrder);
 router.post('/host/drafts/:draftId/override-turn', authenticate, hostRoles, MarqueeDraftController.hostOverrideTurn);
 router.post('/host/drafts/:draftId/manual-allocate', authenticate, hostRoles, MarqueeDraftController.hostManualAllocate);
+router.post('/host/drafts/:draftId/undo-selection', authenticate, hostRoles, MarqueeDraftController.hostUndoSelection);
 router.post('/host/drafts/:draftId/reveal', authenticate, hostRoles, MarqueeDraftController.hostTriggerReveal);
 router.post(
   '/host/drafts/:draftId/allocations/:allocationId/correct',

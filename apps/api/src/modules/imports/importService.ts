@@ -41,11 +41,14 @@ export interface PlayerParsedRow {
     bowlingStyle?: BowlingStyle | null;
     previousTeam?: string | null;
     notes?: string | null;
+    auctionTags?: string | null;
+    internalAdminNotes?: string | null;
     stats: Record<string, any>;
     customFields: Record<string, any>;
   };
   isValid: boolean;
   isDuplicate: boolean;
+  willUpdateExisting?: boolean;
   errors: string[];
 }
 
@@ -174,6 +177,25 @@ const KNOWN_PLAYER_HEADERS: Record<string, string> = {
   'captaincy experience': 'captaincy_experience',
   auctioneer_notes: 'auctioneer_notes',
   'auctioneer notes': 'auctioneer_notes',
+  additional_notes: 'additional_notes',
+  'additional notes': 'additional_notes',
+  tournament_experience: 'tournament_experience',
+  'tournament experience': 'tournament_experience',
+  awards: 'awards',
+  special_skills: 'special_skills',
+  'special skills': 'special_skills',
+  preferred_batting_position: 'preferred_batting_position',
+  'preferred batting position': 'preferred_batting_position',
+  preferred_bowling_type: 'preferred_bowling_type',
+  'preferred bowling type': 'preferred_bowling_type',
+  stats_source: 'stats_source',
+  'stats source': 'stats_source',
+  statistics_source: 'stats_source',
+  'statistics source': 'stats_source',
+  auction_tags: 'auction_tags',
+  'auction tags': 'auction_tags',
+  internal_admin_notes: 'internal_admin_notes',
+  'internal admin notes': 'internal_admin_notes',
   mobile_number: 'mobile_number',
   'mobile number': 'mobile_number',
   mobile: 'mobile_number',
@@ -197,6 +219,16 @@ function unwrapCellValue(val: any): any {
 function isBlank(val: any): boolean {
   if (val === null || val === undefined) return true;
   return String(val).trim() === '';
+}
+
+function normalizePhotoUrl(val: string): string | null {
+  const s = val.trim();
+  if (!s || /^offline\s*registration$/i.test(s)) return null;
+  const openMatch = s.match(/drive\.google\.com\/open\?id=([A-Za-z0-9_-]+)/i);
+  if (openMatch) return `https://drive.google.com/thumbnail?id=${openMatch[1]}&sz=w800`;
+  const fileMatch = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i);
+  if (fileMatch) return `https://drive.google.com/thumbnail?id=${fileMatch[1]}&sz=w800`;
+  return s;
 }
 
 function isValidUrl(val: string): boolean {
@@ -502,7 +534,8 @@ export class ExcelImportService {
     tournamentId: string,
     headers: string[],
     rows: Record<string, any>[],
-    customMapping?: Record<string, string>
+    customMapping?: Record<string, string>,
+    options?: { updateExisting?: boolean }
   ): Promise<{
     parsedRows: PlayerParsedRow[];
     unknownColumns: string[];
@@ -595,6 +628,7 @@ export class ExcelImportService {
     const parsedRows: PlayerParsedRow[] = rows.map((raw, idx) => {
       const errors: string[] = [];
       let isDuplicate = false;
+      let willUpdateExisting = false;
 
       if (missingRequiredColumns.length > 0) {
         errors.push(`Missing required column(s): ${missingRequiredColumns.join(', ')}`);
@@ -611,7 +645,7 @@ export class ExcelImportService {
         const parsedNum = Number(cleanedNum);
         if (!Number.isInteger(parsedNum) || parsedNum < 1 || parsedNum > 999999) {
           errors.push(`player_number '${norm.player_number}' must be a positive integer.`);
-        } else if (existingNumbers.has(parsedNum) || seenNumbersInFile.has(parsedNum)) {
+        } else if ((existingNumbers.has(parsedNum) && !options?.updateExisting) || seenNumbersInFile.has(parsedNum)) {
           isDuplicate = true;
           errors.push(`Duplicate player_number '#${String(parsedNum).padStart(3, '0')}'.`);
         } else {
@@ -625,9 +659,16 @@ export class ExcelImportService {
         errors.push('player_name is required.');
       } else {
         const lower = fullName.toLowerCase();
-        if (existingNames.has(lower) || seenInFile.has(lower)) {
+        if (seenInFile.has(lower)) {
           isDuplicate = true;
           errors.push(`Duplicate player '${fullName}'.`);
+        } else if (existingNames.has(lower)) {
+          if (options?.updateExisting) {
+            willUpdateExisting = true;
+          } else {
+            isDuplicate = true;
+            errors.push(`Duplicate player '${fullName}'.`);
+          }
         }
         seenInFile.add(lower);
       }
@@ -666,10 +707,12 @@ export class ExcelImportService {
         }
       }
 
-      // Required base_price
-      let basePrice = 0;
+      // Required base_price (allow blank only when updating existing player so existing price is preserved)
+      let basePrice = willUpdateExisting ? -1 : 0;
       if (isBlank(norm.base_price)) {
-        errors.push('base_price is required.');
+        if (!willUpdateExisting) {
+          errors.push('base_price is required.');
+        }
       } else {
         const bp = Number(String(norm.base_price).replace(/,/g, '').trim());
         if (!Number.isFinite(bp) || bp < 0) {
@@ -719,11 +762,13 @@ export class ExcelImportService {
       // Optional photo_url
       let photoUrl: string | null = null;
       if (!isBlank(norm.photo_url)) {
-        const pStr = String(norm.photo_url).trim();
-        if (!isValidUrl(pStr)) {
-          errors.push('photo_url must be a valid http(s) URL when provided.');
-        } else {
-          photoUrl = pStr;
+        const normalizedPhoto = normalizePhotoUrl(String(norm.photo_url));
+        if (normalizedPhoto) {
+          if (!isValidUrl(normalizedPhoto)) {
+            errors.push('photo_url must be a valid http(s) URL when provided.');
+          } else {
+            photoUrl = normalizedPhoto;
+          }
         }
       }
 
@@ -790,7 +835,14 @@ export class ExcelImportService {
         playerIntro: !isBlank(norm.player_intro) ? String(norm.player_intro).trim() : null,
         strengths: !isBlank(norm.strengths) ? String(norm.strengths).trim() : null,
         experience: !isBlank(norm.experience) ? String(norm.experience).trim() : null,
+        tournamentExperience: !isBlank(norm.tournament_experience) ? String(norm.tournament_experience).trim() : null,
+        awards: !isBlank(norm.awards) ? String(norm.awards).trim() : null,
         captaincyExperience: !isBlank(norm.captaincy_experience) ? String(norm.captaincy_experience).trim() : null,
+        specialSkills: !isBlank(norm.special_skills) ? String(norm.special_skills).trim() : null,
+        preferredBattingPosition: !isBlank(norm.preferred_batting_position) ? String(norm.preferred_batting_position).trim() : null,
+        preferredBowlingType: !isBlank(norm.preferred_bowling_type) ? String(norm.preferred_bowling_type).trim() : null,
+        additionalNotes: !isBlank(norm.additional_notes) ? String(norm.additional_notes).trim() : null,
+        statsSource: !isBlank(norm.stats_source) ? String(norm.stats_source).trim() : null,
         auctioneerNotes: !isBlank(norm.auctioneer_notes) ? String(norm.auctioneer_notes).trim() : null
       };
 
@@ -840,11 +892,14 @@ export class ExcelImportService {
           bowlingStyle,
           previousTeam: !isBlank(norm.previous_team) ? String(norm.previous_team).trim() : null,
           notes: !isBlank(norm.notes) ? String(norm.notes).trim() : null,
+          auctionTags: !isBlank(norm.auction_tags) ? String(norm.auction_tags).trim() : null,
+          internalAdminNotes: !isBlank(norm.internal_admin_notes) ? String(norm.internal_admin_notes).trim() : null,
           stats,
           customFields: mappedCustomFields
         },
         isValid: errors.length === 0,
         isDuplicate,
+        willUpdateExisting,
         errors
       };
     });

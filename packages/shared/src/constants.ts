@@ -66,7 +66,8 @@ export const SOCKET_EVENTS = {
   MARQUEE_REVEAL_STARTED: 'marquee:reveal:started',
   MARQUEE_REVEAL_COMPLETED: 'marquee:reveal:completed',
   MARQUEE_PLAYER_ALLOCATED: 'marquee:player:allocated',
-  MARQUEE_DRAFT_CORRECTED: 'marquee:draft:corrected'
+  MARQUEE_DRAFT_CORRECTED: 'marquee:draft:corrected',
+  MARQUEE_SELECTION_UNDONE: 'marquee:selection:undone'
 } as const;
 
 export const DEFAULT_BID_TIERS = [

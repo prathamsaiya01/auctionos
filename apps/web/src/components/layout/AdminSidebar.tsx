@@ -85,6 +85,12 @@ export function AdminSidebar({ tournamentId, auctionId }: SidebarProps) {
             href: '/auctioneer',
             icon: Gavel,
             active: pathname === '/auctioneer'
+          },
+          {
+            label: 'Player Management',
+            href: '/players',
+            icon: UserCheck,
+            active: pathname === '/players' || pathname?.startsWith('/players/')
           }
         ]
       : []),

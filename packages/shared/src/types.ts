@@ -98,7 +98,14 @@ export interface CurrentPlayerSnapshot {
       strengths?: string | null;
       experience?: string | null;
       captaincyExperience?: string | null;
+      tournamentExperience?: string | null;
+      awards?: string | null;
+      specialSkills?: string | null;
+      preferredBattingPosition?: string | null;
+      preferredBowlingType?: string | null;
+      statsSource?: string | null;
       auctioneerNotes?: string | null;
+      additionalNotes?: string | null;
     } | null;
   };
   bidHistory: BidHistoryItem[];

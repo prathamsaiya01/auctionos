@@ -11,18 +11,17 @@ import {
   AlertTriangle,
   ShieldCheck,
   Wallet,
-  Maximize2
+  Maximize2,
+  Eye
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
-import { MarqueeDraftCardDto, MarqueeDraftSnapshotDto } from '@auctionos/shared';
+import { MarqueeDraftSnapshotDto } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
 import { RandomOrderCeremonyModal } from './RandomOrderCeremonyModal';
 import { MarqueeLiveStageFullscreen } from './MarqueeLiveStageFullscreen';
-import { Modal } from '@/components/ui/Modal';
-import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
 
 interface MarqueeOwnerArenaProps {
@@ -42,10 +41,6 @@ export function MarqueeOwnerArena({
   const [selectedCategory, setSelectedCategory] = useState<string>(
     defaultCategoryKey || 'MEN'
   );
-  const [confirmCard, setConfirmCard] = useState<MarqueeDraftCardDto | null>(null);
-  const [selectingBusy, setSelectingBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [showCeremonyModal, setShowCeremonyModal] = useState(false);
   const [showFullscreenStage, setShowFullscreenStage] = useState(false);
 
@@ -101,7 +96,7 @@ export function MarqueeOwnerArena({
     [draft]
   );
 
-  // Determine owner's turn & status state strictly from server snapshot
+  // Determine owner's turn & read-only status strictly from server snapshot
   const myCard = useMemo(
     () => (draft?.cards || []).find((c) => c.selectedByTeamId && myTeamIds.includes(c.selectedByTeamId)),
     [draft?.cards, myTeamIds]
@@ -110,7 +105,21 @@ export function MarqueeOwnerArena({
     () => (draft?.selectionOrder || []).find((o) => myTeamIds.includes(o.teamId)),
     [draft?.selectionOrder, myTeamIds]
   );
-  const isMyTurn = Boolean(
+  const myFranchise = useMemo(
+    () =>
+      myOrderEntry?.team ||
+      myCard?.selectedByTeam ||
+      (draft?.participatingTeams || []).find((t) => myTeamIds.includes(t.id)) ||
+      null,
+    [myOrderEntry, myCard, draft?.participatingTeams, myTeamIds]
+  );
+  const remainingFranchisesCount = useMemo(
+    () =>
+      (draft?.selectionOrder || []).filter((o) => !o.hasSelected && !o.isSkipped).length ||
+      Math.max(0, (draft?.totalFranchises || 0) - (draft?.selectedCount || 0)),
+    [draft?.selectionOrder, draft?.totalFranchises, draft?.selectedCount]
+  );
+  const isMyFranchiseTurn = Boolean(
     draft &&
       draft.status === 'SELECTION_IN_PROGRESS' &&
       draft.currentTurnTeamId &&
@@ -129,8 +138,8 @@ export function MarqueeOwnerArena({
     if (draft.status === 'CONFIGURATION_LOCKED') {
       return {
         tone: 'gold',
-        title: 'CONFIGURATION LOCKED',
-        subtitle: 'Awaiting the host to draw the random franchise selection order.'
+        title: 'CONFIGURATION LOCKED • VIEW ONLY',
+        subtitle: 'Waiting for the Tournament Host to draw the random franchise selection order.'
       };
     }
     if (draft.status === 'ORDER_DRAWN') {
@@ -138,65 +147,44 @@ export function MarqueeOwnerArena({
         tone: 'gold',
         title: 'SELECTION ORDER DRAWN',
         subtitle: myOrderEntry
-          ? `Your franchise drew Position #${myOrderEntry.position}. Selection begins shortly.`
-          : 'Random selection order is locked. Selection begins shortly.'
+          ? `Your franchise drew Position #${myOrderEntry.position}. Waiting for Host to start card selection.`
+          : 'Random selection order is locked. Waiting for Host to begin selections.'
       };
     }
     if (draft.isRevealed) {
       return {
         tone: 'emerald',
-        title: 'REVEALED',
-        subtitle: 'Your marquee player has been revealed.'
+        title: 'GRAND REVEAL COMPLETE',
+        subtitle: 'Your marquee player has been revealed and allocated to your squad.'
       };
     }
     if (draft.status === 'READY_FOR_REVEAL' || draft.status === 'REVEAL_IN_PROGRESS') {
       return {
         tone: 'gold',
         title: 'WAITING FOR GRAND REVEAL',
-        subtitle: 'All selections are complete or the host is preparing the reveal.'
+        subtitle: 'All mystery cards are locked. Waiting for the Tournament Host to start the Grand Reveal.'
       };
     }
     if (myCard || myOrderEntry?.hasSelected) {
       return {
         tone: 'emerald',
-        title: 'SELECTION COMPLETE',
-        subtitle: 'Your mystery card has been successfully selected.'
+        title: 'SELECTION STATUS: SELECTED',
+        subtitle: `Mystery Card #${String(myCard?.cardNumber || 0).padStart(2, '0')} is locked for your franchise. Waiting for remaining franchises and Grand Reveal.`
       };
     }
-    if (isMyTurn) {
+    if (isMyFranchiseTurn) {
       return {
         tone: 'action',
-        title: 'YOUR TURN',
-        subtitle: 'Your franchise is now eligible to select one mystery card.'
+        title: 'YOUR FRANCHISE TURN • HOST CONTROLLED',
+        subtitle: 'It is your franchise turn! Announce your chosen Mystery Card number to the Tournament Host.'
       };
     }
     return {
       tone: 'waiting',
-      title: 'WAITING FOR YOUR TURN',
-      subtitle: 'Another franchise is currently selecting. Please wait.'
+      title: 'WAITING FOR HOST / CURRENT TURN',
+      subtitle: 'Watch live selections below — the Tournament Host selects and locks hidden cards on each turn.'
     };
-  }, [draft, myOrderEntry, myCard, isMyTurn]);
-
-  const handleConfirmSelection = async () => {
-    if (!draft?.id || !confirmCard || selectingBusy) return;
-    setSelectingBusy(true);
-    setActionError(null);
-    setActionSuccess(null);
-    try {
-      await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
-        cardId: confirmCard.id
-      });
-      setActionSuccess(
-        `Mystery Card #${confirmCard.cardNumber} locked for your franchise! Waiting for Grand Reveal.`
-      );
-      setConfirmCard(null);
-      await refetch();
-    } catch (err: any) {
-      setActionError(err.message || 'Unable to confirm mystery card selection.');
-    } finally {
-      setSelectingBusy(false);
-    }
-  };
+  }, [draft, myOrderEntry, myCard, isMyFranchiseTurn]);
 
   if (isLoading && !ownerData) {
     return (
@@ -231,10 +219,7 @@ export function MarqueeOwnerArena({
                 <button
                   key={c.categoryKey}
                   type="button"
-                  onClick={() => {
-                    setSelectedCategory(c.categoryKey);
-                    setActionError(null);
-                  }}
+                  onClick={() => setSelectedCategory(c.categoryKey)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase border cursor-pointer transition-all ${
                     c.categoryKey === effectiveCategoryKey
                       ? 'bg-[#F0C56C] text-[#3B090D] border-[#FFF7E6]'
@@ -244,6 +229,11 @@ export function MarqueeOwnerArena({
                   {c.categoryLabel}
                 </button>
               ))}
+
+            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#240406] border border-[#B77B28]/60 text-[10px] font-black uppercase text-[#F4D79D]">
+              <Eye className="w-3 h-3 text-[#F0C56C]" />
+              <span>VIEW ONLY</span>
+            </span>
 
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#240406] border border-[#B77B28]/60 text-[10px] font-black uppercase">
               <span
@@ -324,7 +314,85 @@ export function MarqueeOwnerArena({
       </div>
 
       {/* ================================================================= */}
-      {/* D. OWNER TURN STATUS BANNER                                       */}
+      {/* FRANCHISE LIVE MARQUEE STATUS PANEL (VIEW-ONLY)                   */}
+      {/* ================================================================= */}
+      {myFranchise && (
+        <div className="parchment-surface rounded-3xl border-2 border-[#D99A27] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center shadow-lg">
+          <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-2 min-w-0">
+            {myFranchise.logoUrl ? (
+              <img
+                src={myFranchise.logoUrl}
+                alt={myFranchise.name}
+                className="w-11 h-11 rounded-xl object-contain bg-[#3B090D]/10 p-1 border border-[#B77B28]/50 shrink-0"
+              />
+            ) : (
+              <TeamShield
+                abbreviation={myFranchise.abbreviation}
+                color={myFranchise.color}
+                size="md"
+              />
+            )}
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619] block">
+                Your Franchise • Read-Only Draft Status
+              </span>
+              <h3 className="text-base font-black text-[#452016] uppercase truncate font-display">
+                {myFranchise.name}
+              </h3>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50">
+            <span className="text-[10px] font-black uppercase text-[#6E3B1F] block">
+              Selection Position
+            </span>
+            <span className="text-sm font-black font-mono text-[#452016]">
+              {myOrderEntry ? `#${myOrderEntry.position}` : 'Pending Draw'}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50">
+            <span className="text-[10px] font-black uppercase text-[#6E3B1F] block">
+              Assigned Hidden Card
+            </span>
+            <span className="text-sm font-black font-mono text-[#8D1619]">
+              {myCard
+                ? draft?.isRevealed && myCard.player
+                  ? `${myCard.player.fullName}`
+                  : `Card #${String(myCard.cardNumber).padStart(2, '0')} (Sealed)`
+                : 'Not Assigned Yet'}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-black uppercase text-[#6E3B1F] block">
+                Selection Status
+              </span>
+              <span
+                className={`inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                  draft?.isRevealed
+                    ? 'bg-[#075C4C] text-[#FFF7E6]'
+                    : myCard || myOrderEntry?.hasSelected
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-[#F4D79D] text-[#452016]'
+                }`}
+              >
+                {draft?.isRevealed ? 'Revealed' : myCard || myOrderEntry?.hasSelected ? 'Selected' : 'Pending'}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-black uppercase text-[#6E3B1F] block">Left</span>
+              <span className="text-xs font-black text-[#452016] tabular-nums">
+                {remainingFranchisesCount}T · {draft?.remainingCount || 0}C
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* D. OWNER TURN STATUS BANNER (VIEW-ONLY)                           */}
       {/* ================================================================= */}
       <div
         className={`rounded-3xl p-5 border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl ${
@@ -360,9 +428,9 @@ export function MarqueeOwnerArena({
               {turnStatusBanner.title}
             </h3>
             <p className="text-xs sm:text-sm font-medium opacity-90">{turnStatusBanner.subtitle}</p>
-            {draft?.status === 'SELECTION_IN_PROGRESS' && !isMyTurn && draft.currentTurnTeam && (
+            {draft?.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam && (
               <p className="text-[11px] font-black uppercase mt-1 opacity-85">
-                Currently Selecting: Position #{draft.currentTurnPosition} — {draft.currentTurnTeam.name}
+                Current Turn: Position #{draft.currentTurnPosition} — {draft.currentTurnTeam.name}
               </p>
             )}
           </div>
@@ -378,20 +446,6 @@ export function MarqueeOwnerArena({
           </button>
         )}
       </div>
-
-      {actionError && (
-        <div className="p-4 rounded-2xl bg-red-950/90 border-2 border-red-400 text-red-100 text-xs font-bold flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
-
-      {actionSuccess && (
-        <div className="p-4 rounded-2xl bg-emerald-950/90 border-2 border-emerald-400 text-emerald-100 text-xs font-bold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{actionSuccess}</span>
-        </div>
-      )}
 
       {/* ================================================================= */}
       {/* B & C. SELECTION ORDER BOARD + MYSTERY CARD GRID                  */}
@@ -493,11 +547,9 @@ export function MarqueeOwnerArena({
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6E3B1F]">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#075C4C]" />
                 <span>
-                  {isMyTurn
-                    ? 'Click any AVAILABLE mystery card to confirm your pick'
-                    : draft.isRevealed
-                      ? 'Players automatically added to franchise squads'
-                      : 'Cards are sealed until the host triggers Grand Reveal'}
+                  {draft.isRevealed
+                    ? 'Players automatically added to franchise squads'
+                    : 'Host-controlled draft — identities stay sealed until Grand Reveal'}
                 </span>
               </span>
             </div>
@@ -510,14 +562,12 @@ export function MarqueeOwnerArena({
                 return (
                   <MysteryMarqueeCard
                     key={card.id}
-                    card={card}
+                    card={draft.isRevealed ? card : { ...card, player: null, playerId: null }}
                     categoryLabel={draft.categoryLabel}
                     assets={assets}
                     allocationFee={draft.allocationFee}
-                    canSelect={isMyTurn}
+                    canSelect={false}
                     isMySelection={isMine}
-                    isSelectingBusy={selectingBusy}
-                    onSelectCard={(selected) => setConfirmCard(selected)}
                   />
                 );
               })}
@@ -536,44 +586,6 @@ export function MarqueeOwnerArena({
         </div>
       )}
 
-      {/* Confirmation Dialog before confirming selection */}
-      <Modal
-        isOpen={Boolean(confirmCard)}
-        onClose={() => setConfirmCard(null)}
-        title="Confirm Mystery Card Selection"
-      >
-        {confirmCard && (
-          <div className="space-y-4">
-            <p className="text-sm font-bold text-[#452016]">
-              Confirm selecting <strong>Mystery Card #{confirmCard.cardNumber}</strong> for your franchise?
-            </p>
-            <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
-              <p>• Selections are permanent and cannot be changed once confirmed.</p>
-              <p>• The player&apos;s identity will remain hidden until the Host triggers the simultaneous Grand Reveal.</p>
-              {(draft?.allocationFee || 0) > 0 && (
-                <p>
-                  • Marquee Allocation Fee: <strong>₹{draft!.allocationFee.toLocaleString()}</strong> (applied upon Grand Reveal).
-                </p>
-              )}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setConfirmCard(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleConfirmSelection}
-                isLoading={selectingBusy}
-                icon={<CheckCircle2 className="w-4 h-4" />}
-              >
-                Confirm Card #{confirmCard.cardNumber}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
       {/* Synchronized Random Order Draw Ceremony */}
       <RandomOrderCeremonyModal
         isOpen={showCeremonyModal}
@@ -585,7 +597,7 @@ export function MarqueeOwnerArena({
         onClose={() => setShowCeremonyModal(false)}
       />
 
-      {/* Dedicated Full-Screen Live Selection & Reveal Stage */}
+      {/* Dedicated Full-Screen Live Selection & Reveal Stage (View-Only) */}
       {showFullscreenStage && draft && (
         <MarqueeLiveStageFullscreen
           draft={draft}
@@ -593,26 +605,7 @@ export function MarqueeOwnerArena({
           connected={connected}
           isHost={false}
           myTeamIds={myTeamIds}
-          selectingBusy={selectingBusy}
-          onSelectCategory={(catKey) => {
-            setSelectedCategory(catKey);
-            setActionError(null);
-          }}
-          onOwnerSelectCard={async (card) => {
-            setSelectingBusy(true);
-            setActionError(null);
-            try {
-              await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
-                cardId: card.id
-              });
-              setActionSuccess(
-                `Mystery Card #${card.cardNumber} locked for your franchise! Waiting for Grand Reveal.`
-              );
-              await refetch();
-            } finally {
-              setSelectingBusy(false);
-            }
-          }}
+          onSelectCategory={(catKey) => setSelectedCategory(catKey)}
           onExit={() => setShowFullscreenStage(false)}
         />
       )}

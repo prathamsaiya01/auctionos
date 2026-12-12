@@ -10,9 +10,37 @@ export function toNullableNumber(val: any): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function formatPlayerStatistics(stats: any) {
+export function toNullableString(val: any): string | null {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  return s === '' ? null : s;
+}
+
+const NUMERIC_STAT_KEYS = [
+  'matches',
+  'innings',
+  'runs',
+  'highestScore',
+  'battingAverage',
+  'strikeRate',
+  'centuries',
+  'fifties',
+  'fours',
+  'sixes',
+  'wickets',
+  'overs',
+  'runsConceded',
+  'bowlingAverage',
+  'economy',
+  'fiveWicketHauls',
+  'catches',
+  'stumpings',
+  'dismissals'
+] as const;
+
+export function formatPlayerStatistics(stats: any, includePrivate = false) {
   if (!stats) return null;
-  return {
+  const formatted: Record<string, any> = {
     id: stats.id,
     playerId: stats.playerId,
     matches: toNullableInt(stats.matches),
@@ -41,7 +69,96 @@ export function formatPlayerStatistics(stats: any) {
     playerIntro: stats.playerIntro || null,
     strengths: stats.strengths || null,
     experience: stats.experience || null,
+    tournamentExperience: stats.tournamentExperience || null,
+    awards: stats.awards || null,
     captaincyExperience: stats.captaincyExperience || null,
-    auctioneerNotes: stats.auctioneerNotes || null
+    specialSkills: stats.specialSkills || null,
+    preferredBattingPosition: stats.preferredBattingPosition || null,
+    preferredBowlingType: stats.preferredBowlingType || null,
+    statsSource: stats.statsSource || null
+  };
+
+  // Private host-only notes must NEVER be returned to public or owner responses
+  if (includePrivate) {
+    formatted.additionalNotes = stats.additionalNotes || null;
+    formatted.auctioneerNotes = stats.auctioneerNotes || null;
+  }
+
+  return formatted;
+}
+
+export interface PlayerCompletionSummary {
+  status: 'NOT_STARTED' | 'INCOMPLETE' | 'READY_FOR_AUCTION';
+  percent: number;
+  missingCoreFields: string[];
+  hasStats: boolean;
+  missingStatsWarning: boolean;
+  notesPending: boolean;
+}
+
+/**
+ * Evaluates profile readiness without penalizing missing optional cricket statistics.
+ */
+export function computePlayerProfileCompletion(player: any): PlayerCompletionSummary {
+  const stats = player?.stats || {};
+  const missingCoreFields: string[] = [];
+
+  if (!toNullableString(player?.fullName)) missingCoreFields.push('Full Name');
+  if (!toNullableString(player?.playerCategory)) missingCoreFields.push('Category');
+  if (!toNullableString(player?.role)) missingCoreFields.push('Playing Role');
+  if (player?.basePrice === null || player?.basePrice === undefined || Number(player.basePrice) < 0) {
+    missingCoreFields.push('Base Price');
+  }
+  if (!toNullableString(player?.photoUrl)) missingCoreFields.push('Photograph');
+  if (!toNullableString(player?.city)) missingCoreFields.push('City');
+  if (!player?.age && !player?.dateOfBirth) missingCoreFields.push('Age / DOB');
+  if (!toNullableString(player?.battingStyle)) missingCoreFields.push('Batting Style');
+
+  const hasBioOrNotes = Boolean(
+    toNullableString(stats?.playerIntro) ||
+      toNullableString(stats?.experience) ||
+      toNullableString(stats?.tournamentExperience) ||
+      toNullableString(stats?.achievements) ||
+      toNullableString(stats?.strengths) ||
+      toNullableString(stats?.additionalNotes) ||
+      toNullableString(stats?.auctioneerNotes)
+  );
+  if (!hasBioOrNotes) missingCoreFields.push('Profile / Notes');
+
+  const hasStats = NUMERIC_STAT_KEYS.some(
+    (k) => stats[k] !== null && stats[k] !== undefined && stats[k] !== ''
+  ) || Boolean(toNullableString(stats?.bestBowling));
+
+  const notesPending = !toNullableString(stats?.additionalNotes) && !toNullableString(stats?.auctioneerNotes);
+
+  const totalCoreChecks = 9;
+  const completedChecks = totalCoreChecks - missingCoreFields.length;
+  const percent = Math.max(0, Math.min(100, Math.round((completedChecks / totalCoreChecks) * 100)));
+
+  const explicitStatus = String(player?.profileStatus || '').toUpperCase();
+  const hasBasicMinimum =
+    Boolean(toNullableString(player?.fullName)) &&
+    Boolean(toNullableString(player?.playerCategory)) &&
+    Boolean(toNullableString(player?.role)) &&
+    Number(player?.basePrice ?? -1) >= 0;
+
+  let status: 'NOT_STARTED' | 'INCOMPLETE' | 'READY_FOR_AUCTION' = 'NOT_STARTED';
+  if (explicitStatus === 'READY_FOR_AUCTION' && hasBasicMinimum) {
+    status = 'READY_FOR_AUCTION';
+  } else if (missingCoreFields.length === 0) {
+    status = 'READY_FOR_AUCTION';
+  } else if (completedChecks > 4 || Boolean(player?.updatedById) || explicitStatus === 'INCOMPLETE') {
+    status = 'INCOMPLETE';
+  } else {
+    status = 'NOT_STARTED';
+  }
+
+  return {
+    status,
+    percent,
+    missingCoreFields,
+    hasStats,
+    missingStatsWarning: !hasStats,
+    notesPending
   };
 }

@@ -26,7 +26,8 @@ import {
   Maximize2,
   ExternalLink,
   UserCheck,
-  ChevronDown
+  ChevronDown,
+  Undo2
 } from 'lucide-react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -61,7 +62,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const [cardBackUrl, setCardBackUrl] = useState<string>('');
   const [cardFrontUrl, setCardFrontUrl] = useState<string>('');
   const [ceremonyBgUrl, setCeremonyBgUrl] = useState<string>('');
-  const [isPublicVisible, setIsPublicVisible] = useState<boolean>(false);
+  const [isPublicVisible, setIsPublicVisible] = useState<boolean>(true);
   const [showPrivateReview, setShowPrivateReview] = useState<boolean>(false);
   const [showAllPlayersOverride, setShowAllPlayersOverride] = useState<boolean>(false);
 
@@ -72,6 +73,9 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const [showResetOrderModal, setShowResetOrderModal] = useState(false);
   const [resetReason, setResetReason] = useState('');
   const [resetConfirmOverride, setResetConfirmOverride] = useState(false);
+  const [directAssignCard, setDirectAssignCard] = useState<any | null>(null);
+  const [showUndoConfirmModal, setShowUndoConfirmModal] = useState(false);
+  const [undoReason, setUndoReason] = useState('');
 
   const [showOverrideModal, setShowOverrideModal] = useState(false);
   const [overrideAction, setOverrideAction] = useState<'DEFER_TO_END' | 'ASSIGN_CARD'>('DEFER_TO_END');
@@ -133,7 +137,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     setCardBackUrl(draft.cardBackImageUrl || '');
     setCardFrontUrl(draft.cardFrontImageUrl || '');
     setCeremonyBgUrl(draft.ceremonyBgImageUrl || '');
-    setIsPublicVisible(Boolean(draft.isPublicVisible));
+    setIsPublicVisible(draft.status === 'NOT_CONFIGURED' ? true : Boolean(draft.isPublicVisible));
 
     if (draft.status === 'NOT_CONFIGURED' || draft.status === 'CONFIGURATION_IN_PROGRESS') {
       setSubTab('SETUP');
@@ -489,6 +493,54 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     } catch (err: any) {
       setShowManualConfirmDialog(false);
       setManualAllocError(err?.response?.data?.message || err.message || 'Manual card allocation failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDirectAssignConfirm = async (cardArg?: any) => {
+    const targetCard = cardArg || directAssignCard;
+    if (!draft?.id || !draft.currentTurnTeamId || !targetCard || busyAction === 'assign-card') return;
+    setBusyAction('assign-card');
+    setFeedback(null);
+    try {
+      const targetTeam = draft.currentTurnTeam;
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/manual-allocate`, {
+        teamId: draft.currentTurnTeamId,
+        cardId: targetCard.id,
+        confirmOutOfTurnOverride: false
+      });
+      setDirectAssignCard(null);
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: `Mystery Card #${String(targetCard.cardNumber).padStart(2, '0')} assigned to ${targetTeam?.name || 'current franchise'} and locked across all screens.`
+      });
+    } catch (err: any) {
+      setFeedback({ type: 'err', text: err?.response?.data?.message || err.message || 'Card assignment failed.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUndoSelectionConfirm = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!draft?.id || busyAction === 'undo-selection') return;
+    setBusyAction('undo-selection');
+    setFeedback(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/undo-selection`, {
+        reason: undoReason.trim() || undefined
+      });
+      setShowUndoConfirmModal(false);
+      setUndoReason('');
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: 'Last Marquee card selection undone cleanly. Turn restored to that franchise.'
+      });
+    } catch (err: any) {
+      setFeedback({ type: 'err', text: err?.response?.data?.message || err.message || 'Undo selection failed.' });
     } finally {
       setBusyAction(null);
     }
@@ -1082,7 +1134,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   icon={<Shuffle className="w-4 h-4" />}
                   className="font-black uppercase tracking-wider shadow-lg"
                 >
-                  DRAW RANDOM ORDER
+                  Draw Selection Order
                 </Button>
               )}
 
@@ -1116,7 +1168,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                     className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#781B20] to-[#410B12] hover:brightness-110 border-2 border-[#D4AF37] text-[#F8E6AE] text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 shadow-lg cursor-pointer transition-all active:scale-95"
                   >
                     <UserCheck className="w-4 h-4 text-[#D4AF37]" />
-                    <span>MANUAL CARD ALLOCATION</span>
+                    <span>Assign Card (Override)</span>
                   </button>
                   <Button
                     variant="outline"
@@ -1137,6 +1189,21 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 </>
               )}
 
+              {(draft?.status === 'SELECTION_IN_PROGRESS' || draft?.status === 'READY_FOR_REVEAL') &&
+                (draft?.selectedCount || 0) > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setUndoReason('');
+                      setShowUndoConfirmModal(true);
+                    }}
+                    icon={<Undo2 className="w-3.5 h-3.5" />}
+                  >
+                    Undo Last Selection
+                  </Button>
+                )}
+
               {(draft?.status === 'ORDER_DRAWN' ||
                 draft?.status === 'SELECTION_IN_PROGRESS' ||
                 draft?.status === 'READY_FOR_REVEAL') && (
@@ -1146,7 +1213,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   onClick={() => setShowResetOrderModal(true)}
                   icon={<RotateCcw className="w-3.5 h-3.5" />}
                 >
-                  Reset Order
+                  Reset Marquee Draft
                 </Button>
               )}
 
@@ -1158,7 +1225,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   icon={<Sparkles className="w-4 h-4" />}
                   className="font-black uppercase tracking-wider shadow-xl"
                 >
-                  START GRAND REVEAL
+                  Grand Reveal
                 </Button>
               )}
 
@@ -1265,12 +1332,19 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
 
               {/* Mystery Cards Grid */}
               <div className="xl:col-span-8 parchment-surface rounded-3xl p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-[#B77B28]/35 pb-2">
-                  <h3 className="text-sm font-black uppercase text-[#452016] font-display">
-                    {isRevealed
-                      ? `Grand Reveal Summary — ${draft.categoryLabel} Marquee Players`
-                      : `Mystery Card Board (${draft.remainingCount} Available)`}
-                  </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B77B28]/35 pb-2">
+                  <div>
+                    <h3 className="text-sm font-black uppercase text-[#452016] font-display">
+                      {isRevealed
+                        ? `Grand Reveal Summary — ${draft.categoryLabel} Marquee Players`
+                        : `Mystery Card Board (${draft.remainingCount} Available)`}
+                    </h3>
+                    {draft.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam && (
+                      <p className="text-[11px] font-bold text-[#075C4C] mt-0.5">
+                        Click any available Mystery Card to assign it to {draft.currentTurnTeam.name} (Position #{draft.currentTurnPosition}).
+                      </p>
+                    )}
+                  </div>
                   {!isRevealed && (
                     <span className="text-[10px] font-bold text-[#6E3B1F]">
                       Identities remain sealed until Grand Reveal
@@ -1291,7 +1365,13 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                       assets={assets}
                       allocationFee={draft.allocationFee}
                       showManualBadge={true}
-                      canSelect={false}
+                      canSelect={
+                        draft.status === 'SELECTION_IN_PROGRESS' &&
+                        Boolean(draft.currentTurnTeamId) &&
+                        card.status === 'AVAILABLE'
+                      }
+                      isSelectingBusy={busyAction === 'assign-card'}
+                      onSelectCard={(chosen) => setDirectAssignCard(chosen)}
                     />
                   ))}
                 </div>
@@ -1758,6 +1838,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           categories={categories}
           connected={connected}
           isHost={true}
+          selectingBusy={busyAction === 'assign-card'}
           hostActionBusy={busyAction}
           onSelectCategory={(catKey) => {
             setSelectedCategory(catKey);
@@ -1765,11 +1846,116 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           }}
           onHostDrawOrder={handleDrawRandomOrder}
           onHostStartSelection={handleStartSelection}
+          onHostAssignCard={(chosen) => handleDirectAssignConfirm(chosen)}
+          onHostUndoSelection={() => {
+            setUndoReason('');
+            setShowUndoConfirmModal(true);
+          }}
+          onHostResetDraft={() => setShowResetOrderModal(true)}
           onHostTriggerReveal={() => setShowRevealConfirmModal(true)}
           onHostOpenManualAllocate={openManualAllocationModal}
           onExit={() => setShowFullscreenStage(false)}
         />
       )}
+
+      {/* ================================================================= */}
+      {/* HOST CONFIRMATION MODAL: ASSIGN MARQUEE CARD TO CURRENT FRANCHISE */}
+      {/* ================================================================= */}
+      <Modal
+        isOpen={Boolean(directAssignCard)}
+        onClose={() => setDirectAssignCard(null)}
+        title="Confirm Marquee Card Assignment"
+      >
+        {directAssignCard && draft?.currentTurnTeam && (
+          <div className="space-y-4 text-[#452016]">
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#650F13] to-[#3B090D] border-2 border-[#D99A27] text-[#FFF7E6] flex items-center gap-3">
+              {draft.currentTurnTeam.logoUrl ? (
+                <img
+                  src={draft.currentTurnTeam.logoUrl}
+                  alt={draft.currentTurnTeam.name}
+                  className="w-11 h-11 rounded-xl object-contain bg-white/10 p-1 shrink-0"
+                />
+              ) : (
+                <TeamShield
+                  abbreviation={draft.currentTurnTeam.abbreviation}
+                  color={draft.currentTurnTeam.color}
+                  size="md"
+                />
+              )}
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#F0C56C] block">
+                  Position #{draft.currentTurnPosition} • Mystery Card #{String(directAssignCard.cardNumber).padStart(2, '0')}
+                </span>
+                <p className="text-base font-black uppercase font-display leading-snug break-words">
+                  Assign this Marquee Card to {draft.currentTurnTeam.name}?
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
+              <p>• Card #{String(directAssignCard.cardNumber).padStart(2, '0')} will immediately lock with {draft.currentTurnTeam.name}&apos;s logo.</p>
+              <p>• Player identity remains sealed until the Host starts Grand Reveal.</p>
+              <p>• The draft will automatically advance to the next franchise&apos;s turn.</p>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setDirectAssignCard(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => handleDirectAssignConfirm()}
+                isLoading={busyAction === 'assign-card'}
+                icon={<CheckCircle2 className="w-4 h-4" />}
+              >
+                Assign Card to {draft.currentTurnTeam.name}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ================================================================= */}
+      {/* HOST CONFIRMATION MODAL: UNDO LAST SELECTION                      */}
+      {/* ================================================================= */}
+      <Modal
+        isOpen={showUndoConfirmModal}
+        onClose={() => setShowUndoConfirmModal(false)}
+        title="Undo Last Marquee Selection"
+      >
+        <form onSubmit={handleUndoSelectionConfirm} className="space-y-4 text-[#452016]">
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">
+            This will revert the most recently assigned hidden Marquee Card back to AVAILABLE and restore the turn back to that franchise.
+          </div>
+          <div>
+            <label className="block text-xs font-black uppercase text-[#452016] mb-1">
+              Reason (Optional)
+            </label>
+            <input
+              type="text"
+              value={undoReason}
+              onChange={(e) => setUndoReason(e.target.value)}
+              placeholder="e.g. Host clicked wrong card number"
+              className="w-full px-3 py-2 rounded-xl border border-[#B77B28] text-xs"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowUndoConfirmModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={busyAction === 'undo-selection'}
+              icon={<Undo2 className="w-4 h-4" />}
+            >
+              Confirm Undo Selection
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* ================================================================= */}
       {/* MANUAL CARD ALLOCATION FALLBACK MODAL                             */}

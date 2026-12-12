@@ -469,12 +469,15 @@ model Player {
   isVerified       Boolean                   @default(false)
   verifiedAt       DateTime?
   isActive         Boolean                   @default(true)
-  isMarquee        Boolean                   @default(false)
-  marqueeCardNo    Int?
-  allocationStatus String                    @default("AVAILABLE") // AVAILABLE, MARQUEE_ALLOCATED, SOLD
-  updatedById      String?
-  createdAt        DateTime                  @default(now())
-  updatedAt        DateTime                  @updatedAt
+  isMarquee          Boolean                   @default(false)
+  marqueeCardNo      Int?
+  allocationStatus   String                    @default("AVAILABLE") // AVAILABLE, MARQUEE_ALLOCATED, SOLD
+  profileStatus      String                    @default("NOT_STARTED") // NOT_STARTED, INCOMPLETE, READY_FOR_AUCTION
+  auctionTags        String?
+  internalAdminNotes String?
+  updatedById        String?
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
 
   tournament         Tournament                @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   stats              PlayerStatistics?
@@ -521,9 +524,16 @@ model PlayerStatistics {
   achievements           String?
   playerIntro            String?
   strengths              String?
-  experience             String?
-  captaincyExperience    String?
-  auctioneerNotes        String?
+  experience               String?
+  tournamentExperience     String?
+  awards                   String?
+  captaincyExperience      String?
+  specialSkills            String?
+  preferredBattingPosition String?
+  preferredBowlingType     String?
+  additionalNotes          String?
+  statsSource              String?
+  auctioneerNotes          String?
 
   player                 Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
 }

@@ -48,6 +48,10 @@ const manualAllocateSchema = z.object({
   confirmOutOfTurnOverride: z.boolean().optional().default(false)
 });
 
+const undoSelectionSchema = z.object({
+  reason: z.string().trim().max(300).optional()
+});
+
 const selectCardSchema = z.object({
   cardId: z.string().uuid('Valid mystery card ID is required')
 });
@@ -274,6 +278,28 @@ export class MarqueeDraftController {
     }
   }
 
+  static async hostUndoSelection(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canRunAuction');
+      if (!draft) return;
+
+      const body = undoSelectionSchema.parse(req.body || {});
+      const data = await MarqueeDraftService.undoLastSelection({
+        draftId,
+        actorId: req.user!.id,
+        reason: body.reason
+      });
+      res.json({
+        success: true,
+        message: 'Latest marquee card selection undone and restored.',
+        data
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
   static async hostTriggerReveal(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { draftId } = req.params;
@@ -453,34 +479,12 @@ export class MarqueeDraftController {
     }
   }
 
-  static async ownerSelectCard(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-    try {
-      const { draftId } = req.params;
-      const user = req.user!;
-
-      if (user.role !== UserRole.TEAM_OWNER && user.role !== UserRole.TEAM_MANAGER) {
-        res.status(403).json({
-          success: false,
-          message: 'Only authenticated franchise owners/managers may select mystery cards on their turn.'
-        });
-        return;
-      }
-
-      const body = selectCardSchema.parse(req.body);
-      const data = await MarqueeDraftService.selectCard({
-        draftId,
-        cardId: body.cardId,
-        actorUserId: user.id
-      });
-
-      res.json({
-        success: true,
-        message: 'Mystery card selection confirmed.',
-        data
-      });
-    } catch (err) {
-      handleError(err, res, next);
-    }
+  static async ownerSelectCard(_req: AuthenticatedRequest, res: Response, _next: NextFunction) {
+    res.status(403).json({
+      success: false,
+      message:
+        'Franchise owners have view-only access. Only the Tournament Host may manually select and assign Marquee Jersey Cards on behalf of franchises.'
+    });
   }
 
   // =========================================================================

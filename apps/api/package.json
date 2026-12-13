@@ -7,7 +7,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "bootstrap:staging": "node dist/scripts/bootstrapStagingAdmin.js",
-    "gokul:import": "node dist/scripts/gokulCupImport.js"
+    "gokul:import": "node dist/scripts/gokulCupImport.js",
+    "gokul:update-players": "node dist/scripts/gokulCupSyncUpdates.js"
   },
   "dependencies": {
     "@auctionos/auction-engine": "*",

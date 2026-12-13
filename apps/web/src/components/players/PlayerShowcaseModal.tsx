@@ -1,8 +1,26 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/ui/Modal';
-import { Trophy, Award, Sparkles, MapPin, ShieldCheck, Briefcase, Quote } from 'lucide-react';
+import { Trophy, MapPin, ShieldCheck, Briefcase, Quote } from 'lucide-react';
+
+export type PhotoOrientation = 'portrait' | 'square' | 'landscape';
+
+export function resolvePhotoOrientation(naturalWidth?: number, naturalHeight?: number): PhotoOrientation {
+  if (!naturalWidth || !naturalHeight || naturalWidth <= 0 || naturalHeight <= 0) {
+    return 'portrait';
+  }
+  const ratio = naturalWidth / naturalHeight;
+  if (ratio > 1.08) return 'landscape';
+  if (ratio < 0.92) return 'portrait';
+  return 'square';
+}
+
+const PHOTO_FRAME_CLASSES: Record<PhotoOrientation, string> = {
+  portrait: 'w-28 h-36 sm:w-32 sm:h-40',
+  square: 'w-28 h-28 sm:w-32 sm:h-32',
+  landscape: 'w-40 h-28 sm:w-44 sm:h-32'
+};
 
 export interface ShowcaseConfig {
   hideMissingStatsAsZero?: boolean;
@@ -171,21 +189,44 @@ export function PlayerShowcaseModal({
   showcaseConfig,
   customFields = []
 }: PlayerShowcaseModalProps) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [photoOrientation, setPhotoOrientation] = useState<PhotoOrientation>('portrait');
+
+  useEffect(() => {
+    setPhotoOrientation('portrait');
+    const imgEl = imgRef.current;
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      setPhotoOrientation(resolvePhotoOrientation(imgEl.naturalWidth, imgEl.naturalHeight));
+    }
+  }, [player?.id, player?.photoUrl, isOpen]);
+
   if (!player) return null;
 
   const visibleStats = getVisiblePlayerStats(player, showcaseConfig);
   const visibleStatements = getVisibleCustomStatements(player, customFields, 'SHOWCASE');
   const activePurchase = player.purchases?.[0];
   const lotNumber = player.lots?.[0]?.sequenceOrder;
+  const hasDetailSections = visibleStats.length > 0 || visibleStatements.length > 0;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={player.fullName} maxWidth="2xl">
-      <div className="space-y-5">
+      <div className={hasDetailSections ? 'space-y-4 sm:space-y-5' : ''}>
         {/* Top Profile Identity Row */}
-        <div className="flex flex-col sm:flex-row gap-5 items-start sm:items-center p-4 rounded-2xl bg-gradient-to-br from-[#650F13] via-[#4A0B0F] to-[#2D0609] text-[#FFFDF7] border-2 border-[#B77B28]/70 shadow-lg">
-          <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center">
+        <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-center p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#650F13] via-[#4A0B0F] to-[#2D0609] text-[#FFFDF7] border-2 border-[#B77B28]/70 shadow-lg">
+          <div
+            className={`${PHOTO_FRAME_CLASSES[photoOrientation]} rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center shadow-md`}
+          >
             {player.photoUrl ? (
-              <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
+              <img
+                ref={imgRef}
+                src={player.photoUrl}
+                alt={player.fullName}
+                onLoad={(e) => {
+                  const target = e.currentTarget;
+                  setPhotoOrientation(resolvePhotoOrientation(target.naturalWidth, target.naturalHeight));
+                }}
+                className="w-full h-full object-contain object-center"
+              />
             ) : (
               <span className="font-display text-3xl font-black text-[#F0C56C]">
                 {player.fullName?.slice(0, 2).toUpperCase()}
@@ -193,8 +234,8 @@ export function PlayerShowcaseModal({
             )}
           </div>
 
-          <div className="flex-1 min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex-1 min-w-0 w-full space-y-1.5 text-center sm:text-left">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27]/20 text-[#F0C56C] border border-[#F0C56C]/45 text-[10px] font-black uppercase tracking-wider">
                 {player.playerCategory || 'Regular'}
               </span>
@@ -213,9 +254,11 @@ export function PlayerShowcaseModal({
               )}
             </div>
 
-            <h3 className="font-display text-2xl font-black tracking-wide uppercase text-[#FFFDF7]">{player.fullName}</h3>
+            <h3 className="font-display text-xl sm:text-2xl font-black tracking-wide uppercase text-[#FFFDF7] break-words">
+              {player.fullName}
+            </h3>
 
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#F4D79D]">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1 text-xs text-[#F4D79D]">
               {player.city && (
                 <span className="flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-[#F0C56C]" /> {player.city}
@@ -236,7 +279,7 @@ export function PlayerShowcaseModal({
             </div>
           </div>
 
-          <div className="text-left sm:text-right shrink-0">
+          <div className="w-full sm:w-auto pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#F0C56C]/20 text-center sm:text-right shrink-0">
             <span className="text-[10px] uppercase tracking-wider text-[#F4D79D]/80 font-bold block">
               {activePurchase ? 'Sold Price' : 'Base Price'}
             </span>
@@ -298,12 +341,6 @@ export function PlayerShowcaseModal({
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {visibleStats.length === 0 && visibleStatements.length === 0 && (
-          <div className="p-4 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 text-center text-xs text-[#6E3B1F]">
-            Core player profile loaded cleanly. Detailed match statistics were marked optional and omitted for this lot.
           </div>
         )}
       </div>

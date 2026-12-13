@@ -107,15 +107,24 @@ export default function TeamOwnerLivePage() {
   const userTeam = useMemo(() => {
     if (approvedTeams.length === 0) return null;
     if (selectedTeamId) {
-      const found = approvedTeams.find((t) => t.teamId === selectedTeamId);
+      const found = approvedTeams.find(
+        (t) => t.teamId === selectedTeamId && (!t.auctionId || t.auctionId === auctionId)
+      );
       if (found) return found;
     }
     if (requestedTeamId) {
-      const found = approvedTeams.find((t) => t.teamId === requestedTeamId);
+      const found = approvedTeams.find(
+        (t) => t.teamId === requestedTeamId && (!t.auctionId || t.auctionId === auctionId)
+      );
       if (found) return found;
     }
-    return approvedTeams[0];
-  }, [approvedTeams, selectedTeamId, requestedTeamId]);
+    return approvedTeams.find((t) => t.auctionId === auctionId) || null;
+  }, [approvedTeams, selectedTeamId, requestedTeamId, auctionId]);
+
+  const isUnauthorizedOwnerAuction =
+    user?.role === 'TEAM_OWNER' &&
+    approvedTeams.length > 0 &&
+    !approvedTeams.some((t) => t.auctionId === auctionId);
 
   const teamId = userTeam?.teamId;
 
@@ -140,7 +149,7 @@ export default function TeamOwnerLivePage() {
       const res: any = await api.get(`/owner-onboarding/command-center/${teamId}`);
       return res.data;
     },
-    enabled: !!teamId && !!token,
+    enabled: !!teamId && !!token && !isUnauthorizedOwnerAuction,
     retry: false
   });
 
@@ -150,12 +159,6 @@ export default function TeamOwnerLivePage() {
       router.replace('/owner/onboarding');
     }
   }, [commandCenterError, user?.role, router]);
-
-  const tournamentId =
-    userTeam?.tournamentId ||
-    commandCenterData?.team?.tournamentId ||
-    (snapshot as any)?.tournamentId ||
-    '91a2b2c4-681a-40fe-8baf-253405f502f8';
 
   // Fetch authoritative shared League Intelligence (all franchises, purses, squads, complete pool, activity)
   const {
@@ -167,8 +170,15 @@ export default function TeamOwnerLivePage() {
       const res: any = await api.get(`/owner-onboarding/league-intelligence/${auctionId}`);
       return res.data;
     },
-    enabled: !!auctionId && !!token
+    enabled: !!auctionId && !!token && !isUnauthorizedOwnerAuction
   });
+
+  const tournamentId =
+    userTeam?.tournamentId ||
+    commandCenterData?.team?.tournamentId ||
+    leagueData?.tournament?.id ||
+    (snapshot as any)?.tournamentId ||
+    null;
 
   // Live Socket.IO snapshot version listener -> automatically reconcile league financials, squads, pool & activity
   const snapshotVersion = (snapshot as any)?.version;
@@ -245,10 +255,10 @@ export default function TeamOwnerLivePage() {
   }, [auctionId]);
 
   useEffect(() => {
-    if (auctionId) {
+    if (auctionId && !isUnauthorizedOwnerAuction) {
       initSocket(auctionId, token || undefined, teamId);
     }
-  }, [auctionId, token, teamId, initSocket]);
+  }, [auctionId, token, teamId, isUnauthorizedOwnerAuction, initSocket]);
 
   // Detect live confirmed SOLD records (celebrate win for myTeam, non-blocking info notice for other sales)
   useEffect(() => {
@@ -488,6 +498,44 @@ export default function TeamOwnerLivePage() {
     };
   }, [purseSummary, nextBidAmount]);
 
+  if (isUnauthorizedOwnerAuction) {
+    const primaryApproved = approvedTeams[0];
+    return (
+      <div className="min-h-screen royal-stage-bg text-[#FFF7E6] flex items-center justify-center p-6">
+        <div className="max-w-md w-full parchment-surface border-2 border-[#B77B28] rounded-3xl p-8 text-center space-y-4 shadow-2xl">
+          <AlertCircle className="w-12 h-12 text-[#B51E22] mx-auto" />
+          <h1 className="text-xl font-black text-[#452016] uppercase font-display">
+            Unauthorized Tournament Access
+          </h1>
+          <p className="text-xs text-[#6E3B1F] font-medium">
+            Your franchise owner account is not authorized to access this auction tournament. Return to your assigned tournament workspace below.
+          </p>
+          {primaryApproved?.auctionId ? (
+            <button
+              type="button"
+              onClick={() =>
+                router.replace(
+                  `/auctions/${primaryApproved.auctionId}/owner?teamId=${primaryApproved.teamId}`
+                )
+              }
+              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] text-[#FFF7E6] text-xs font-black uppercase tracking-wider cursor-pointer"
+            >
+              Open {primaryApproved.teamName} Workspace →
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => router.replace('/owner/onboarding')}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#075C4C] text-[#FFF7E6] text-xs font-black uppercase tracking-wider cursor-pointer"
+            >
+              Go to Owner Onboarding
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen royal-stage-bg text-[#FFF7E6] flex flex-col justify-between select-none overflow-x-hidden relative font-sans pb-6">
       <div className="relative z-10 flex flex-col min-h-screen justify-between px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
@@ -522,13 +570,20 @@ export default function TeamOwnerLivePage() {
             {approvedTeams.length > 1 && (
               <select
                 value={teamId || ''}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const picked = approvedTeams.find((t) => t.teamId === nextId);
+                  setSelectedTeamId(nextId);
+                  if (picked?.auctionId && picked.auctionId !== auctionId) {
+                    router.push(`/auctions/${picked.auctionId}/owner?teamId=${picked.teamId}`);
+                  }
+                }}
                 aria-label="Switch authorized franchise"
                 className="px-3 py-1.5 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs font-bold text-[#FFF7E6] focus:outline-none focus:border-[#F0C56C]"
               >
                 {approvedTeams.map((t) => (
                   <option key={t.teamId} value={t.teamId}>
-                    {t.teamName} ({t.abbreviation})
+                    {t.teamName} ({t.abbreviation}){t.tournamentName ? ` — ${t.tournamentName}` : ''}
                   </option>
                 ))}
               </select>

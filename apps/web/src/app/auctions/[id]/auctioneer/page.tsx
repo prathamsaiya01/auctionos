@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -112,6 +112,7 @@ type HostTab = 'LIVE' | 'OVERVIEW' | 'PLAYERS' | 'TEAMS' | 'OWNERS' | 'MARQUEE' 
 
 export default function AuctioneerConsolePage() {
   const params = useParams();
+  const router = useRouter();
   const auctionId = params?.id as string;
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
@@ -370,6 +371,16 @@ export default function AuctioneerConsolePage() {
       return res.data || null;
     },
     enabled: !!snapshot?.currentLot?.player?.id
+  });
+
+  // Load accessible tournaments for instant Host switching (e.g. Legends / Men / Women)
+  const { data: hubAuctions = [] } = useQuery<any[]>({
+    queryKey: ['host-console-hub-switch'],
+    queryFn: async () => {
+      const res: any = await api.get('/tournaments/auctioneer-hub');
+      return res.data || [];
+    },
+    enabled: Boolean(token)
   });
 
   // Set default selected team if none is selected
@@ -1049,7 +1060,7 @@ export default function AuctioneerConsolePage() {
         {/* 1. TOP HEADER — ROYAL TOURNAMENT BRANDING               */}
         {/* ======================================================== */}
         <header className="pt-2.5 sm:pt-3.5 pb-2.5 sm:pb-3 flex flex-col xl:flex-row items-center justify-between gap-2.5 sm:gap-3.5 border-b border-royal-gold/45">
-          {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8' ? (
+          {!snapshot?.tournamentId || snapshot.tournamentName?.toLowerCase().includes('gokul') ? (
             <>
               {/* LEFT: Organization Stamp Card (Gokul Cup) */}
               <div className="hidden sm:flex items-center gap-3.5">
@@ -1070,17 +1081,27 @@ export default function AuctioneerConsolePage() {
                   <p className="text-[10px] text-royal-parchment/90 italic font-medium tracking-wide">
                     GKUG – Goregaon Kutchi United Group
                   </p>
-                  <div className="inline-block mt-1">
+                  <div className="inline-flex items-center gap-1.5 mt-1 flex-wrap">
                     <span className="bg-gradient-to-r from-royal-antique via-royal-gold to-royal-borderGold text-royal-brown text-[9px] font-black uppercase tracking-[0.22em] px-3 py-0.5 rounded-full shadow-sm border border-royal-cream/70">
                       PRESENTS
                     </span>
+                    {snapshot?.tournamentName && (
+                      <span className="bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border border-[#F0C56C]/50">
+                        {snapshot.tournamentName}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* CENTER: ROYAL GOKUL CUP HEADER */}
-              <div className="flex items-center justify-center my-0.5 px-2">
+              <div className="flex flex-col items-center justify-center my-0.5 px-2">
                 <GokulCupBanner size="compact" />
+                {snapshot?.tournamentName && (
+                  <span className="sm:hidden mt-1 px-2.5 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] text-[10px] font-black uppercase border border-[#F0C56C]/50">
+                    {snapshot.tournamentName}
+                  </span>
+                )}
               </div>
             </>
           ) : (
@@ -1118,12 +1139,33 @@ export default function AuctioneerConsolePage() {
           <div className="parchment-surface rounded-2xl px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col items-stretch sm:items-end gap-1 w-full xl:w-auto shrink-0">
             <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
               <div className="flex items-center gap-1.5 flex-wrap">
+                {hubAuctions.filter((h: any) => h.auctionId).length > 1 && (
+                  <select
+                    value={auctionId}
+                    onChange={(e) => {
+                      const nextAuctionId = e.target.value;
+                      if (nextAuctionId && nextAuctionId !== auctionId) {
+                        router.push(`/auctions/${nextAuctionId}/auctioneer`);
+                      }
+                    }}
+                    aria-label="Switch tournament auction"
+                    className="px-2.5 py-1 rounded-full bg-royal-cream hover:bg-white border border-royal-borderGold text-[10px] font-black uppercase tracking-wider text-royal-brown cursor-pointer min-h-[30px]"
+                  >
+                    {hubAuctions
+                      .filter((h: any) => h.auctionId)
+                      .map((h: any) => (
+                        <option key={h.tournamentId} value={h.auctionId}>
+                          {h.categoryLabel ? `${h.categoryLabel} (${h.playersCount})` : h.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
                 <Link
                   href="/auctioneer"
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-royal-cream hover:bg-white border border-royal-borderGold text-[10px] font-black uppercase tracking-wider text-royal-brown transition-colors min-h-[30px]"
                 >
                   <ArrowLeftRight className="w-3 h-3 text-royal-red" />
-                  <span>Switch</span>
+                  <span>Hub</span>
                 </Link>
                 <button
                   type="button"
@@ -2953,11 +2995,13 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {activeTab === 'OWNERS' && (
           <div className="animate-fade-in my-3">
-            <HostOwnerOnboardingPanel
-              tournamentId={
-                (snapshot as any)?.tournamentId || '91a2b2c4-681a-40fe-8baf-253405f502f8'
-              }
-            />
+            {(snapshot as any)?.tournamentId ? (
+              <HostOwnerOnboardingPanel tournamentId={(snapshot as any).tournamentId} />
+            ) : (
+              <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-8 text-center text-xs font-bold text-[#6E3B1F]">
+                Loading tournament owner workspace...
+              </div>
+            )}
           </div>
         )}
 

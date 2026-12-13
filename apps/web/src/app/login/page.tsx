@@ -106,8 +106,11 @@ export default function LoginPage() {
           } else if (authorizedTeams.length === 1) {
             // Exactly 1 approved franchise: redirect directly to their live workspace
             const primaryTeam = authorizedTeams[0];
-            const targetAuctionId = primaryTeam.auctionId || '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
-            router.push(`/auctions/${targetAuctionId}/owner`);
+            if (primaryTeam.auctionId) {
+              router.push(`/auctions/${primaryTeam.auctionId}/owner?teamId=${primaryTeam.teamId}`);
+            } else {
+              router.push('/owner/onboarding');
+            }
           } else {
             // Multiple approved franchises: show selector
             setMultiTournamentUser({ user, token });
@@ -147,9 +150,12 @@ export default function LoginPage() {
     }
   };
 
-  const selectFranchiseWorkspace = (auctionId: string | null | undefined) => {
-    const target = auctionId || '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
-    router.push(`/auctions/${target}/owner`);
+  const selectFranchiseWorkspace = (auctionId: string | null | undefined, teamId?: string) => {
+    if (!auctionId) {
+      router.push('/owner/onboarding');
+      return;
+    }
+    router.push(teamId ? `/auctions/${auctionId}/owner?teamId=${teamId}` : `/auctions/${auctionId}/owner`);
   };
 
   return (
@@ -275,7 +281,7 @@ export default function LoginPage() {
                     {multiTournamentUser.user.teams?.map((team) => (
                       <button
                         key={team.teamId}
-                        onClick={() => selectFranchiseWorkspace(team.auctionId)}
+                        onClick={() => selectFranchiseWorkspace(team.auctionId, team.teamId)}
                         className="w-full p-4 rounded-2xl bg-royal-softCream hover:bg-white border border-royal-borderGold/70 hover:border-royal-red text-left transition-all flex items-center justify-between group shadow-xs"
                       >
                         <div className="flex items-center gap-3">

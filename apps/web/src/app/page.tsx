@@ -46,12 +46,12 @@ import {
 } from 'lucide-react';
 import { AuctionStatus, LotStatus } from '@auctionos/shared';
 
-const TOURNAMENT_ID = '91a2b2c4-681a-40fe-8baf-253405f502f8';
-const DEFAULT_AUCTION_ID = '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
-
 export default function HomePage() {
   const queryClient = useQueryClient();
   const { snapshot: socketSnapshot, connectionState, initSocket } = useAuctionStore();
+
+  // Dynamic public tournament & category selection state (fetched from API — zero hardcoded IDs)
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
 
   // Navigation & Filter UI state
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -65,87 +65,172 @@ export default function HomePage() {
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
 
-  // Restore saved guest session on reload
-  useEffect(() => {
-    setGuestSession(loadStoredGuestSession(TOURNAMENT_ID));
-  }, []);
+  // Fetch all public tournaments & child category auctions dynamically
+  const { data: publicTournamentsList = [] } = useQuery<any[]>({
+    queryKey: ['public-tournaments-home'],
+    queryFn: async () => {
+      try {
+        const res: any = await api.get('/tournaments/public?includeChildren=true');
+        return res.data || [];
+      } catch {
+        return [];
+      }
+    }
+  });
 
-  // Initialize Socket.IO connection for live public updates
+  // Build deduplicated list of selectable category / standalone tournaments
+  const selectableTournaments = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const t of publicTournamentsList) {
+      if (t.isEventSeries && Array.isArray(t.childAuctions) && t.childAuctions.length > 0) {
+        for (const c of t.childAuctions) {
+          map.set(c.id, {
+            ...c,
+            season: t.season,
+            sport: t.sport,
+            parentName: t.name,
+            parentId: t.id
+          });
+        }
+      } else if (!t.isEventSeries) {
+        map.set(t.id, t);
+      }
+    }
+    const items = Array.from(map.values());
+    const catRank = (item: any) => {
+      const cat = String(item.categoryLabel || item.name || '').toUpperCase();
+      if (cat.includes('LEGEND')) return 1;
+      if (cat.includes('WOMEN')) return 3;
+      if (cat.includes('MEN')) return 2;
+      return 4;
+    };
+    return items.sort((a, b) => catRank(a) - catRank(b));
+  }, [publicTournamentsList]);
+
+  // Auto-select LIVE category first, otherwise first available category
   useEffect(() => {
-    initSocket(DEFAULT_AUCTION_ID);
-  }, [initSocket]);
+    if (selectableTournaments.length === 0) return;
+    if (selectedTournamentId && selectableTournaments.some((t) => t.id === selectedTournamentId)) {
+      return;
+    }
+    const urlTid =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('tournamentId')
+        : null;
+    const fromUrl = urlTid ? selectableTournaments.find((t) => t.id === urlTid) : null;
+    const liveItem = selectableTournaments.find(
+      (t) => t.lifecycleStage === 'LIVE' || t.auctions?.[0]?.status === 'LIVE'
+    );
+    setSelectedTournamentId((fromUrl || liveItem || selectableTournaments[0]).id);
+  }, [selectableTournaments, selectedTournamentId]);
+
+  const activeSelection = useMemo(
+    () => selectableTournaments.find((t) => t.id === selectedTournamentId) || selectableTournaments[0] || null,
+    [selectableTournaments, selectedTournamentId]
+  );
+
+  const activeTournamentId: string | null = activeSelection?.id || null;
+  const activeAuctionId: string | null = activeSelection?.auctions?.[0]?.id || null;
+
+  // Restore saved guest session for the selected tournament
+  useEffect(() => {
+    if (!activeTournamentId) {
+      setGuestSession(null);
+      return;
+    }
+    setGuestSession(loadStoredGuestSession(activeTournamentId));
+  }, [activeTournamentId]);
+
+  // Initialize Socket.IO connection dynamically scoped to selected auction
+  useEffect(() => {
+    if (activeAuctionId) {
+      initSocket(activeAuctionId);
+    }
+  }, [activeAuctionId, initSocket]);
 
   // Keep public REST rosters, player statuses & sold gallery synced on live snapshot versions
   useEffect(() => {
-    if (!socketSnapshot?.version) return;
-    queryClient.invalidateQueries({ queryKey: ['public-teams', TOURNAMENT_ID] });
-    queryClient.invalidateQueries({ queryKey: ['public-players', TOURNAMENT_ID] });
-  }, [socketSnapshot?.version, queryClient]);
+    if (!socketSnapshot?.version || !activeTournamentId) return;
+    queryClient.invalidateQueries({ queryKey: ['public-teams', activeTournamentId] });
+    queryClient.invalidateQueries({ queryKey: ['public-players', activeTournamentId] });
+  }, [socketSnapshot?.version, activeTournamentId, queryClient]);
 
-  // Fetch initial Public Auction Snapshot for instant REST hydration
+  // Fetch Public Auction Snapshot for instant REST hydration
   const { data: publicSnapshotData } = useQuery({
-    queryKey: ['public-auction-snapshot', DEFAULT_AUCTION_ID],
+    queryKey: ['public-auction-snapshot', activeAuctionId],
     queryFn: async () => {
+      if (!activeAuctionId) return null;
       try {
-        const res: any = await api.get(`/auctions/${DEFAULT_AUCTION_ID}/public`);
+        const res: any = await api.get(`/auctions/${activeAuctionId}/public`);
         return res.data;
       } catch {
         return null;
       }
     },
+    enabled: Boolean(activeAuctionId),
     refetchInterval: 15000
   });
 
   // Fetch Public Tournament Details
   const { data: tournamentData } = useQuery({
-    queryKey: ['public-tournament', TOURNAMENT_ID],
+    queryKey: ['public-tournament', activeTournamentId],
     queryFn: async () => {
+      if (!activeTournamentId) return null;
       try {
-        const res: any = await api.get(`/tournaments/public/${TOURNAMENT_ID}`);
+        const res: any = await api.get(`/tournaments/public/${activeTournamentId}`);
         return res.data;
       } catch {
         return null;
       }
-    }
+    },
+    enabled: Boolean(activeTournamentId)
   });
 
   // Fetch Public Teams & Rosters (authoritative purses + active purchases)
   const { data: teamsData } = useQuery({
-    queryKey: ['public-teams', TOURNAMENT_ID],
+    queryKey: ['public-teams', activeTournamentId],
     queryFn: async () => {
+      if (!activeTournamentId) return [];
       try {
-        const res: any = await api.get(`/teams/tournament/${TOURNAMENT_ID}/public`);
+        const res: any = await api.get(`/teams/tournament/${activeTournamentId}/public`);
         return res.data;
       } catch {
         return [];
       }
     },
+    enabled: Boolean(activeTournamentId),
     refetchInterval: 15000
   });
 
   // Fetch Public Tournament Players (sanitized, with auctionStatus + winning team)
   const { data: playersData } = useQuery({
-    queryKey: ['public-players', TOURNAMENT_ID],
+    queryKey: ['public-players', activeTournamentId],
     queryFn: async () => {
+      if (!activeTournamentId) return [];
       try {
-        const res: any = await api.get(`/players/tournament/${TOURNAMENT_ID}/public`);
+        const res: any = await api.get(`/players/tournament/${activeTournamentId}/public`);
         return res.data;
       } catch {
         return [];
       }
     },
+    enabled: Boolean(activeTournamentId),
     refetchInterval: 15000
   });
 
-  // Prefer live Socket.IO snapshot when available, fallback to public REST snapshot
-  const snapshot = socketSnapshot || publicSnapshotData;
+  // Prefer live Socket.IO snapshot when scoped to the currently selected auction
+  const scopedSocketSnapshot =
+    socketSnapshot && (!activeAuctionId || socketSnapshot.auctionId === activeAuctionId)
+      ? socketSnapshot
+      : null;
+  const snapshot = scopedSocketSnapshot || publicSnapshotData;
 
   const tournament = tournamentData || {
-    id: TOURNAMENT_ID,
-    name: 'Gokul Cup 2027 — Season 2',
-    sport: 'Cricket',
-    season: '2027',
-    location: 'Wankhede Stadium, Mumbai',
+    id: activeTournamentId || '',
+    name: activeSelection?.name || 'GOKUL CUP — SEASON 2',
+    sport: activeSelection?.sport || 'Cricket',
+    season: activeSelection?.season || 'Season 2',
+    location: 'Mumbai',
     description: 'Premier competitive cricket player auction and franchise championship.'
   };
 
@@ -351,7 +436,7 @@ export default function HomePage() {
 
             <div className="hidden xl:inline-flex items-center gap-2 bg-royal-maroon/90 px-3 py-1.5 rounded-full border border-royal-gold/60 text-xs font-bold text-royal-antique shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-royal-antique" />
-              <span className="tracking-wide uppercase text-[10px]">Gokul Cup 2027</span>
+              <span className="tracking-wide uppercase text-[10px]">{tournament.name}</span>
             </div>
           </div>
 
@@ -485,7 +570,7 @@ export default function HomePage() {
           {/* Official Tournament Pill */}
           <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-royal-burgundy/85 border border-royal-gold/70 text-[10px] sm:text-xs font-black uppercase tracking-wider sm:tracking-widest text-royal-antique shadow-lg max-w-full">
             <span className="w-2 h-2 rounded-full bg-royal-antique animate-ping shrink-0" />
-            <span className="truncate">Official Gokul Cup 2027 • Season 2 Hub</span>
+            <span className="truncate">Official {tournament.name} Hub</span>
           </div>
 
           {/* Main Title & Subtitle */}
@@ -588,14 +673,14 @@ export default function HomePage() {
                 </span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-display font-bold text-royal-softCream tracking-tight uppercase">
-                Gokul Cup 2027 Live Bidding Stage
+                {tournament.name} Live Bidding Stage
               </h2>
               <p className="text-xs sm:text-sm text-royal-parchment/90">
                 Real-time lot spotlight, active bidding ticker, and recent hammer drops.
               </p>
             </div>
 
-            <Link href="/leagues">
+            <Link href={activeSelection?.parentId ? `/leagues/${activeSelection.parentId}` : '/leagues'}>
               <button className="px-5 py-3 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all cursor-pointer">
                 <Tv className="w-4 h-4 text-royal-antique" />
                 <span>Explore Tournaments &amp; Categories</span>
@@ -603,6 +688,43 @@ export default function HomePage() {
               </button>
             </Link>
           </div>
+
+          {/* Spectator Category / Tournament Switcher */}
+          {selectableTournaments.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-[#2A0609]/90 border border-[#B77B28]/50">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#F0C56C] px-2">
+                Select Auction:
+              </span>
+              {selectableTournaments.map((item: any) => {
+                const isSelected = item.id === activeTournamentId;
+                const isCatLive =
+                  item.lifecycleStage === 'LIVE' || item.auctions?.[0]?.status === 'LIVE';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedTournamentId(item.id);
+                      resetPlayerFilters();
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+                      isSelected
+                        ? 'bg-gradient-to-b from-[#F0C56C] to-[#D99A27] text-[#452016] shadow-md'
+                        : 'bg-[#560D12] hover:bg-[#650F13] text-[#FFF7E6] border border-[#B77B28]/45'
+                    }`}
+                  >
+                    {isCatLive && (
+                      <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-[#B51E22]' : 'bg-red-400'} animate-pulse`} />
+                    )}
+                    <span>{item.name}</span>
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isSelected ? 'bg-[#452016]/15 text-[#452016]' : 'bg-black/25 text-[#F0C56C]'}`}>
+                      {item._count?.players ?? 0} Players
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Active Spotlight Card (Parchment Stage) */}
           <div className="rounded-3xl parchment-surface border-2 border-royal-gold p-6 sm:p-8 shadow-2xl relative overflow-hidden">
@@ -830,20 +952,22 @@ export default function HomePage() {
           </div>
 
           {/* Shared Live Tournament Chat Room + Floating Reactions (Host + Owners + Named Audience) */}
-          <div className="space-y-2.5">
-            <ReactionLeaderboardBar tournamentId={TOURNAMENT_ID} />
-            <SharedLiveChat
-              tournamentId={TOURNAMENT_ID}
-              tournamentName={tournament.name}
-              auctionId={DEFAULT_AUCTION_ID}
-              mode="AUDIENCE"
-              collapsible={true}
-              defaultExpanded={true}
-              guestSessionOverride={guestSession}
-              onGuestSessionUpdated={(s) => setGuestSession(s)}
-            />
-            <FloatingReactionsOverlay tournamentId={TOURNAMENT_ID} />
-          </div>
+          {activeTournamentId && (
+            <div className="space-y-2.5">
+              <ReactionLeaderboardBar tournamentId={activeTournamentId} />
+              <SharedLiveChat
+                tournamentId={activeTournamentId}
+                tournamentName={tournament.name}
+                auctionId={activeAuctionId || undefined}
+                mode="AUDIENCE"
+                collapsible={true}
+                defaultExpanded={true}
+                guestSessionOverride={guestSession}
+                onGuestSessionUpdated={(s) => setGuestSession(s)}
+              />
+              <FloatingReactionsOverlay tournamentId={activeTournamentId} />
+            </div>
+          )}
         </div>
       </section>
 
@@ -859,7 +983,7 @@ export default function HomePage() {
                 <span>Complete Player Directory</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-display font-bold text-royal-softCream tracking-tight uppercase">
-                Gokul Cup 2027 Player Pool
+                {tournament.name} Player Pool
               </h2>
               <p className="text-xs sm:text-sm text-royal-parchment/90">
                 Showing {filteredPlayers.length} of {players.length} registered players with role, base price, and live auction status.
@@ -1196,7 +1320,7 @@ export default function HomePage() {
               Official SOLD Gallery
             </h2>
             <p className="text-xs sm:text-sm text-royal-parchment/90">
-              Preview and download official 1199×1312 acquisition posters for completed Gokul Cup 2027 player sales.
+              Preview and download official 1199×1312 acquisition posters for completed {tournament.name} player sales.
             </p>
           </div>
 
@@ -1214,7 +1338,7 @@ export default function HomePage() {
                   winningTeamColor: lot.teamColor || '#B51E22',
                   finalPrice: Number(lot.soldPrice || 0),
                   lotNumber: lot.lotNumber || idx + 1,
-                  tournamentName: 'GOKUL CUP 2027'
+                  tournamentName: tournament.name
                 };
 
                 return (
@@ -1354,7 +1478,7 @@ export default function HomePage() {
           <div className="flex items-center gap-3">
             <AuctionOSLogo variant="color" size="sm" />
             <div>
-              <span className="font-bold text-royal-cream">Official Platform</span> • Gokul Cup 2027 Season 2
+              <span className="font-bold text-royal-cream">Official Platform</span> • {tournament.name}
             </div>
           </div>
 
@@ -1400,18 +1524,20 @@ export default function HomePage() {
         />
       )}
 
-      <GuestJoinModal
-        isOpen={showGuestModal}
-        tournamentId={TOURNAMENT_ID}
-        tournamentName={tournament.name}
-        existingSession={guestSession}
-        onClose={() => setShowGuestModal(false)}
-        onJoined={(session) => {
-          setGuestSession(session);
-          setShowGuestModal(false);
-          scrollToSection('live-arena');
-        }}
-      />
+      {activeTournamentId && (
+        <GuestJoinModal
+          isOpen={showGuestModal}
+          tournamentId={activeTournamentId}
+          tournamentName={tournament.name}
+          existingSession={guestSession}
+          onClose={() => setShowGuestModal(false)}
+          onJoined={(session) => {
+            setGuestSession(session);
+            setShowGuestModal(false);
+            scrollToSection('live-arena');
+          }}
+        />
+      )}
     </div>
   );
 }

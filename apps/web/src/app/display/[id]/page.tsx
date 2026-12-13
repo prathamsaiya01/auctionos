@@ -230,7 +230,7 @@ export default function PublicAuctionDisplayPage() {
       {/* 1. TOP HEADER: TOURNAMENT & BROADCAST IDENTITY           */}
       {/* ======================================================== */}
       <header className="flex flex-col md:flex-row items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/40 relative z-10">
-        {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8' ? (
+        {!snapshot?.tournamentId || snapshot.tournamentName?.toLowerCase().includes('gokul') ? (
           <>
             <div className="flex items-center gap-3.5">
               <img
@@ -615,9 +615,7 @@ export default function PublicAuctionDisplayPage() {
         </div>
 
         <span className="font-black text-[#F0C56C] shrink-0 text-[10px] uppercase tracking-wider hidden sm:inline">
-          {!snapshot?.tournamentId || snapshot.tournamentId === '91a2b2c4-681a-40fe-8baf-253405f502f8'
-            ? 'Gokul Cup 2027 • Official Display'
-            : `${snapshot.tournamentName} • Official Display`}
+          {snapshot?.tournamentName ? `${snapshot.tournamentName} • Official Display` : 'AuctionOS • Official Display'}
         </span>
       </footer>
 

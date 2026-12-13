@@ -73,11 +73,10 @@ export default function OwnerOnboardingPage() {
           res.data.approvedTeams.length === 1
         ) {
           const team = res.data.approvedTeams[0];
-          const targetAuctionId =
-            team.auctionId ||
-            res.data.tournament?.auctions?.[0]?.id ||
-            '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
-          router.replace(`/auctions/${targetAuctionId}/owner`);
+          const targetAuctionId = team.auctionId || res.data.tournament?.auctions?.[0]?.id;
+          if (targetAuctionId) {
+            router.replace(`/auctions/${targetAuctionId}/owner?teamId=${team.teamId}`);
+          }
         }
       }
     } catch (err: any) {
@@ -379,17 +378,17 @@ export default function OwnerOnboardingPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {approvedTeams.map((team: any) => {
-                const targetAuctionId =
-                  team.auctionId ||
-                  tournament?.auctions?.[0]?.id ||
-                  '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
+                const targetAuctionId = team.auctionId || tournament?.auctions?.[0]?.id || null;
 
                 return (
                   <button
                     key={team.teamId}
-                    onClick={() =>
-                      router.push(`/auctions/${targetAuctionId}/owner?teamId=${team.teamId}`)
-                    }
+                    disabled={!targetAuctionId}
+                    onClick={() => {
+                      if (targetAuctionId) {
+                        router.push(`/auctions/${targetAuctionId}/owner?teamId=${team.teamId}`);
+                      }
+                    }}
                     className="p-5 rounded-2xl bg-royal-softCream hover:bg-white border border-royal-borderGold/70 hover:border-royal-red flex items-center justify-between gap-4 text-left transition-all group shadow-xs"
                   >
                     <div className="flex items-center gap-3.5">

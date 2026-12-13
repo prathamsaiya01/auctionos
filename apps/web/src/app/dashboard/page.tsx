@@ -75,11 +75,13 @@ export default function DashboardPage() {
   });
 
   const tournaments = tournamentsData || [];
-  const totalTeams = tournaments.reduce((acc: number, t: any) => acc + (t._count?.teams || 0), 0);
-  const totalPlayers = tournaments.reduce((acc: number, t: any) => acc + (t._count?.players || 0), 0);
-  const totalAuctions = tournaments.reduce((acc: number, t: any) => acc + (t._count?.auctions || 0), 0);
+  const operableTournaments = tournaments.filter((t: any) => !t.isEventSeries);
+  const totalTeams = operableTournaments.reduce((acc: number, t: any) => acc + (t._count?.teams || 0), 0);
+  const totalPlayers = operableTournaments.reduce((acc: number, t: any) => acc + (t._count?.players || 0), 0);
+  const totalAuctions = operableTournaments.reduce((acc: number, t: any) => acc + (t._count?.auctions || 0), 0);
 
-  const primaryAuctionId = tournaments[0]?.auctions?.[0]?.id || '91cb7a6d-7f5f-43b5-827e-7862ccb5735e';
+  const primaryOperable = operableTournaments.find((t: any) => t.auctions?.[0]?.id) || null;
+  const primaryAuctionId: string | undefined = primaryOperable?.auctions?.[0]?.id;
   const isOwner = user?.role === 'TEAM_OWNER';
   const isAuctioneer = user?.role === 'AUCTIONEER';
 
@@ -132,7 +134,11 @@ export default function DashboardPage() {
       const res: any = await api.post(`/tournaments/${t.id}/start-live`, {});
       const targetAuctionId = res?.data?.auctionId || t.auctions?.[0]?.id || primaryAuctionId;
       await refetch();
-      router.push(`/auctions/${targetAuctionId}/auctioneer`);
+      if (targetAuctionId) {
+        router.push(`/auctions/${targetAuctionId}/auctioneer`);
+      } else {
+        router.push(`/tournaments/${t.id}/setup`);
+      }
     } catch (err: any) {
       setActionError(err?.message || `Unable to start live auction for "${t.name}".`);
     } finally {
@@ -194,16 +200,20 @@ export default function DashboardPage() {
                     </Button>
                   </Link>
                 )}
-                <Link href={`/auctions/${primaryAuctionId}/${isOwner ? 'owner' : 'auctioneer'}`}>
-                  <Button variant="primary" size="sm" className="font-bold" icon={<Gavel className="w-4 h-4" />}>
-                    {isOwner ? 'Launch Owner Arena' : 'Launch Lead Auctioneer'}
-                  </Button>
-                </Link>
-                <Link href={`/display/${primaryAuctionId}`} target="_blank">
-                  <Button variant="emerald" size="sm" icon={<Tv className="w-4 h-4" />}>
-                    4K Spectator Display
-                  </Button>
-                </Link>
+                {primaryAuctionId && (
+                  <>
+                    <Link href={`/auctions/${primaryAuctionId}/${isOwner ? 'owner' : 'auctioneer'}`}>
+                      <Button variant="primary" size="sm" className="font-bold" icon={<Gavel className="w-4 h-4" />}>
+                        {isOwner ? 'Launch Owner Arena' : 'Launch Lead Auctioneer'}
+                      </Button>
+                    </Link>
+                    <Link href={`/display/${primaryAuctionId}`} target="_blank">
+                      <Button variant="emerald" size="sm" icon={<Tv className="w-4 h-4" />}>
+                        4K Spectator Display
+                      </Button>
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -276,7 +286,18 @@ export default function DashboardPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {tournaments.map((tournament: any) => {
-                const tAuctionId = tournament.auctions?.[0]?.id || primaryAuctionId;
+                const isSeries = Boolean(tournament.isEventSeries);
+                const childAuctions: any[] = tournament.childAuctions || [];
+                const tAuctionId = !isSeries ? tournament.auctions?.[0]?.id || null : null;
+                const displayTeamsCount = isSeries
+                  ? childAuctions.reduce((acc, c) => acc + (c._count?.teams || 0), 0)
+                  : tournament._count?.teams || 0;
+                const displayPlayersCount = isSeries
+                  ? childAuctions.reduce((acc, c) => acc + (c._count?.players || 0), 0)
+                  : tournament._count?.players || 0;
+                const displayCategoriesCount = isSeries
+                  ? childAuctions.length || tournament.categoriesCount || 3
+                  : tournament.categoriesCount ?? 1;
                 const stage = tournament.lifecycleStage || tournament.status;
                 const progress = tournament.auctionProgress || { soldLots: 0, totalLots: 0, percent: 0 };
                 return (
@@ -338,79 +359,105 @@ export default function DashboardPage() {
                       <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/45 text-center text-xs shadow-inner">
                         <div>
                           <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Franchises</span>
-                          <span className="font-black text-[#452016]">{tournament._count?.teams || 0}</span>
+                          <span className="font-black text-[#452016]">{displayTeamsCount}</span>
                         </div>
                         <div>
                           <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Players</span>
-                          <span className="font-black text-[#452016]">{tournament._count?.players || 0}</span>
+                          <span className="font-black text-[#452016]">{displayPlayersCount}</span>
                         </div>
                         <div>
                           <span className="text-[9px] font-bold uppercase text-[#8F5312] block">Categories</span>
-                          <span className="font-black text-[#452016]">{tournament.categoriesCount ?? 3}</span>
+                          <span className="font-black text-[#452016]">{displayCategoriesCount}</span>
                         </div>
                       </div>
 
-                      {/* Auction Progress */}
-                      <div>
-                        <div className="flex justify-between text-[10px] font-bold text-[#6E3B1F] mb-1">
-                          <span>Auction Progress</span>
-                          <span>{progress.soldLots} / {progress.totalLots} Sold ({progress.percent}%)</span>
-                        </div>
-                        <div className="w-full h-2 rounded-full bg-[#EBD29D] overflow-hidden border border-[#B77B28]/40">
-                          <div className="h-full bg-[#075C4C] rounded-full" style={{ width: `${progress.percent}%` }} />
-                        </div>
-                      </div>
-
-                      {/* Start / Enter Live Auction Primary Host Action */}
-                      {!isOwner && stage !== 'COMPLETED' && stage !== 'ARCHIVED' && (
-                        <button
-                          type="button"
-                          disabled={busyId === tournament.id}
-                          onClick={() => handleStartLiveAuction(tournament)}
-                          className={`w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 ${
-                            stage === 'LIVE'
-                              ? 'bg-[#075C4C] hover:bg-[#096E5B] text-[#FFF7E6] border border-[#F0C56C]/50'
-                              : 'bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:brightness-110 text-[#FFF7E6] border border-[#F0C56C]/60'
-                          }`}
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>
-                            {busyId === tournament.id
-                              ? 'Starting Live Auction...'
-                              : stage === 'LIVE'
-                                ? 'Live Now · Open Console'
-                                : stage === 'PAUSED'
-                                  ? 'Resume Live Auction'
-                                  : 'Start Live Auction'}
+                      {isSeries && childAuctions.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block">
+                            Category Auctions
                           </span>
-                        </button>
-                      )}
+                          <div className="space-y-1">
+                            {childAuctions.map((child: any) => (
+                              <Link
+                                key={child.id}
+                                href={`/tournaments/${child.id}`}
+                                className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#FFFDF7] hover:bg-white border border-[#B77B28]/45 text-xs font-bold text-[#452016] transition-colors"
+                              >
+                                <span className="truncate">{child.categoryLabel || child.name}</span>
+                                <span className="text-[11px] font-black text-[#8D1619] shrink-0">
+                                  {child._count?.players ?? 0} Players →
+                                </span>
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {/* Auction Progress */}
+                          <div>
+                            <div className="flex justify-between text-[10px] font-bold text-[#6E3B1F] mb-1">
+                              <span>Auction Progress</span>
+                              <span>{progress.soldLots} / {progress.totalLots} Sold ({progress.percent}%)</span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-[#EBD29D] overflow-hidden border border-[#B77B28]/40">
+                              <div className="h-full bg-[#075C4C] rounded-full" style={{ width: `${progress.percent}%` }} />
+                            </div>
+                          </div>
 
-                      {/* Live Consoles Strip */}
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <Link
-                          href={`/auctions/${tAuctionId}/auctioneer`}
-                          className="px-2 py-1.5 bg-[#B51E22]/10 hover:bg-[#B51E22]/20 text-[#8D1619] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B51E22]/30"
-                        >
-                          <Gavel className="w-3 h-3" />
-                          <span>Host Desk</span>
-                        </Link>
-                        <Link
-                          href={`/auctions/${tAuctionId}/owner`}
-                          className="px-2 py-1.5 bg-[#075C4C]/10 hover:bg-[#075C4C]/20 text-[#075C4C] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#075C4C]/30"
-                        >
-                          <ShieldAlert className="w-3 h-3" />
-                          <span>Owner</span>
-                        </Link>
-                        <Link
-                          href={`/display/${tAuctionId}`}
-                          target="_blank"
-                          className="px-2 py-1.5 bg-[#D99A27]/15 hover:bg-[#D99A27]/30 text-[#452016] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B77B28]/40"
-                        >
-                          <Tv className="w-3 h-3" />
-                          <span>4K TV</span>
-                        </Link>
-                      </div>
+                          {/* Start / Enter Live Auction Primary Host Action */}
+                          {!isOwner && stage !== 'COMPLETED' && stage !== 'ARCHIVED' && (
+                            <button
+                              type="button"
+                              disabled={busyId === tournament.id}
+                              onClick={() => handleStartLiveAuction(tournament)}
+                              className={`w-full py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 ${
+                                stage === 'LIVE'
+                                  ? 'bg-[#075C4C] hover:bg-[#096E5B] text-[#FFF7E6] border border-[#F0C56C]/50'
+                                  : 'bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:brightness-110 text-[#FFF7E6] border border-[#F0C56C]/60'
+                              }`}
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>
+                                {busyId === tournament.id
+                                  ? 'Starting Live Auction...'
+                                  : stage === 'LIVE'
+                                    ? 'Live Now · Open Console'
+                                    : stage === 'PAUSED'
+                                      ? 'Resume Live Auction'
+                                      : 'Start Live Auction'}
+                              </span>
+                            </button>
+                          )}
+
+                          {/* Live Consoles Strip */}
+                          {tAuctionId && (
+                            <div className="grid grid-cols-3 gap-1.5">
+                              <Link
+                                href={`/auctions/${tAuctionId}/auctioneer`}
+                                className="px-2 py-1.5 bg-[#B51E22]/10 hover:bg-[#B51E22]/20 text-[#8D1619] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B51E22]/30"
+                              >
+                                <Gavel className="w-3 h-3" />
+                                <span>Host Desk</span>
+                              </Link>
+                              <Link
+                                href={`/auctions/${tAuctionId}/owner`}
+                                className="px-2 py-1.5 bg-[#075C4C]/10 hover:bg-[#075C4C]/20 text-[#075C4C] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#075C4C]/30"
+                              >
+                                <ShieldAlert className="w-3 h-3" />
+                                <span>Owner</span>
+                              </Link>
+                              <Link
+                                href={`/display/${tAuctionId}`}
+                                target="_blank"
+                                className="px-2 py-1.5 bg-[#D99A27]/15 hover:bg-[#D99A27]/30 text-[#452016] rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border border-[#B77B28]/40"
+                              >
+                                <Tv className="w-3 h-3" />
+                                <span>4K TV</span>
+                              </Link>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
 
                     {/* Footer Management Strip */}

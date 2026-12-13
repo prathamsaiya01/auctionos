@@ -538,7 +538,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         )}
 
         {/* Public Live Marquee Player Draft (Phase A Order -> Phase B Hidden Cards -> Phase C Grand Reveal) */}
-        {resolvedId && (
+        {!isSeriesLanding && resolvedId && (
           <MarqueeSpectatorArena tournamentId={resolvedId} />
         )}
 

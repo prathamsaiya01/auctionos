@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import dotenv from 'dotenv';
 import ExcelJS from 'exceljs';
 import {
@@ -260,87 +261,129 @@ export async function parseGokulWorkbook(
 }
 
 /**
- * Idempotently syncs parsed Gokul Cup players into an existing category tournament,
- * preserving manual edits (non-blank existing details/notes/stats).
+ * Idempotently syncs parsed Gokul Cup players into an existing category tournament
+ * using bulk inserts (`createMany`) and diff-only updates to minimize round-trips
+ * across pooled/remote Postgres connections (such as Neon) while preserving
+ * manual edits (non-blank existing details/notes/stats).
  */
 export async function syncGokulPlayersToTournament(
   tx: any,
   tournamentId: string,
-  players: GokulParsedPlayer[]
+  players: GokulParsedPlayer[],
+  explicitAuctionId?: string
 ) {
-  let created = 0;
   let updated = 0;
 
-  const existing = await tx.player.findMany({
-    where: { tournamentId },
-    include: { stats: true }
-  });
+  const [existing, resolvedAuction] = await Promise.all([
+    tx.player.findMany({
+      where: { tournamentId },
+      include: { stats: true }
+    }),
+    explicitAuctionId
+      ? Promise.resolve({ id: explicitAuctionId })
+      : tx.auction.findFirst({
+          where: { tournamentId },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true }
+        })
+  ]);
+
+  const auctionId: string | undefined = resolvedAuction?.id;
+
+  const existingLots: Array<{ playerId: string; sequenceOrder: number }> = auctionId
+    ? await tx.auctionLot.findMany({
+        where: { auctionId },
+        select: { playerId: true, sequenceOrder: true }
+      })
+    : [];
+
+  const existingLotPlayerIds = new Set(existingLots.map((l) => l.playerId));
+  let nextLotSeq = existingLots.reduce(
+    (max, l) => (l.sequenceOrder > max ? l.sequenceOrder : max),
+    0
+  );
+
   const byNormalizedName = new Map<string, any>(
     existing.map((p: any) => [p.fullName.replace(/\s+/g, ' ').trim().toLowerCase(), p])
   );
+  const usedPlayerNumbers = new Set<number>(
+    existing.map((p: any) => p.playerNumber).filter((n: unknown): n is number => typeof n === 'number')
+  );
+  let maxPlayerNumber = existing.reduce(
+    (max: number, p: any) => (typeof p.playerNumber === 'number' && p.playerNumber > max ? p.playerNumber : max),
+    0
+  );
 
-  const primaryAuction = await tx.auction.findFirst({
-    where: { tournamentId },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true }
-  });
+  const playersToCreate: any[] = [];
+  const statsToCreate: any[] = [];
+  const lotsToCreate: any[] = [];
+  const playerPatches: Array<{ id: string; data: Record<string, any> }> = [];
+  const statsPatches: Array<{ playerId: string; patch: Record<string, any> }> = [];
 
   for (const p of players) {
     const key = p.fullName.replace(/\s+/g, ' ').trim().toLowerCase();
     const match = byNormalizedName.get(key);
 
     if (!match) {
-      const createdPlayer = await tx.player.create({
-        data: {
-          tournamentId,
-          playerNumber: p.playerNumber,
-          fullName: p.fullName,
-          displayName: p.fullName.split(' ')[0],
-          dateOfBirth: p.dateOfBirth,
-          age: p.age,
-          city: p.city,
-          photoUrl: p.photoUrl,
-          role: p.role,
-          playerCategory: p.category,
-          previousTeam: p.previousTeam,
-          notes: p.notes,
-          basePrice: BigInt(p.basePrice),
-          profileStatus: 'INCOMPLETE',
-          isVerified: true,
-          stats: {
-            create: { ...p.stats }
-          }
+      let assignedNumber = p.playerNumber;
+      if (usedPlayerNumbers.has(assignedNumber)) {
+        assignedNumber = Math.max(maxPlayerNumber + 1, 1);
+        while (usedPlayerNumbers.has(assignedNumber)) {
+          assignedNumber += 1;
         }
+      }
+      usedPlayerNumbers.add(assignedNumber);
+      if (assignedNumber > maxPlayerNumber) maxPlayerNumber = assignedNumber;
+
+      const playerId = randomUUID();
+      playersToCreate.push({
+        id: playerId,
+        tournamentId,
+        playerNumber: assignedNumber,
+        fullName: p.fullName,
+        displayName: p.fullName.split(' ')[0],
+        dateOfBirth: p.dateOfBirth,
+        age: p.age,
+        city: p.city,
+        photoUrl: p.photoUrl,
+        role: p.role,
+        playerCategory: p.category,
+        previousTeam: p.previousTeam,
+        notes: p.notes,
+        basePrice: BigInt(p.basePrice),
+        profileStatus: 'INCOMPLETE',
+        isVerified: true
       });
 
-      if (primaryAuction) {
-        const maxSeq = await tx.auctionLot.aggregate({
-          where: { auctionId: primaryAuction.id },
-          _max: { sequenceOrder: true }
-        });
-        await tx.auctionLot.create({
-          data: {
-            auctionId: primaryAuction.id,
-            playerId: createdPlayer.id,
-            sequenceOrder: (maxSeq._max.sequenceOrder || 0) + 1,
-            basePrice: BigInt(p.basePrice),
-            status: 'QUEUED'
-          }
+      statsToCreate.push({
+        id: randomUUID(),
+        playerId,
+        ...p.stats
+      });
+
+      if (auctionId) {
+        nextLotSeq += 1;
+        lotsToCreate.push({
+          id: randomUUID(),
+          auctionId,
+          playerId,
+          sequenceOrder: nextLotSeq,
+          basePrice: BigInt(p.basePrice),
+          status: 'QUEUED'
         });
       }
-      created += 1;
     } else {
-      await tx.player.update({
-        where: { id: match.id },
-        data: {
-          photoUrl: match.photoUrl || p.photoUrl,
-          dateOfBirth: match.dateOfBirth || p.dateOfBirth,
-          age: match.age ?? p.age,
-          city: match.city || p.city,
-          previousTeam: match.previousTeam || p.previousTeam,
-          notes: match.notes || p.notes
-        }
-      });
+      const playerPatch: Record<string, any> = {};
+      if (!match.photoUrl && p.photoUrl) playerPatch.photoUrl = p.photoUrl;
+      if (!match.dateOfBirth && p.dateOfBirth) playerPatch.dateOfBirth = p.dateOfBirth;
+      if (match.age === null && p.age !== null) playerPatch.age = p.age;
+      if (!match.city && p.city) playerPatch.city = p.city;
+      if (!match.previousTeam && p.previousTeam) playerPatch.previousTeam = p.previousTeam;
+      if (!match.notes && p.notes) playerPatch.notes = p.notes;
+
+      if (Object.keys(playerPatch).length > 0) {
+        playerPatches.push({ id: match.id, data: playerPatch });
+      }
 
       const statPatch: Record<string, any> = {};
       const curStats = (match.stats || {}) as Record<string, any>;
@@ -350,14 +393,59 @@ export async function syncGokulPlayersToTournament(
         }
       }
       if (Object.keys(statPatch).length > 0) {
-        await tx.playerStatistics.upsert({
-          where: { playerId: match.id },
-          update: statPatch,
-          create: { playerId: match.id, ...statPatch }
-        });
+        statsPatches.push({ playerId: match.id, patch: statPatch });
       }
+
+      if (auctionId && !existingLotPlayerIds.has(match.id)) {
+        nextLotSeq += 1;
+        lotsToCreate.push({
+          id: randomUUID(),
+          auctionId,
+          playerId: match.id,
+          sequenceOrder: nextLotSeq,
+          basePrice: BigInt(p.basePrice),
+          status: 'QUEUED'
+        });
+        existingLotPlayerIds.add(match.id);
+      }
+
       updated += 1;
     }
+  }
+
+  // Bulk inserts reduce ~540 remote round-trips down to 3 single statements
+  if (playersToCreate.length > 0) {
+    await tx.player.createMany({
+      data: playersToCreate,
+      skipDuplicates: true
+    });
+  }
+  if (statsToCreate.length > 0) {
+    await tx.playerStatistics.createMany({
+      data: statsToCreate,
+      skipDuplicates: true
+    });
+  }
+  if (lotsToCreate.length > 0) {
+    await tx.auctionLot.createMany({
+      data: lotsToCreate,
+      skipDuplicates: true
+    });
+  }
+
+  // Diff-only updates (0 queries on unchanged idempotent re-runs)
+  for (const item of playerPatches) {
+    await tx.player.update({
+      where: { id: item.id },
+      data: item.data
+    });
+  }
+  for (const item of statsPatches) {
+    await tx.playerStatistics.upsert({
+      where: { playerId: item.playerId },
+      update: item.patch,
+      create: { playerId: item.playerId, ...item.patch }
+    });
   }
 
   // Ensure any leftover Kids rows or withdrawn Vijay Damji Saiya rows are absent
@@ -372,7 +460,7 @@ export async function syncGokulPlayersToTournament(
     }
   });
 
-  return { created, updated, total: players.length };
+  return { created: playersToCreate.length, updated, total: players.length };
 }
 
 const KNOWN_TEST_TOURNAMENT_SLUGS_OR_NAMES = [
@@ -529,7 +617,19 @@ export async function replaceTestWithGokulCup(
 
   const { hostUser, org } = await resolveHostAdminAndOrganization(options);
 
-  const result = await prisma.$transaction(async (tx) => {
+  const dbUrl = process.env.DATABASE_URL || '';
+  if (dbUrl.includes('-pooler.') && !dbUrl.includes('pgbouncer=true')) {
+    console.warn(
+      '[gokulCupImport] Notice: Pooled connection string detected without "?pgbouncer=true". For heavy bulk imports on Neon, consider passing Neon\'s direct URL or adding "?pgbouncer=true&connect_timeout=15".'
+    );
+  }
+
+  // Wake Neon serverless compute / warm TLS pool before starting the transaction clock
+  await prisma.$queryRaw`SELECT 1`;
+
+  let result;
+  try {
+    result = await prisma.$transaction(async (tx) => {
     const testTournaments = options.skipTestCleanup
       ? []
       : await tx.tournament.findMany({
@@ -566,7 +666,6 @@ export async function replaceTestWithGokulCup(
         description: 'Official Gokul Cup Season 2 Multi-Category Cricket Auction featuring Legends, Men & Women.',
         season: 'Season 2',
         sport: 'Cricket',
-        status: TournamentStatus.UPCOMING,
         isPublic: true,
         isEventSeries: true,
         logoUrl: '/images/gokul/gokul_cup_logo.jpg'
@@ -650,7 +749,6 @@ export async function replaceTestWithGokulCup(
           categoryLabel: spec.cat,
           parentTournamentId: parentSeries.id,
           isEventSeries: false,
-          status: TournamentStatus.UPCOMING,
           isPublic: true,
           logoUrl: '/images/gokul/gokul_cup_logo.jpg'
         },
@@ -717,7 +815,8 @@ export async function replaceTestWithGokulCup(
       const syncStats = await syncGokulPlayersToTournament(
         tx,
         tournament.id,
-        parsed.playersByCategory[spec.cat]
+        parsed.playersByCategory[spec.cat],
+        primaryAuction.id
       );
       categoryResults[spec.cat] = {
         tournamentId: tournament.id,
@@ -732,7 +831,20 @@ export async function replaceTestWithGokulCup(
       parentSeriesId: parentSeries.id,
       categoryResults
     };
-  }, { timeout: 60000 });
+  }, { maxWait: 20000, timeout: 90000 });
+  } catch (err: any) {
+    const rawMsg = String(err?.message || err);
+    if (
+      err?.code === 'P2028' ||
+      rawMsg.includes('Transaction not found') ||
+      rawMsg.includes('Transaction API error')
+    ) {
+      throw new Error(
+        `Database transaction rolled back cleanly without partial changes due to a connection/transaction timeout (${rawMsg}). If running against Neon pooled URL, retry with Neon's direct (unpooled) connection string or add "?pgbouncer=true&connect_timeout=15" to DATABASE_URL.`
+      );
+    }
+    throw new Error(`Gokul Cup import rolled back cleanly due to error: ${rawMsg}`);
+  }
 
   return { parsed, result };
 }

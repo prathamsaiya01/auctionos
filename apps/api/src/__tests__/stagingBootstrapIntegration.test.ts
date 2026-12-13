@@ -237,7 +237,35 @@ test('Staging Bootstrap & Gokul Cup Import: Validation, Hashing, Idempotency, Au
     });
     assert.equal(retainedVijayCount, 9);
 
-    // 7. Re-run Gokul Cup Import idempotently -> 0 new players created
+    // Verify bulk AuctionLot and PlayerStatistics integrity (25 + 101 + 53 = 179)
+    const legendsAuctionId = imported1.result.categoryResults.LEGENDS.auctionId;
+    const mensAuctionId = imported1.result.categoryResults.MEN.auctionId;
+    const womensAuctionId = imported1.result.categoryResults.WOMEN.auctionId;
+
+    const [legendsLotsCount, mensLotsCount, womensLotsCount, statsCount] = await Promise.all([
+      prisma.auctionLot.count({ where: { auctionId: legendsAuctionId } }),
+      prisma.auctionLot.count({ where: { auctionId: mensAuctionId } }),
+      prisma.auctionLot.count({ where: { auctionId: womensAuctionId } }),
+      prisma.playerStatistics.count({
+        where: {
+          player: {
+            tournamentId: {
+              in: [
+                imported1.result.categoryResults.LEGENDS.tournamentId,
+                imported1.result.categoryResults.MEN.tournamentId,
+                imported1.result.categoryResults.WOMEN.tournamentId
+              ]
+            }
+          }
+        }
+      })
+    ]);
+    assert.equal(legendsLotsCount, 25);
+    assert.equal(mensLotsCount, 101);
+    assert.equal(womensLotsCount, 53);
+    assert.equal(statsCount, 179);
+
+    // 7. Re-run Gokul Cup Import idempotently -> 0 new players or lots or auctions created
     const imported2 = await replaceTestWithGokulCup(WORKBOOK_PATH, {
       adminEmail,
       orgSlug,
@@ -246,6 +274,13 @@ test('Staging Bootstrap & Gokul Cup Import: Validation, Hashing, Idempotency, Au
     assert.equal(imported2.result.categoryResults.LEGENDS.created, 0);
     assert.equal(imported2.result.categoryResults.MEN.created, 0);
     assert.equal(imported2.result.categoryResults.WOMEN.created, 0);
+
+    const [mensLotsAfter, auctionsCountAfter] = await Promise.all([
+      prisma.auctionLot.count({ where: { auctionId: mensAuctionId } }),
+      prisma.auction.count({ where: { tournamentId: { in: [mensId] } } })
+    ]);
+    assert.equal(mensLotsAfter, 101);
+    assert.equal(auctionsCountAfter, 1);
   } finally {
     process.env.BOOTSTRAP_ADMIN_EMAIL = prevEmail;
     process.env.BOOTSTRAP_ADMIN_PASSWORD = prevPassword;

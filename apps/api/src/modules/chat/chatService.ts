@@ -76,15 +76,12 @@ export class ChatService {
     } catch {
       // Socket server may be absent in unit scripts
     }
-    publishRedisChannel(
-      PUBSUB_CHAT_CHANNEL,
-      JSON.stringify({
-        originInstanceId: CHAT_INSTANCE_ID,
-        tournamentId,
-        event,
-        data
-      })
-    );
+    publishRedisChannel(PUBSUB_CHAT_CHANNEL, {
+      originInstanceId: CHAT_INSTANCE_ID,
+      tournamentId,
+      event,
+      data
+    });
   }
 
   /**

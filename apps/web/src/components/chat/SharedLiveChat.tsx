@@ -36,6 +36,12 @@ import {
   Edit3,
   Megaphone
 } from 'lucide-react';
+import {
+  ChatConnectionStatus,
+  ChatRoomConnectionController,
+  formatChatStatusLabel,
+  mergeUniqueChatMessages
+} from './chatConnection';
 
 interface SharedLiveChatProps {
   tournamentId: string;
@@ -88,7 +94,8 @@ export function SharedLiveChat({
   const [chatError, setChatError] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNearBottom, setIsNearBottom] = useState(true);
-  const [socketStatus, setSocketStatus] = useState<'CONNECTED' | 'RECONNECTING' | 'SYNCING'>('SYNCING');
+  const [socketStatus, setSocketStatus] = useState<ChatConnectionStatus>('CONNECTING');
+  const [connectionError, setConnectionError] = useState<string | null>(null);
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [localGuestSession, setLocalGuestSession] = useState<GuestChatSession | null>(null);
   const [mutedList, setMutedList] = useState<any[]>([]);
@@ -97,6 +104,7 @@ export function SharedLiveChat({
   const listRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
   const isExpandedRef = useRef(defaultExpanded);
+  const controllerRef = useRef<ChatRoomConnectionController | null>(null);
 
   const guestSession = guestSessionOverride ?? localGuestSession;
 
@@ -128,26 +136,12 @@ export function SharedLiveChat({
     setUnreadCount(0);
   }, []);
 
-  const mergeUniqueMessages = useCallback((incoming: ChatMessageItem[], modeMerge: 'replace' | 'prepend' | 'append') => {
-    setMessages((prev) => {
-      const map = new Map<string, ChatMessageItem>();
-      const base =
-        modeMerge === 'replace'
-          ? incoming
-          : modeMerge === 'prepend'
-            ? [...incoming, ...prev]
-            : [...prev, ...incoming];
-
-      for (const item of base) {
-        if (!item?.id) continue;
-        map.set(item.id, item);
-      }
-
-      return Array.from(map.values()).sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-      );
-    });
-  }, []);
+  const mergeUniqueMessages = useCallback(
+    (incoming: ChatMessageItem[], modeMerge: 'replace' | 'prepend' | 'append') => {
+      setMessages((prev) => mergeUniqueChatMessages(prev, incoming, modeMerge, tournamentId));
+    },
+    [tournamentId]
+  );
 
   // Load initial REST history immediately
   const loadInitialHistory = useCallback(async () => {
@@ -172,6 +166,8 @@ export function SharedLiveChat({
     setMessages([]);
     setHasMore(false);
     setChatError(null);
+    setConnectionError(null);
+    setSocketStatus('CONNECTING');
     setUnreadCount(0);
     setRoomState({
       tournamentId,
@@ -199,120 +195,91 @@ export function SharedLiveChat({
     }
   }, [mode, isExpanded, loadMutes]);
 
-  // Connect Socket.IO shared tournament chat room
+  // Connect Socket.IO shared tournament chat room using strict CHAT_JOIN ack state machine
   useEffect(() => {
     if (!tournamentId) return;
     useReactionStore.getState().attachSocketListeners(token || undefined);
     const socket = getSocket(token || undefined);
 
-    const joinChatRoom = () => {
-      setSocketStatus('CONNECTED');
-      socket.emit(
-        SOCKET_EVENTS.CHAT_JOIN,
-        {
-          tournamentId,
-          auctionId: auctionId || undefined,
-          guestToken: guestSession?.guestToken || undefined
+    const controller = new ChatRoomConnectionController(
+      socket,
+      {
+        tournamentId,
+        auctionId: auctionId || undefined,
+        guestToken: guestSession?.guestToken || undefined
+      },
+      {
+        onStatusChange: (nextStatus, nextErr) => {
+          setSocketStatus(nextStatus);
+          setConnectionError(nextErr);
         },
-        (ack: any) => {
-          if (ack?.ok) {
-            mergeUniqueMessages(ack.messages || [], 'replace');
-            setHasMore(Boolean(ack.hasMore));
-            if (ack.roomState) setRoomState(ack.roomState);
-            if (ack.reactionState) {
-              useReactionStore.getState().applyServerState(ack.reactionState);
-            }
-            setTimeout(() => {
-              if (isNearBottomRef.current) scrollToBottom(false);
-            }, 30);
+        onJoined: (ack) => {
+          mergeUniqueMessages(ack.messages || [], 'replace');
+          setHasMore(Boolean(ack.hasMore));
+          if (ack.roomState) setRoomState(ack.roomState);
+          if (ack.reactionState) {
+            useReactionStore.getState().applyServerState(ack.reactionState);
           }
+          setTimeout(() => {
+            if (isNearBottomRef.current) scrollToBottom(false);
+          }, 30);
+        },
+        onMessage: (msg) => {
+          mergeUniqueMessages([msg], 'append');
+          if (msg.isPinned) {
+            setRoomState((prev) => ({ ...prev, pinnedAnnouncement: msg }));
+          }
+          if (!isExpandedRef.current || !isNearBottomRef.current) {
+            setUnreadCount((c) => c + 1);
+          } else {
+            setTimeout(() => scrollToBottom(true), 20);
+          }
+        },
+        onMessageDeleted: (payload) => {
+          setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
+          setRoomState((prev) =>
+            prev.pinnedAnnouncement?.id === payload.messageId
+              ? { ...prev, pinnedAnnouncement: null }
+              : prev
+          );
+        },
+        onRoomStateUpdated: (nextState) => {
+          setRoomState(nextState);
+        },
+        onRoomControlsUpdated: (ctrl) => {
+          setRoomState((prev) => ({
+            ...prev,
+            isChatEnabled:
+              typeof ctrl.isChatEnabled === 'boolean' ? ctrl.isChatEnabled : prev.isChatEnabled,
+            isReactionsEnabled:
+              typeof ctrl.isReactionsEnabled === 'boolean'
+                ? ctrl.isReactionsEnabled
+                : prev.isReactionsEnabled,
+            slowModeSeconds:
+              typeof ctrl.slowModeSeconds === 'number' ? ctrl.slowModeSeconds : prev.slowModeSeconds
+          }));
+        },
+        onChatError: (err) => {
+          if (err?.message) setChatError(err.message);
         }
-      );
-    };
-
-    const onDisconnect = () => setSocketStatus('RECONNECTING');
-    const onReconnectAttempt = () => setSocketStatus('RECONNECTING');
-
-    const onMessage = (msg: ChatMessageItem) => {
-      if (!msg || msg.tournamentId !== tournamentId) return;
-      mergeUniqueMessages([msg], 'append');
-      if (msg.isPinned) {
-        setRoomState((prev) => ({ ...prev, pinnedAnnouncement: msg }));
       }
-      if (!isExpandedRef.current || !isNearBottomRef.current) {
-        setUnreadCount((c) => c + 1);
-      } else {
-        setTimeout(() => scrollToBottom(true), 20);
-      }
-    };
+    );
 
-    const onMessageDeleted = (payload: { tournamentId: string; messageId: string }) => {
-      if (!payload || payload.tournamentId !== tournamentId) return;
-      setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
-      setRoomState((prev) =>
-        prev.pinnedAnnouncement?.id === payload.messageId
-          ? { ...prev, pinnedAnnouncement: null }
-          : prev
-      );
-    };
-
-    const onRoomStateUpdated = (nextState: ChatRoomState) => {
-      if (!nextState || nextState.tournamentId !== tournamentId) return;
-      setRoomState(nextState);
-    };
-
-    const onRoomControlsUpdated = (ctrl: {
-      tournamentId: string;
-      isChatEnabled?: boolean;
-      isReactionsEnabled?: boolean;
-      slowModeSeconds?: number;
-    }) => {
-      if (!ctrl || ctrl.tournamentId !== tournamentId) return;
-      setRoomState((prev) => ({
-        ...prev,
-        isChatEnabled:
-          typeof ctrl.isChatEnabled === 'boolean' ? ctrl.isChatEnabled : prev.isChatEnabled,
-        isReactionsEnabled:
-          typeof ctrl.isReactionsEnabled === 'boolean'
-            ? ctrl.isReactionsEnabled
-            : prev.isReactionsEnabled,
-        slowModeSeconds:
-          typeof ctrl.slowModeSeconds === 'number' ? ctrl.slowModeSeconds : prev.slowModeSeconds
-      }));
-    };
-
-    const onChatError = (err: { message?: string; tournamentId?: string }) => {
-      if (err?.tournamentId && err.tournamentId !== tournamentId) return;
-      if (err?.message) setChatError(err.message);
-    };
-
-    socket.on('connect', joinChatRoom);
-    socket.on('disconnect', onDisconnect);
-    socket.on('reconnect_attempt', onReconnectAttempt);
-    socket.on(SOCKET_EVENTS.CHAT_MESSAGE, onMessage);
-    socket.on(SOCKET_EVENTS.CHAT_MESSAGE_DELETED, onMessageDeleted);
-    socket.on(SOCKET_EVENTS.CHAT_STATE_UPDATED, onRoomStateUpdated);
-    socket.on(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, onRoomControlsUpdated);
-    socket.on(SOCKET_EVENTS.CHAT_ERROR, onChatError);
-
-    if (socket.connected) {
-      joinChatRoom();
-    } else {
-      setSocketStatus('SYNCING');
-    }
+    controllerRef.current = controller;
+    controller.attach();
 
     return () => {
-      socket.emit(SOCKET_EVENTS.CHAT_LEAVE, { tournamentId });
-      socket.off('connect', joinChatRoom);
-      socket.off('disconnect', onDisconnect);
-      socket.off('reconnect_attempt', onReconnectAttempt);
-      socket.off(SOCKET_EVENTS.CHAT_MESSAGE, onMessage);
-      socket.off(SOCKET_EVENTS.CHAT_MESSAGE_DELETED, onMessageDeleted);
-      socket.off(SOCKET_EVENTS.CHAT_STATE_UPDATED, onRoomStateUpdated);
-      socket.off(SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, onRoomControlsUpdated);
-      socket.off(SOCKET_EVENTS.CHAT_ERROR, onChatError);
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+      }
+      controller.destroy();
     };
   }, [tournamentId, auctionId, token, guestSession?.guestToken, mergeUniqueMessages, scrollToBottom]);
+
+  const handleRetryConnection = useCallback(() => {
+    setChatError(null);
+    controllerRef.current?.retryNow();
+  }, []);
 
   const handleScroll = () => {
     const el = listRef.current;
@@ -345,9 +312,18 @@ export function SharedLiveChat({
     }
   };
 
+  const isRoomLive = socketStatus === 'LIVE';
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     setChatError(null);
+
+    if (!controllerRef.current?.canSendMessage() || !isRoomLive) {
+      setChatError(
+        connectionError || 'Live chat room is not connected yet. Please wait for Live status or retry.'
+      );
+      return;
+    }
 
     if (mode === 'AUDIENCE' && !user && !guestSession?.guestToken) {
       setShowGuestModal(true);
@@ -469,6 +445,12 @@ export function SharedLiveChat({
     dialoguePhrase?: string
   ) => {
     setChatError(null);
+    if (!controllerRef.current?.canSendMessage() || !isRoomLive) {
+      setChatError(
+        connectionError || 'Live chat room is not connected yet. Please wait for Live status or retry.'
+      );
+      return;
+    }
     if (mode === 'AUDIENCE' && !user && !guestSession?.guestToken) {
       setShowGuestModal(true);
       return;
@@ -522,19 +504,39 @@ export function SharedLiveChat({
                 Live Auction Chat
               </h3>
               <span
+                data-chat-status={socketStatus}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                  socketStatus === 'CONNECTED'
+                  socketStatus === 'LIVE'
                     ? 'bg-[#075C4C] text-[#FFF7E6]'
-                    : 'bg-[#D99A27] text-[#452016]'
+                    : socketStatus === 'CONNECTING'
+                      ? 'bg-[#D99A27] text-[#452016]'
+                      : 'bg-[#B51E22] text-[#FFF7E6]'
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    socketStatus === 'CONNECTED' ? 'bg-emerald-300 animate-pulse' : 'bg-[#452016]'
+                    socketStatus === 'LIVE'
+                      ? 'bg-emerald-300 animate-pulse'
+                      : socketStatus === 'CONNECTING'
+                        ? 'bg-[#452016] animate-pulse'
+                        : 'bg-[#FFF7E6]'
                   }`}
                 />
-                <span>{socketStatus === 'CONNECTED' ? 'LIVE' : 'SYNC'}</span>
+                <span>{formatChatStatusLabel(socketStatus)}</span>
               </span>
+              {socketStatus === 'DISCONNECTED' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRetryConnection();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFDF7] hover:bg-[#F4D79D] border border-[#B51E22]/50 text-[9px] font-black uppercase text-[#8D1619] cursor-pointer"
+                >
+                  <RefreshCw className="w-2.5 h-2.5" />
+                  <span>Retry</span>
+                </button>
+              )}
               {!isExpanded && unreadCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-[#B51E22] text-[#FFF7E6] text-[10px] font-black tabular-nums shadow">
                   {unreadCount} new
@@ -823,17 +825,31 @@ export function SharedLiveChat({
             </button>
           )}
 
-          {/* Error Feedback Banner */}
-          {chatError && (
+          {/* Error & Connection Feedback Banner */}
+          {(connectionError || chatError) && (
             <div className="px-3.5 py-2 bg-[#B51E22]/15 border-t border-[#B51E22]/40 text-[11px] font-bold text-[#8D1619] flex items-center justify-between gap-2">
-              <span className="truncate">{chatError}</span>
-              <button
-                type="button"
-                onClick={() => setChatError(null)}
-                className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
-              >
-                Dismiss
-              </button>
+              <span className="truncate">{connectionError || chatError}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {connectionError && (
+                  <button
+                    type="button"
+                    onClick={handleRetryConnection}
+                    className="px-2 py-0.5 rounded bg-[#8D1619] text-[#FFF7E6] text-[10px] font-black uppercase cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                )}
+                {chatError && (
+                  <button
+                    type="button"
+                    onClick={() => setChatError(null)}
+                    className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -909,19 +925,24 @@ export function SharedLiveChat({
                     type="text"
                     maxLength={MAX_LEN}
                     value={draft}
+                    disabled={socketStatus === 'DISCONNECTED'}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={
-                      mode === 'HOST'
-                        ? asAnnouncement
-                          ? 'Post an official pinned announcement...'
-                          : 'Message all owners & audience...'
-                        : 'Share your message in the tournament room...'
+                      socketStatus === 'DISCONNECTED'
+                        ? 'Live chat disconnected — retry connection to send'
+                        : !isRoomLive
+                          ? 'Connecting to live chat room...'
+                          : mode === 'HOST'
+                            ? asAnnouncement
+                              ? 'Post an official pinned announcement...'
+                              : 'Message all owners & audience...'
+                            : 'Share your message in the tournament room...'
                     }
-                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 focus:border-[#8D1619] focus:outline-none text-xs text-[#452016] placeholder-[#8F5312]/60"
+                    className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 focus:border-[#8D1619] focus:outline-none disabled:opacity-60 text-xs text-[#452016] placeholder-[#8F5312]/60"
                   />
                   <button
                     type="submit"
-                    disabled={sending || !draft.trim()}
+                    disabled={sending || !draft.trim() || !isRoomLive}
                     className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 disabled:opacity-45 text-[#FFF7E6] text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shrink-0 cursor-pointer shadow"
                   >
                     <Send className="w-3.5 h-3.5" />

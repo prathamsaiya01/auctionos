@@ -2,6 +2,7 @@ import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { config, isAllowedOrigin } from '../config/env';
+import { sanitizeRedisErrorMessage } from '../config/redis';
 import { prisma } from '@auctionos/database';
 import { SOCKET_EVENTS, SOCKET_ROOMS, UserRole } from '@auctionos/shared';
 
@@ -208,15 +209,19 @@ export function setupSocketServer(httpServer: HttpServer): Server {
         data: { tournamentId: string; auctionId?: string; guestToken?: string },
         ack?: (res: any) => void
       ) => {
-        try {
-          const tournamentId = data?.tournamentId;
-          if (!tournamentId || typeof tournamentId !== 'string') {
-            ack?.({ ok: false, error: 'tournamentId is required.' });
-            return;
-          }
+        const requestedTournamentId =
+          typeof data?.tournamentId === 'string' ? data.tournamentId.trim() : '';
+        if (!requestedTournamentId) {
+          ack?.({ ok: false, error: 'tournamentId is required.' });
+          return;
+        }
 
+        const chatRoomName = SOCKET_ROOMS.tournamentChat(requestedTournamentId);
+        const wasAlreadyInChatRoom = socket.rooms.has(chatRoomName);
+
+        try {
           const tournament = await prisma.tournament.findUnique({
-            where: { id: tournamentId },
+            where: { id: requestedTournamentId },
             select: {
               id: true,
               isPublic: true,
@@ -253,13 +258,38 @@ export function setupSocketServer(httpServer: HttpServer): Server {
             }
           }
 
-          socket.join(SOCKET_ROOMS.tournament(tournament.id));
-          socket.join(SOCKET_ROOMS.tournamentChat(tournament.id));
-
+          // Initialize chat history and reaction room state BEFORE committing room membership
           const { ChatService } = await import('../modules/chat/chatService');
           const { ReactionService } = await import('../modules/chat/reactionService');
-          const history = await ChatService.getHistory({ tournamentId: tournament.id, limit: 50 });
-          const reactionState = await ReactionService.getRoomState(tournament.id);
+          const [history, reactionState] = await Promise.all([
+            ChatService.getHistory({ tournamentId: tournament.id, limit: 50 }),
+            ReactionService.getRoomState(tournament.id)
+          ]);
+
+          if (socket.disconnected) {
+            ack?.({ ok: false, error: 'Socket disconnected before room initialization completed.' });
+            return;
+          }
+
+          // Leave any prior tournament chat room on this socket so messages stay isolated per tournament
+          const canonicalChatRoom = SOCKET_ROOMS.tournamentChat(tournament.id);
+          const canonicalTournamentRoom = SOCKET_ROOMS.tournament(tournament.id);
+          for (const existingRoom of Array.from(socket.rooms)) {
+            if (
+              existingRoom.startsWith('tournament:') &&
+              existingRoom.endsWith(':chat') &&
+              existingRoom !== canonicalChatRoom
+            ) {
+              await socket.leave(existingRoom);
+            }
+          }
+
+          if (!socket.rooms.has(canonicalTournamentRoom)) {
+            await socket.join(canonicalTournamentRoom);
+          }
+          if (!socket.rooms.has(canonicalChatRoom)) {
+            await socket.join(canonicalChatRoom);
+          }
 
           const joinPayload = {
             tournamentId: tournament.id,
@@ -270,16 +300,27 @@ export function setupSocketServer(httpServer: HttpServer): Server {
           socket.emit(SOCKET_EVENTS.REACTION_STATE, reactionState);
           ack?.({ ok: true, ...joinPayload });
         } catch (err: any) {
-          console.error('[Socket] CHAT_JOIN failed:', err);
-          ack?.({ ok: false, error: err?.message || 'Unable to join tournament chat.' });
+          if (!wasAlreadyInChatRoom) {
+            try {
+              if (socket.rooms.has(chatRoomName)) {
+                await socket.leave(chatRoomName);
+              }
+            } catch {
+              // Ignore cleanup error
+            }
+          }
+          const safeMsg = sanitizeRedisErrorMessage(err?.message || 'Unable to join tournament chat.');
+          console.error('[Socket] CHAT_JOIN failed:', safeMsg);
+          ack?.({ ok: false, error: safeMsg });
         }
       }
     );
 
     socket.on(SOCKET_EVENTS.CHAT_LEAVE, (data: { tournamentId: string }) => {
-      if (data?.tournamentId) {
-        socket.leave(SOCKET_ROOMS.tournamentChat(data.tournamentId));
-        socket.leave(SOCKET_ROOMS.tournament(data.tournamentId));
+      const tournamentId = typeof data?.tournamentId === 'string' ? data.tournamentId.trim() : '';
+      if (tournamentId) {
+        socket.leave(SOCKET_ROOMS.tournamentChat(tournamentId));
+        socket.leave(SOCKET_ROOMS.tournament(tournamentId));
       }
     });
 

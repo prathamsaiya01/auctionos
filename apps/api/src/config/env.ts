@@ -40,6 +40,8 @@ export function isAllowedOrigin(origin?: string): boolean {
   return corsOrigins.includes(origin.replace(/\/+$/, ''));
 }
 
+const rawRedisUrl = typeof process.env.REDIS_URL === 'string' ? process.env.REDIS_URL.trim() : '';
+
 export const config = {
   port: parseInt(process.env.PORT || '4000', 10),
   webPort: parseInt(process.env.WEB_PORT || '3000', 10),
@@ -49,5 +51,5 @@ export const config = {
   frontendUrl: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
   corsOrigins,
   databaseUrl: process.env.DATABASE_URL || 'postgresql://auctionos:auctionos_secret_password@localhost:5432/auctionos_db?schema=public',
-  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379'
+  redisUrl: rawRedisUrl || (nodeEnv === 'production' ? '' : 'redis://localhost:6379')
 };

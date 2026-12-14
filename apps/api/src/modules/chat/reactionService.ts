@@ -190,10 +190,10 @@ export class ReactionService {
   static async getRoomState(roomId: string): Promise<ReactionStatePayload> {
     const now = Date.now();
     const isReactionsEnabled = await ReactionService.isReactionsEnabledForRoom(roomId);
-    const redis = getRedisClient();
 
-    if (redis) {
-      try {
+    try {
+      const redis = getRedisClient();
+      if (redis) {
         const k = keysForRoom(roomId);
         const trendCutoff = now - TRENDING_WINDOW_MS;
         await redis.zremrangebyscore(k.recent, '-inf', trendCutoff);
@@ -222,9 +222,9 @@ export class ReactionService {
           recentByReaction,
           Number(activeCount) || 0
         );
-      } catch {
-        // Fall through cleanly to local memory
       }
+    } catch {
+      // Fall through cleanly to local memory
     }
 
     const bucket = getOrCreateMemoryBucket(roomId);
@@ -268,14 +268,14 @@ export class ReactionService {
    */
   static async resetRoom(roomId: string): Promise<ReactionStatePayload> {
     memoryRooms.delete(roomId);
-    const redis = getRedisClient();
-    if (redis) {
-      try {
+    try {
+      const redis = getRedisClient();
+      if (redis) {
         const k = keysForRoom(roomId);
         await redis.del(k.counts, k.participants, k.recent);
-      } catch {
-        // Ignore Redis error
       }
+    } catch {
+      // Ignore Redis error
     }
     const freshState = await ReactionService.getRoomState(roomId);
     await ReactionService.broadcastRoomEvent(roomId, SOCKET_EVENTS.REACTION_STATE, freshState);
@@ -345,7 +345,12 @@ export class ReactionService {
         : crypto.randomUUID();
 
     const now = Date.now();
-    const redis = getRedisClient();
+    let redis = null;
+    try {
+      redis = getRedisClient();
+    } catch {
+      redis = null;
+    }
 
     if (redis) {
       try {

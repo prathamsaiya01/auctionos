@@ -684,9 +684,9 @@ export async function replaceTestWithGokulCup(
         logoUrl: '/images/gokul/gokul_cup_logo.jpg',
         settings: {
           create: {
-            initialPurse: BigInt(100000),
-            minSquadLimit: 11,
-            maxSquadLimit: 18,
+            initialPurse: BigInt(200000),
+            minSquadLimit: 10,
+            maxSquadLimit: 11,
             minBasePrice: BigInt(2000),
             categoriesConfigJson: [
               { key: 'LEGENDS', label: 'LEGENDS', enabled: true },
@@ -715,24 +715,32 @@ export async function replaceTestWithGokulCup(
       name: string;
       cat: 'LEGENDS' | 'MEN' | 'WOMEN';
       desc: string;
+      minSquad: number;
+      maxSquad: number;
     }> = [
       {
         slug: 'gokul-cup-legends',
         name: 'GOKUL CUP – LEGENDS',
         cat: 'LEGENDS',
-        desc: 'Official Gokul Cup Season 2 Legends Category Player Auction (25 Players).'
+        desc: 'Official Gokul Cup Season 2 Legends Category Player Auction (29 Players).',
+        minSquad: 10,
+        maxSquad: 10
       },
       {
         slug: 'gokul-cup-men',
         name: 'GOKUL CUP – MEN',
         cat: 'MEN',
-        desc: 'Official Gokul Cup Season 2 Men Category Player Auction (101 Players).'
+        desc: 'Official Gokul Cup Season 2 Men Category Player Auction (103 Players).',
+        minSquad: 11,
+        maxSquad: 11
       },
       {
         slug: 'gokul-cup-women',
         name: 'GOKUL CUP – WOMEN',
         cat: 'WOMEN',
-        desc: 'Official Gokul Cup Season 2 Women Category Player Auction (53 Players).'
+        desc: 'Official Gokul Cup Season 2 Women Category Player Auction (56 Players).',
+        minSquad: 10,
+        maxSquad: 10
       }
     ];
 
@@ -768,9 +776,9 @@ export async function replaceTestWithGokulCup(
           logoUrl: '/images/gokul/gokul_cup_logo.jpg',
           settings: {
             create: {
-              initialPurse: BigInt(100000),
-              minSquadLimit: 11,
-              maxSquadLimit: 18,
+              initialPurse: BigInt(200000),
+              minSquadLimit: spec.minSquad,
+              maxSquadLimit: spec.maxSquad,
               minBasePrice: BigInt(2000),
               categoriesConfigJson: [{ key: spec.cat, label: spec.cat, enabled: true }]
             }
@@ -803,8 +811,8 @@ export async function replaceTestWithGokulCup(
             status: AuctionStatus.READY,
             rules: {
               create: {
-                minSquadLimit: 11,
-                maxSquadLimit: 18,
+                minSquadLimit: spec.minSquad,
+                maxSquadLimit: spec.maxSquad,
                 minBasePrice: BigInt(2000)
               }
             }

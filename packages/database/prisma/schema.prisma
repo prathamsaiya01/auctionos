@@ -371,7 +371,9 @@ model Team {
   tournamentId        String
   name                String
   abbreviation        String
+  ownerName           String?
   logoUrl             String?
+  logoStatus          String           @default("PENDING") // PENDING, UPLOADED
   bannerUrl           String?
   description         String?
   color               String           @default("#2563EB")

@@ -332,8 +332,12 @@ export class AuctionService {
     const activeLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
     const highestBid = activeLot?.bids[0];
 
-    const minLimit = auction.rules?.minSquadLimit ?? auction.tournament.settings?.minSquadLimit ?? 5;
-    const maxLimit = auction.rules?.maxSquadLimit ?? auction.tournament.settings?.maxSquadLimit ?? 15;
+    const { minSquadSize: minLimit, maxSquadSize: maxLimit } = resolveTeamSquadLimits({
+      auctionMinSquadLimit: auction.rules?.minSquadLimit,
+      auctionMaxSquadLimit: auction.rules?.maxSquadLimit,
+      tournamentMinSquadLimit: auction.tournament.settings?.minSquadLimit,
+      tournamentMaxSquadLimit: auction.tournament.settings?.maxSquadLimit
+    });
     const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
       tournamentId: auction.tournamentId,
       auctionRuleMinBasePrice: auction.rules?.minBasePrice,

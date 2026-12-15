@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { formatSeasonLabel } from '@auctionos/shared';
 import { Trophy, Users, UserCheck, ArrowRight, Search, Globe, Radio, Clock, Layers } from 'lucide-react';
 
 function renderSchedulePill(scheduleStatus?: string, lifecycleStage?: string) {
@@ -160,7 +161,7 @@ export default function PublicLeaguesDirectoryPage() {
                         </div>
                         <div className="min-w-0">
                           <span className="text-[10px] font-black uppercase text-[#8D1619] block">
-                            {t.sport} • Season {t.season}
+                            {t.sport} • {formatSeasonLabel(t.season)}
                             {t.categoryLabel ? ` • ${t.categoryLabel}` : ''}
                           </span>
                           <h2 className="text-lg font-black leading-snug line-clamp-2 text-[#452016] group-hover:text-[#8D1619] transition-colors font-display uppercase">

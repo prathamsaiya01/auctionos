@@ -200,6 +200,15 @@ export function TeamShield({
 
   // Generic fallback shield for dynamic teams
   const teamBg = color || '#2563EB';
+  const displayAbbr = abbr.slice(0, 4);
+  const dynamicTextSize =
+    displayAbbr.length >= 4
+      ? size === 'sm'
+        ? 'text-[7.5px]'
+        : size === 'md'
+          ? 'text-[9px]'
+          : 'text-xs'
+      : dimensions.text;
   return (
     <div
       className={`relative flex items-center justify-center shrink-0 drop-shadow-md ${className}`}
@@ -215,9 +224,9 @@ export function TeamShield({
         />
       </svg>
       <span
-        className={`absolute bottom-3 font-black tracking-tight text-white ${dimensions.text} drop-shadow-md`}
+        className={`absolute bottom-3 font-black tracking-tight text-white ${dynamicTextSize} drop-shadow-md`}
       >
-        {abbr.slice(0, 3)}
+        {displayAbbr}
       </span>
     </div>
   );

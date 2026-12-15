@@ -6,10 +6,15 @@ import { TeamShield } from '@/components/ui/TeamShield';
 
 interface PublicBudgetComparisonProps {
   teams: any[];
+  maxSquadLimit?: number | null;
   onSelectTeam: (team: any) => void;
 }
 
-export function PublicBudgetComparison({ teams, onSelectTeam }: PublicBudgetComparisonProps) {
+export function PublicBudgetComparison({
+  teams,
+  maxSquadLimit,
+  onSelectTeam
+}: PublicBudgetComparisonProps) {
   const totalLeagueInitial = teams.reduce((sum, t) => sum + Number(t.initialPurse || 0), 0);
   const totalLeagueRemaining = teams.reduce((sum, t) => sum + Number(t.remainingPurse || 0), 0);
   const totalLeagueSpent = totalLeagueInitial - totalLeagueRemaining;
@@ -68,6 +73,9 @@ export function PublicBudgetComparison({ teams, onSelectTeam }: PublicBudgetComp
               initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
             const remainingPct = Math.max(0, 100 - spentPct);
             const squadCount = team.squadCount ?? team.purchases?.length ?? 0;
+            const resolvedMaxSquad =
+              team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
+            const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
 
             return (
               <div
@@ -77,22 +85,36 @@ export function PublicBudgetComparison({ teams, onSelectTeam }: PublicBudgetComp
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <TeamShield
-                      abbreviation={team.abbreviation}
-                      color={team.color}
-                      size="sm"
-                    />
+                    {team.logoUrl ? (
+                      <img
+                        src={team.logoUrl}
+                        alt={`${team.name} logo`}
+                        className="w-8 h-8 rounded-lg object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/50 shrink-0"
+                      />
+                    ) : (
+                      <TeamShield
+                        abbreviation={team.abbreviation}
+                        color={team.color}
+                        size="sm"
+                      />
+                    )}
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h4 className="font-black text-sm sm:text-base text-[#452016] group-hover:text-[#8D1619] transition-colors font-display uppercase">
                           {team.name}
                         </h4>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#075C4C]/12 text-[#075C4C] border border-[#075C4C]/30">
-                          {squadCount} / {team.maxSquadLimit || 15} Players
+                          {resolvedMaxSquad ? `${squadCount} / ${resolvedMaxSquad}` : squadCount} Players
                         </span>
+                        {isLogoPending && (
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-[#8F5312] border border-[#B77B28]/40">
+                            Logo: Pending
+                          </span>
+                        )}
                       </div>
-                      <span className="text-[11px] text-[#6E3B1F]">
+                      <span className="text-[11px] text-[#6E3B1F] block">
                         Initial Purse: ₹{initialPurse.toLocaleString()}
+                        {team.ownerName ? ` • Owner: ${team.ownerName}` : ''}
                       </span>
                     </div>
                   </div>
@@ -149,7 +171,11 @@ export function PublicBudgetComparison({ teams, onSelectTeam }: PublicBudgetComp
                     </span>
                     <span className="flex items-center gap-1">
                       <Users className="w-3 h-3 text-[#075C4C]" />
-                      <span>{Math.max(0, (team.maxSquadLimit || 15) - squadCount)} Slots Open</span>
+                      <span>
+                        {resolvedMaxSquad
+                          ? `${Math.max(0, resolvedMaxSquad - squadCount)} Slots Open`
+                          : `${squadCount} Acquired`}
+                      </span>
                     </span>
                   </div>
                 </div>

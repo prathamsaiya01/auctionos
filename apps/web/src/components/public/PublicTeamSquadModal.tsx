@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { X, Users, Wallet, Trophy, ShieldCheck } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
 
 interface PublicTeamSquadModalProps {
   team: any;
   allTeams: any[];
+  maxSquadLimit?: number | null;
   onSelectTeam: (team: any) => void;
   onClose: () => void;
 }
@@ -14,10 +15,19 @@ interface PublicTeamSquadModalProps {
 export function PublicTeamSquadModal({
   team,
   allTeams,
+  maxSquadLimit,
   onSelectTeam,
   onClose
 }: PublicTeamSquadModalProps) {
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const purchases: any[] = team?.purchases || [];
 
@@ -34,6 +44,8 @@ export function PublicTeamSquadModal({
     team.spentPurse !== undefined ? Number(team.spentPurse) : initialPurse - remainingPurse;
   const spentPercent = initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
   const squadCount = team.squadCount ?? purchases.length;
+  const resolvedMaxSquad = team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
+  const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
 
   return (
     <div
@@ -84,17 +96,37 @@ export function PublicTeamSquadModal({
         {/* Team Branding Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/35">
           <div className="flex items-center gap-3.5">
-            <TeamShield abbreviation={team.abbreviation} color={team.color} size="lg" />
+            {team.logoUrl ? (
+              <img
+                src={team.logoUrl}
+                alt={`${team.name} logo`}
+                className="w-12 h-12 rounded-2xl object-contain bg-[#2A0609] p-1 border border-[#B77B28]/60 shrink-0"
+              />
+            ) : (
+              <TeamShield abbreviation={team.abbreviation} color={team.color} size="lg" />
+            )}
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-xl font-black text-[#FFF7E6] font-display uppercase">{team.name}</h3>
                 <span className="px-2 py-0.5 rounded-md bg-[#075C4C] border border-[#F0C56C]/45 text-[10px] font-black text-[#FFF7E6] uppercase">
                   {team.abbreviation}
                 </span>
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase border ${
+                    isLogoPending
+                      ? 'bg-amber-400/15 text-[#F0C56C] border-[#B77B28]/50'
+                      : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                  }`}
+                >
+                  Logo: {isLogoPending ? 'Pending' : 'Uploaded'}
+                </span>
               </div>
-              <p className="text-xs text-[#E8C58E] mt-0.5 flex items-center gap-1.5">
+              <p className="text-xs text-[#E8C58E] mt-0.5 flex flex-wrap items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Public Read-Only Squad Roster</span>
+                <span>
+                  {team.ownerName ? `Owner: ${team.ownerName} • ` : ''}
+                  Public Read-Only Squad Roster
+                </span>
               </p>
             </div>
           </div>
@@ -103,7 +135,9 @@ export function PublicTeamSquadModal({
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
               Squad Capacity
             </span>
-            <span className="text-lg font-black text-[#F0C56C]">{squadCount} / {team.maxSquadLimit || 15} Players</span>
+            <span className="text-lg font-black text-[#F0C56C]">
+              {resolvedMaxSquad ? `${squadCount} / ${resolvedMaxSquad}` : squadCount} Players
+            </span>
           </div>
         </div>
 

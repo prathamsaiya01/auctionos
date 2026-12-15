@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { formatSeasonLabel } from '@auctionos/shared';
 import {
   Users,
   UserCheck,
@@ -335,7 +336,7 @@ export default function TournamentDetailPage() {
                     </span>
                   )}
                   <span className="px-3 py-1 bg-[#2A0609]/80 rounded-full text-[10px] font-black uppercase tracking-wider text-[#F4D79D] border border-[#B77B28]/50">
-                    {tournament.sport} • Season {tournament.season}
+                    {tournament.sport} • {formatSeasonLabel(tournament.season)}
                   </span>
                   <Badge variant={stage === 'LIVE' ? 'live' : 'success'} size="xs" dot>
                     Lifecycle: {stage}
@@ -365,7 +366,13 @@ export default function TournamentDetailPage() {
                     <div>
                       <span className="text-[9px] uppercase font-bold text-[#E8C58E] block">Squad Limits</span>
                       <span className="text-base font-black text-[#FFF7E6]">
-                        {tournament.settings?.minSquadLimit || 11}–{tournament.settings?.maxSquadLimit || 15} Players
+                        {tournament.settings?.minSquadLimit && tournament.settings?.maxSquadLimit
+                          ? tournament.settings.minSquadLimit === tournament.settings.maxSquadLimit
+                            ? `${tournament.settings.maxSquadLimit} Players`
+                            : `${tournament.settings.minSquadLimit}–${tournament.settings.maxSquadLimit} Players`
+                          : tournament.settings?.maxSquadLimit
+                            ? `Up to ${tournament.settings.maxSquadLimit} Players`
+                            : 'Configured per tournament'}
                       </span>
                     </div>
                   </div>

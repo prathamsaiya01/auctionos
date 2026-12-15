@@ -21,6 +21,7 @@ const hostRoles = authorizeRoles(
 
 // Public / Spectator Routes
 router.get('/assets/:filename', MarqueeDraftController.serveAsset);
+router.get('/public/tournaments/:tournamentId/status', MarqueeDraftController.publicGetStatus);
 router.get('/public/tournaments/:tournamentId', MarqueeDraftController.publicGetState);
 
 // Franchise Owner Routes (Strict role + turn-based enforcement)

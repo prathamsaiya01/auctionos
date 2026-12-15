@@ -491,6 +491,24 @@ export class MarqueeDraftController {
   // PUBLIC / SPECTATOR ENDPOINT (Gated by isPublicVisible & tournament access)
   // =========================================================================
 
+  static async publicGetStatus(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const category = (req.query.category as string) || undefined;
+
+      const access = await resolvePublicOrMemberTournament(req, tournamentId);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
+
+      const data = await MarqueeDraftService.getPublicAvailability(access.tournament.id, category);
+      res.json({ success: true, data });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
   static async publicGetState(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { tournamentId } = req.params;

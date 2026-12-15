@@ -11,7 +11,9 @@ export interface TeamPurseConfigInput {
     id: string;
     name: string;
     abbreviation: string;
+    ownerName?: string | null;
     logoUrl?: string | null;
+    logoStatus?: string | null;
     color?: string | null;
     initialPurse: bigint | number;
     remainingPurse?: bigint | number;
@@ -172,7 +174,9 @@ export function buildTeamPurseSnapshot(input: TeamPurseConfigInput): TeamPurseSn
     teamId: team.id,
     name: team.name,
     abbreviation: team.abbreviation,
+    ownerName: team.ownerName ?? null,
     logoUrl: team.logoUrl ?? null,
+    logoStatus: team.logoUrl ? (team.logoStatus || 'UPLOADED') : 'PENDING',
     color: team.color ?? null,
     initialPurse: purse.totalKitty,
     remainingPurse: purse.availableBalance,

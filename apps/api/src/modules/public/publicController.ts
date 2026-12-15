@@ -106,7 +106,9 @@ export class PublicController {
             id: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             color: true,
             initialPurse: true,
             remainingPurse: true,
@@ -155,6 +157,8 @@ export class PublicController {
         });
         return {
           ...t,
+          ownerName: t.ownerName ?? null,
+          logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
           initialPurse: purse.totalKitty,
           remainingPurse: purse.availableBalance,
           spentPurse: purse.amountSpent,

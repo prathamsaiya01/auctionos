@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
 import { PreAuctionPlayerManagementCard } from '@/components/players/PreAuctionPlayerManagementCard';
+import { formatSeasonLabel } from '@auctionos/shared';
 import {
   Gavel,
   Play,
@@ -302,7 +303,7 @@ export default function AuctioneerSelectionDashboardPage() {
                           {group.title}
                         </h3>
                         <p className="text-[11px] font-semibold text-[#6E3B1F]">
-                          {group.sport} • Season {group.season} • {group.items.length} {group.items.length === 1 ? 'Auction Instance' : 'Independent Category Auctions'}
+                          {group.sport} • {formatSeasonLabel(group.season)} • {group.items.length} {group.items.length === 1 ? 'Auction Instance' : 'Independent Category Auctions'}
                         </p>
                       </div>
                     </div>
@@ -333,7 +334,7 @@ export default function AuctioneerSelectionDashboardPage() {
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block truncate">
-                                  {item.parentTournamentName ? `${item.parentTournamentName}` : `${item.sport} • Season ${item.season}`}
+                                  {item.parentTournamentName ? `${item.parentTournamentName}` : `${item.sport} • ${formatSeasonLabel(item.season)}`}
                                 </span>
                                 <h4 className="text-lg font-black text-[#452016] leading-snug break-words mt-0.5 font-display uppercase">
                                   {displayTitle}

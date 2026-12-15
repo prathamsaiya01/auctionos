@@ -361,7 +361,7 @@ export default function TeamsPage() {
                       <div className="flex items-center gap-2">
                         <Users className="w-4 h-4 text-[#8D1619]" />
                         <span className="text-xs font-bold text-[#452016] tabular-nums">
-                          {squadSize} Players Acquired
+                          {team.maxSquadLimit ? `${squadSize} / ${team.maxSquadLimit}` : squadSize} Players Acquired
                         </span>
                       </div>
 

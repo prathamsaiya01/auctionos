@@ -131,7 +131,9 @@ export interface TeamPurseSnapshot {
   teamId: string;
   name: string;
   abbreviation: string;
+  ownerName?: string | null;
   logoUrl?: string | null;
+  logoStatus?: string | null;
   color?: string | null;
   initialPurse: number;
   remainingPurse: number;

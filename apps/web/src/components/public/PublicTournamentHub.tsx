@@ -22,7 +22,7 @@ import {
   loadStoredGuestSession,
   ensureGuestSessionForTournament
 } from '@/components/chat/GuestJoinModal';
-import { formatPlayerNumber } from '@auctionos/shared';
+import { formatPlayerNumber, formatSeasonLabel } from '@auctionos/shared';
 import {
   PlayerShowcaseModal,
   getVisiblePlayerStats
@@ -402,7 +402,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                   </span>
                 )}
                 <span className="px-2.5 py-0.5 rounded-full bg-[#560D12] text-[#F0C56C] border border-[#B77B28]/50 text-[10px] font-black uppercase">
-                  {tournament.sport} • Season {tournament.season}
+                  {tournament.sport} • {formatSeasonLabel(tournament.season)}
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase inline-flex items-center gap-1 ${
@@ -692,29 +692,62 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
             <span>Franchise Teams &amp; Squads ({teams.length})</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {teams.map((t: any) => (
-              <div key={t.id} className="parchment-card p-5 rounded-2xl border-2 border-[#B77B28]/80 space-y-3 shadow-lg">
-                <div className="flex items-center gap-3">
-                  <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} size="sm" />
-                  <div className="min-w-0">
-                    <h3 className="font-black text-sm truncate text-[#452016] uppercase">{t.name}</h3>
-                    <p className="text-[11px] text-[#6E3B1F]">{t.squadCount ?? t.purchases?.length ?? 0} Players Acquired</p>
+            {teams.map((t: any) => {
+              const squadCount = t.squadCount ?? t.purchases?.length ?? 0;
+              const teamMaxSquad = t.maxSquadLimit ?? t.maxSquadSize ?? tournament?.settings?.maxSquadLimit ?? null;
+              const isLogoPending = !t.logoUrl || t.logoStatus === 'PENDING';
+              return (
+                <div key={t.id} className="parchment-card p-5 rounded-2xl border-2 border-[#B77B28]/80 space-y-3 shadow-lg">
+                  <div className="flex items-center gap-3">
+                    {t.logoUrl ? (
+                      <img
+                        src={t.logoUrl}
+                        alt={`${t.name} logo`}
+                        className="w-9 h-9 rounded-xl object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/60 shrink-0"
+                      />
+                    ) : (
+                      <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} size="sm" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <h3 className="font-black text-sm truncate text-[#452016] uppercase">{t.name}</h3>
+                        {isLogoPending && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-[#8F5312] border border-[#B77B28]/40 text-[8px] font-black uppercase shrink-0">
+                            Logo: Pending
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#6E3B1F] font-semibold">
+                        {teamMaxSquad ? `${squadCount} / ${teamMaxSquad}` : squadCount} Players Acquired
+                      </p>
+                      {t.ownerName && (
+                        <p className="text-[10px] text-[#8F5312] font-bold truncate">
+                          Owner: {t.ownerName}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex justify-between text-xs pt-2 border-t border-[#B77B28]/30">
+                    <span className="text-[#6E3B1F]">Remaining: <strong className="text-[#075C4C]">₹{Number(t.remainingPurse).toLocaleString()}</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTeamForModal(t)}
+                      className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
+                    >
+                      Squad →
+                    </button>
                   </div>
                 </div>
-                <div className="flex justify-between text-xs pt-2 border-t border-[#B77B28]/30">
-                  <span className="text-[#6E3B1F]">Remaining: <strong className="text-[#075C4C]">₹{Number(t.remainingPurse).toLocaleString()}</strong></span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTeamForModal(t)}
-                    className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
-                  >
-                    Squad →
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          {teams.length > 0 && <PublicBudgetComparison teams={teams} onSelectTeam={(t) => setSelectedTeamForModal(t)} />}
+          {teams.length > 0 && (
+            <PublicBudgetComparison
+              teams={teams}
+              maxSquadLimit={tournament?.settings?.maxSquadLimit}
+              onSelectTeam={(t) => setSelectedTeamForModal(t)}
+            />
+          )}
           </section>
         )}
 
@@ -842,7 +875,14 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         )}
 
         {/* Auction Results */}
-        {!isSeriesLanding && players.length > 0 && <PublicAuctionResults players={players} teams={teams} onSelectTeam={(t) => setSelectedTeamForModal(t)} />}
+        {!isSeriesLanding && players.length > 0 && (
+          <PublicAuctionResults
+            players={players}
+            teams={teams}
+            maxSquadLimit={tournament?.settings?.maxSquadLimit}
+            onSelectTeam={(t) => setSelectedTeamForModal(t)}
+          />
+        )}
 
         {/* Official SOLD Posters */}
         {soldRecords.length > 0 && (
@@ -873,6 +913,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         <PublicTeamSquadModal
           team={selectedTeamForModal}
           allTeams={teams}
+          maxSquadLimit={tournament?.settings?.maxSquadLimit}
           onSelectTeam={(t) => setSelectedTeamForModal(t)}
           onClose={() => setSelectedTeamForModal(null)}
         />

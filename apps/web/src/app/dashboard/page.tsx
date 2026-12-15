@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/Input';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/Badge';
 import { PreAuctionPlayerManagementCard } from '@/components/players/PreAuctionPlayerManagementCard';
+import { formatSeasonLabel } from '@auctionos/shared';
 import {
   Trophy,
   Users,
@@ -317,7 +318,7 @@ export default function DashboardPage() {
                           </div>
                           <div className="min-w-0">
                             <span className="text-[10px] font-black uppercase tracking-wider text-[#8D1619] block">
-                              {tournament.sport} • Season {tournament.season}
+                              {tournament.sport} • {formatSeasonLabel(tournament.season)}
                               {tournament.categoryLabel ? ` • ${tournament.categoryLabel}` : ''}
                             </span>
                             <h4 className="text-base font-black text-[#452016] leading-snug line-clamp-2 font-display uppercase">{tournament.name}</h4>

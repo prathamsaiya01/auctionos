@@ -65,8 +65,14 @@ export default function HomePage() {
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
 
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   // Fetch all public tournaments & child category auctions dynamically
-  const { data: publicTournamentsList = [] } = useQuery<any[]>({
+  const { data: publicTournamentsList = [], isLoading: isLoadingTournaments } = useQuery<any[]>({
     queryKey: ['public-tournaments-home'],
     queryFn: async () => {
       try {
@@ -187,7 +193,7 @@ export default function HomePage() {
   });
 
   // Fetch Public Teams & Rosters (authoritative purses + active purchases)
-  const { data: teamsData } = useQuery({
+  const { data: teamsData, isLoading: isLoadingTeams } = useQuery({
     queryKey: ['public-teams', activeTournamentId],
     queryFn: async () => {
       if (!activeTournamentId) return [];
@@ -203,7 +209,7 @@ export default function HomePage() {
   });
 
   // Fetch Public Tournament Players (sanitized, with auctionStatus + winning team)
-  const { data: playersData } = useQuery({
+  const { data: playersData, isLoading: isLoadingPlayers } = useQuery({
     queryKey: ['public-players', activeTournamentId],
     queryFn: async () => {
       if (!activeTournamentId) return [];
@@ -231,7 +237,8 @@ export default function HomePage() {
     sport: activeSelection?.sport || 'Cricket',
     season: activeSelection?.season || 'Season 2',
     location: 'Mumbai',
-    description: 'Premier competitive cricket player auction and franchise championship.'
+    description: 'Premier competitive cricket player auction and franchise championship.',
+    settings: activeSelection?.settings || null
   };
 
   // Authoritative teams list merged with live socket purse changes if present
@@ -249,14 +256,18 @@ export default function HomePage() {
     return baseTeams.map((t) => {
       const liveTeam = snapshot.teams?.find((st: any) => (st.teamId || st.id) === t.id);
       if (!liveTeam) return t;
-      const initialPurse = Number(t.initialPurse ?? liveTeam.initialPurse ?? 50000);
+      const initialPurse = Number(t.initialPurse ?? liveTeam.initialPurse ?? 0);
       const remainingPurse = Number(liveTeam.remainingPurse ?? t.remainingPurse ?? initialPurse);
       return {
         ...t,
+        ownerName: t.ownerName ?? liveTeam.ownerName ?? null,
+        logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : (t.logoStatus || liveTeam.logoStatus || 'PENDING'),
         initialPurse,
         remainingPurse,
         spentPurse: initialPurse - remainingPurse,
-        squadCount: t.purchases?.length ?? liveTeam.squadCount ?? 0
+        squadCount: t.purchases?.length ?? liveTeam.squadCount ?? 0,
+        maxSquadLimit: t.maxSquadLimit ?? liveTeam.maxSquadLimit ?? snapshot.maxSquadLimit,
+        minSquadLimit: t.minSquadLimit ?? liveTeam.minSquadLimit ?? snapshot.minSquadLimit
       };
     });
   }, [teamsData, snapshot]);
@@ -391,7 +402,27 @@ export default function HomePage() {
     ? teams.find((t) => t.id === currentLot.highestBidderTeamId)
     : null;
 
-  const initialPurseExample = teams[0]?.initialPurse ? Number(teams[0].initialPurse) : 50000;
+  const initialPurseExample =
+    teams[0]?.initialPurse ??
+    tournamentData?.settings?.initialPurse ??
+    activeSelection?.settings?.initialPurse ??
+    null;
+  const tournamentMinSquad =
+    teams[0]?.minSquadLimit ??
+    tournamentData?.settings?.minSquadLimit ??
+    activeSelection?.settings?.minSquadLimit ??
+    snapshot?.minSquadLimit ??
+    null;
+  const tournamentMaxSquad =
+    teams[0]?.maxSquadLimit ??
+    tournamentData?.settings?.maxSquadLimit ??
+    activeSelection?.settings?.maxSquadLimit ??
+    snapshot?.maxSquadLimit ??
+    null;
+  const isMetricsLoading =
+    !isMounted ||
+    isLoadingTournaments ||
+    (Boolean(activeTournamentId) && (isLoadingTeams || isLoadingPlayers));
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -456,35 +487,39 @@ export default function HomePage() {
 
           {/* Access Portals (Public Directory, Owner & Host Login) */}
           <div className="hidden sm:flex items-center gap-2.5">
-            <Link href="/leagues">
-              <button className="px-3.5 py-2 rounded-xl bg-royal-antique/15 hover:bg-royal-antique/25 text-royal-antique hover:text-white border border-royal-gold/60 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5">
-                <Trophy className="w-3.5 h-3.5 text-royal-antique" />
-                <span>All Tournaments</span>
-              </button>
+            <Link
+              href="/leagues"
+              className="px-3.5 py-2 rounded-xl bg-royal-antique/15 hover:bg-royal-antique/25 text-royal-antique hover:text-white border border-royal-gold/60 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5"
+            >
+              <Trophy className="w-3.5 h-3.5 text-royal-antique" />
+              <span>All Tournaments</span>
             </Link>
 
-            <Link href="/owner/login">
-              <button className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-royal-emerald to-royal-forest hover:brightness-110 text-royal-softCream border border-royal-gold/60 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-royal-antique" />
-                <span>Owner Login</span>
-              </button>
+            <Link
+              href="/owner/login"
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-royal-emerald to-royal-forest hover:brightness-110 text-royal-softCream border border-royal-gold/60 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5"
+            >
+              <Shield className="w-3.5 h-3.5 text-royal-antique" />
+              <span>Owner Login</span>
             </Link>
 
-            <Link href="/host/login">
-              <button className="px-3.5 py-2 rounded-xl btn-royal-crimson text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5">
-                <Gavel className="w-3.5 h-3.5 text-royal-antique" />
-                <span>Host Login</span>
-              </button>
+            <Link
+              href="/host/login"
+              className="px-3.5 py-2 rounded-xl btn-royal-crimson text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5"
+            >
+              <Gavel className="w-3.5 h-3.5 text-royal-antique" />
+              <span>Host Login</span>
             </Link>
           </div>
 
           {/* Mobile Menu Hamburger Toggle */}
           <div className="lg:hidden flex items-center gap-2">
-            <Link href="/leagues">
-              <button className="px-2.5 py-1.5 btn-royal-crimson rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer">
-                <Radio className="w-3 h-3 animate-pulse text-royal-antique" />
-                <span>Spectator</span>
-              </button>
+            <Link
+              href="/leagues"
+              className="px-2.5 py-1.5 btn-royal-crimson rounded-xl text-[11px] font-black uppercase flex items-center gap-1 cursor-pointer"
+            >
+              <Radio className="w-3 h-3 animate-pulse text-royal-antique" />
+              <span>Spectator</span>
             </Link>
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -545,17 +580,19 @@ export default function HomePage() {
             </div>
 
             <div className="pt-2 border-t border-royal-gold/30 flex flex-col gap-2">
-              <Link href="/owner/login" className="w-full">
-                <button className="w-full py-3 bg-gradient-to-b from-royal-emerald to-royal-forest border border-royal-gold text-royal-softCream rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2">
-                  <Shield className="w-4 h-4 text-royal-antique" />
-                  <span>Franchise Owner Login</span>
-                </button>
+              <Link
+                href="/owner/login"
+                className="w-full py-3 bg-gradient-to-b from-royal-emerald to-royal-forest border border-royal-gold text-royal-softCream rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2"
+              >
+                <Shield className="w-4 h-4 text-royal-antique" />
+                <span>Franchise Owner Login</span>
               </Link>
-              <Link href="/host/login" className="w-full">
-                <button className="w-full py-3 btn-royal-crimson rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2">
-                  <Gavel className="w-4 h-4 text-royal-antique" />
-                  <span>Auctioneer / Host Login</span>
-                </button>
+              <Link
+                href="/host/login"
+                className="w-full py-3 btn-royal-crimson rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2"
+              >
+                <Gavel className="w-4 h-4 text-royal-antique" />
+                <span>Auctioneer / Host Login</span>
               </Link>
             </div>
           </div>
@@ -595,29 +632,29 @@ export default function HomePage() {
 
           {/* PRIMARY CTAS: SPECTATOR DISCOVERY & DIRECT LOGINS */}
           <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-xl mx-auto">
-            <Link href="/leagues" className="w-full sm:w-auto">
-              <button
-                type="button"
-                className="w-full sm:w-auto px-8 py-4 btn-royal-crimson font-black text-sm uppercase tracking-wider rounded-2xl shadow-glow-gold hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 group cursor-pointer"
-              >
-                <Zap className="w-4 h-4 text-royal-antique fill-royal-antique" />
-                <span>Spectator • Explore Live Auctions</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </button>
+            <Link
+              href="/leagues"
+              className="w-full sm:w-auto px-8 py-4 btn-royal-crimson font-black text-sm uppercase tracking-wider rounded-2xl shadow-glow-gold hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2.5 group cursor-pointer"
+            >
+              <Zap className="w-4 h-4 text-royal-antique fill-royal-antique" />
+              <span>Spectator • Explore Live Auctions</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </Link>
 
-            <Link href="/owner/login" className="w-full sm:w-auto">
-              <button className="w-full px-5 py-4 bg-gradient-to-b from-royal-emerald to-royal-forest hover:brightness-110 text-royal-softCream font-bold text-xs uppercase tracking-wider rounded-2xl border border-royal-gold/75 transition-all flex items-center justify-center gap-2 shadow-md">
-                <Shield className="w-4 h-4 text-royal-antique" />
-                <span>Franchise Owner</span>
-              </button>
+            <Link
+              href="/owner/login"
+              className="w-full sm:w-auto px-5 py-4 bg-gradient-to-b from-royal-emerald to-royal-forest hover:brightness-110 text-royal-softCream font-bold text-xs uppercase tracking-wider rounded-2xl border border-royal-gold/75 transition-all flex items-center justify-center gap-2 shadow-md"
+            >
+              <Shield className="w-4 h-4 text-royal-antique" />
+              <span>Franchise Owner</span>
             </Link>
 
-            <Link href="/host/login" className="w-full sm:w-auto">
-              <button className="w-full px-5 py-4 parchment-card hover:bg-white text-royal-brown font-black text-xs uppercase tracking-wider rounded-2xl transition-all flex items-center justify-center gap-2">
-                <Gavel className="w-4 h-4 text-royal-red" />
-                <span>Host Login</span>
-              </button>
+            <Link
+              href="/host/login"
+              className="w-full sm:w-auto px-5 py-4 parchment-card hover:bg-white text-royal-brown font-black text-xs uppercase tracking-wider rounded-2xl transition-all flex items-center justify-center gap-2"
+            >
+              <Gavel className="w-4 h-4 text-royal-red" />
+              <span>Host Login</span>
             </Link>
           </div>
 
@@ -628,7 +665,7 @@ export default function HomePage() {
                 Franchise Teams
               </span>
               <span className="text-xl sm:text-2xl font-black text-royal-brown">
-                {teams.length} Teams
+                {isMetricsLoading ? '—' : `${teams.length} Teams`}
               </span>
             </div>
             <div className="parchment-card p-4 rounded-2xl text-center">
@@ -636,7 +673,7 @@ export default function HomePage() {
                 Player Pool
               </span>
               <span className="text-xl sm:text-2xl font-black text-royal-brown">
-                {players.length} Cricketers
+                {isMetricsLoading ? '—' : `${players.length} Cricketers`}
               </span>
             </div>
             <div className="parchment-card p-4 rounded-2xl text-center">
@@ -644,7 +681,9 @@ export default function HomePage() {
                 Initial Purse
               </span>
               <span className="text-xl sm:text-2xl font-black text-royal-red">
-                ₹{initialPurseExample.toLocaleString()}
+                {isMetricsLoading || initialPurseExample === null
+                  ? '—'
+                  : `₹${Number(initialPurseExample).toLocaleString()}`}
               </span>
             </div>
             <div className="parchment-card p-4 rounded-2xl text-center">
@@ -680,12 +719,13 @@ export default function HomePage() {
               </p>
             </div>
 
-            <Link href={activeSelection?.parentId ? `/leagues/${activeSelection.parentId}` : '/leagues'}>
-              <button className="px-5 py-3 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all cursor-pointer">
-                <Tv className="w-4 h-4 text-royal-antique" />
-                <span>Explore Tournaments &amp; Categories</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+            <Link
+              href={activeSelection?.parentId ? `/leagues/${activeSelection.parentId}` : '/leagues'}
+              className="px-5 py-3 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <Tv className="w-4 h-4 text-royal-antique" />
+              <span>Explore Tournaments &amp; Categories</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
@@ -798,11 +838,12 @@ export default function HomePage() {
 
                 {/* Watch CTA */}
                 <div className="md:col-span-3 flex flex-col gap-2.5 justify-center">
-                  <Link href="/leagues" className="w-full">
-                    <button className="w-full py-3.5 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer">
-                      <Radio className="w-4 h-4 animate-pulse text-royal-antique" />
-                      <span>Choose Category &amp; Watch</span>
-                    </button>
+                  <Link
+                    href="/leagues"
+                    className="w-full py-3.5 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Radio className="w-4 h-4 animate-pulse text-royal-antique" />
+                    <span>Choose Category &amp; Watch</span>
                   </Link>
                   <span className="text-[10px] text-center text-admin-muted font-semibold">
                     Browse Gokul Cup &amp; live public events
@@ -827,11 +868,12 @@ export default function HomePage() {
                     </p>
                   </div>
                 </div>
-                <Link href="/leagues">
-                  <button className="px-5 py-3 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 cursor-pointer">
-                    <Tv className="w-4 h-4 text-royal-antique" />
-                    <span>Open Spectator Directory</span>
-                  </button>
+                <Link
+                  href="/leagues"
+                  className="px-5 py-3 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 cursor-pointer"
+                >
+                  <Tv className="w-4 h-4 text-royal-antique" />
+                  <span>Open Spectator Directory</span>
                 </Link>
               </div>
             )}
@@ -870,7 +912,7 @@ export default function HomePage() {
                           <span className="text-[10px] text-admin-muted flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             <span>
-                              {bid.createdAt
+                              {isMounted && bid.createdAt
                                 ? new Date(bid.createdAt).toLocaleTimeString([], {
                                     hour: '2-digit',
                                     minute: '2-digit',
@@ -1218,17 +1260,27 @@ export default function HomePage() {
               Franchise Teams &amp; Squad Explorer
             </h2>
             <p className="text-xs sm:text-sm text-royal-parchment/90">
-              Track remaining purse balances, squad capacities (5–15 players), and inspect full acquired rosters.
+              Track remaining purse balances, squad capacities (
+              {tournamentMinSquad && tournamentMaxSquad
+                ? tournamentMinSquad === tournamentMaxSquad
+                  ? `${tournamentMaxSquad} players`
+                  : `${tournamentMinSquad}–${tournamentMaxSquad} players`
+                : tournamentMaxSquad
+                  ? `up to ${tournamentMaxSquad} players`
+                  : 'per-tournament squad limits'}
+              ), and inspect full acquired rosters.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {teams.map((team) => {
-              const initialPurse = Number(team.initialPurse || 50000);
+              const initialPurse = Number(team.initialPurse || 0);
               const remainingPurse = Number(team.remainingPurse ?? initialPurse);
               const spentPurse =
                 team.spentPurse !== undefined ? Number(team.spentPurse) : initialPurse - remainingPurse;
               const squadCount = team.squadCount ?? team.purchases?.length ?? 0;
+              const teamMaxSquad = team.maxSquadLimit ?? team.maxSquadSize ?? tournamentMaxSquad ?? null;
+              const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
 
               return (
                 <div
@@ -1238,16 +1290,39 @@ export default function HomePage() {
                   <div className="space-y-4">
                     {/* Team Header */}
                     <div className="flex items-center gap-3">
-                      <TeamShield
-                        abbreviation={team.abbreviation}
-                        color={team.color}
-                        size="md"
-                      />
-                      <div className="truncate">
-                        <h4 className="font-black text-base text-royal-brown truncate">{team.name}</h4>
-                        <span className="text-[10px] font-bold text-admin-muted uppercase tracking-wider block">
-                          {team.abbreviation} Franchise
-                        </span>
+                      {team.logoUrl ? (
+                        <img
+                          src={team.logoUrl}
+                          alt={`${team.name} logo`}
+                          className="w-10 h-10 rounded-xl object-contain bg-[#3B090D] p-1 border border-royal-borderGold/60 shrink-0"
+                        />
+                      ) : (
+                        <TeamShield
+                          abbreviation={team.abbreviation}
+                          name={team.name}
+                          color={team.color}
+                          size="md"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <h4 className="font-black text-base text-royal-brown truncate">{team.name}</h4>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span className="text-[10px] font-bold text-admin-muted uppercase tracking-wider">
+                            {team.abbreviation} Franchise
+                          </span>
+                          {isLogoPending && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-[#8F5312] border border-[#B77B28]/40 text-[8px] font-black uppercase">
+                              Logo: Pending
+                            </span>
+                          )}
+                        </div>
+                        {team.ownerName && (
+                          <span className="text-[10px] font-semibold text-[#6E3B1F] block truncate mt-0.5">
+                            Owner: {team.ownerName}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1281,7 +1356,9 @@ export default function HomePage() {
                         <span className="text-[10px] font-bold text-admin-muted uppercase">
                           Players Acquired
                         </span>
-                        <span className="font-black text-royal-brown">{squadCount} / 15</span>
+                        <span className="font-black text-royal-brown">
+                          {teamMaxSquad ? `${squadCount} / ${teamMaxSquad}` : squadCount}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1304,7 +1381,11 @@ export default function HomePage() {
       {/* ======================================================== */}
       {/* 6. PURSE & BUDGET COMPARISON BOARD                       */}
       {/* ======================================================== */}
-      <PublicBudgetComparison teams={teams} onSelectTeam={setSelectedTeamForModal} />
+      <PublicBudgetComparison
+        teams={teams}
+        maxSquadLimit={tournamentMaxSquad}
+        onSelectTeam={setSelectedTeamForModal}
+      />
 
       {/* ======================================================== */}
       {/* 7. OFFICIAL SOLD GALLERY & POSTER PREVIEW                */}
@@ -1420,6 +1501,7 @@ export default function HomePage() {
       <PublicAuctionResults
         teams={teams}
         players={players}
+        maxSquadLimit={tournamentMaxSquad}
         onSelectTeam={setSelectedTeamForModal}
       />
 
@@ -1512,6 +1594,7 @@ export default function HomePage() {
         <PublicTeamSquadModal
           team={selectedTeamForModal}
           allTeams={teams}
+          maxSquadLimit={tournamentMaxSquad}
           onSelectTeam={setSelectedTeamForModal}
           onClose={() => setSelectedTeamForModal(null)}
         />

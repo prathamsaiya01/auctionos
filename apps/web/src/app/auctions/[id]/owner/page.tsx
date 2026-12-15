@@ -380,13 +380,13 @@ export default function TeamOwnerLivePage() {
       ccTeam?.maxSquadLimit ??
       myLeagueTeam?.maxSquadLimit ??
       snapshot?.maxSquadLimit ??
-      15;
+      0;
     const minSquadSize =
       myTeamSnapshot?.minSquadLimit ??
       ccTeam?.minSquadLimit ??
       myLeagueTeam?.minSquadLimit ??
       snapshot?.minSquadLimit ??
-      5;
+      0;
     const minBasePrice =
       myTeamSnapshot?.minBasePrice ??
       ccTeam?.minBasePrice ??

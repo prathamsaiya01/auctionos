@@ -72,6 +72,7 @@ export class TeamController {
         });
         return {
           ...t,
+          logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
           initialPurse: purse.totalKitty,
           remainingPurse: purse.availableBalance,
           spentPurse: purse.amountSpent,
@@ -135,7 +136,9 @@ export class TeamController {
             tournamentId: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             bannerUrl: true,
             color: true,
             initialPurse: true,
@@ -192,6 +195,7 @@ export class TeamController {
         });
         return {
           ...t,
+          logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
           initialPurse: purse.totalKitty,
           remainingPurse: purse.availableBalance,
           spentPurse: purse.amountSpent,
@@ -301,6 +305,19 @@ export class TeamController {
         return;
       }
 
+      const effectiveMaxSquad =
+        data.maxSquadSize ?? tournament.settings?.maxSquadLimit ?? 15;
+      const effectiveMinSquad =
+        data.minSquadSize ??
+        Math.min(effectiveMaxSquad, tournament.settings?.minSquadLimit ?? 5);
+      if (effectiveMinSquad > effectiveMaxSquad) {
+        res.status(400).json({
+          success: false,
+          message: `Minimum squad size (${effectiveMinSquad}) cannot exceed maximum squad size (${effectiveMaxSquad}).`
+        });
+        return;
+      }
+
       const initialPurse = data.initialPurse ? BigInt(data.initialPurse) : (tournament.settings?.initialPurse || BigInt(50000));
 
       const team = await prisma.team.create({
@@ -334,7 +351,9 @@ export class TeamController {
         data: {
           ...team,
           initialPurse: Number(team.initialPurse),
-          remainingPurse: Number(team.remainingPurse)
+          remainingPurse: Number(team.remainingPurse),
+          minSquadLimit: effectiveMinSquad,
+          maxSquadLimit: effectiveMaxSquad
         }
       });
     } catch (err) {

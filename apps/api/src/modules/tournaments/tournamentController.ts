@@ -563,6 +563,27 @@ export class TournamentController {
       const data = createTournamentSchema.parse(req.body);
       const user = req.user!;
 
+      if (data.minSquadSize > data.maxSquadSize) {
+        res.status(400).json({
+          success: false,
+          message: `Minimum squad size (${data.minSquadSize}) cannot exceed maximum squad size (${data.maxSquadSize}).`
+        });
+        return;
+      }
+      if (Array.isArray(data.categoryAuctions)) {
+        for (const catSpec of data.categoryAuctions) {
+          const cMin = catSpec.minSquadSize ?? Math.min(data.minSquadSize, catSpec.maxSquadSize ?? data.maxSquadSize);
+          const cMax = catSpec.maxSquadSize ?? data.maxSquadSize;
+          if (cMin > cMax) {
+            res.status(400).json({
+              success: false,
+              message: `Category "${catSpec.label}": minimum squad size (${cMin}) cannot exceed maximum squad size (${cMax}).`
+            });
+            return;
+          }
+        }
+      }
+
       if (
         user.role === UserRole.TEAM_OWNER ||
         user.role === UserRole.TEAM_MANAGER ||
@@ -829,6 +850,42 @@ export class TournamentController {
 
       const data = updateTournamentSchema.parse(req.body);
 
+      if (
+        data.minSquadSize !== undefined &&
+        data.maxSquadSize !== undefined &&
+        data.minSquadSize > data.maxSquadSize
+      ) {
+        res.status(400).json({
+          success: false,
+          message: `Minimum squad size (${data.minSquadSize}) cannot exceed maximum squad size (${data.maxSquadSize}).`
+        });
+        return;
+      }
+
+      const existingSettings =
+        data.minSquadSize !== undefined || data.maxSquadSize !== undefined
+          ? await prisma.tournamentSettings.findUnique({
+              where: { tournamentId: id },
+              select: { minSquadLimit: true, maxSquadLimit: true }
+            })
+          : null;
+
+      const resolvedMaxSquad = data.maxSquadSize ?? existingSettings?.maxSquadLimit ?? 15;
+      const resolvedMinSquad =
+        data.minSquadSize !== undefined
+          ? data.minSquadSize
+          : data.maxSquadSize !== undefined && existingSettings
+            ? Math.min(existingSettings.minSquadLimit, data.maxSquadSize)
+            : existingSettings?.minSquadLimit ?? 5;
+
+      if (resolvedMinSquad > resolvedMaxSquad) {
+        res.status(400).json({
+          success: false,
+          message: `Minimum squad size (${resolvedMinSquad}) cannot exceed maximum squad size (${resolvedMaxSquad}).`
+        });
+        return;
+      }
+
       const updated = await prisma.$transaction(async (tx) => {
         const t = await tx.tournament.update({
           where: { id },
@@ -855,6 +912,9 @@ export class TournamentController {
         if (data.initialPurse !== undefined) settingsUpdate.initialPurse = BigInt(Math.round(data.initialPurse));
         if (data.purseMode !== undefined) settingsUpdate.purseMode = data.purseMode;
         if (data.minSquadSize !== undefined) settingsUpdate.minSquadLimit = data.minSquadSize;
+        else if (data.maxSquadSize !== undefined && existingSettings && existingSettings.minSquadLimit > data.maxSquadSize) {
+          settingsUpdate.minSquadLimit = data.maxSquadSize;
+        }
         if (data.maxSquadSize !== undefined) settingsUpdate.maxSquadLimit = data.maxSquadSize;
         if (data.minBasePrice !== undefined) settingsUpdate.minBasePrice = BigInt(Math.round(data.minBasePrice));
         if (data.categoriesConfig !== undefined) settingsUpdate.categoriesConfigJson = data.categoriesConfig;
@@ -899,7 +959,9 @@ export class TournamentController {
                 ...(data.bidIncrementRules?.incrementType ? { incrementType: data.bidIncrementRules.incrementType } : {}),
                 ...(data.bidIncrementRules?.fixedIncrement ? { fixedIncrement: BigInt(data.bidIncrementRules.fixedIncrement) } : {}),
                 ...(data.bidIncrementRules?.tiers ? { tiersJson: data.bidIncrementRules.tiers } : {}),
-                ...(data.minSquadSize !== undefined ? { minSquadLimit: data.minSquadSize } : {}),
+                ...(data.minSquadSize !== undefined || (data.maxSquadSize !== undefined && existingSettings && existingSettings.minSquadLimit > data.maxSquadSize)
+                  ? { minSquadLimit: resolvedMinSquad }
+                  : {}),
                 ...(data.maxSquadSize !== undefined ? { maxSquadLimit: data.maxSquadSize } : {}),
                 ...(data.minBasePrice !== undefined ? { minBasePrice: BigInt(Math.round(data.minBasePrice)) } : {})
               },
@@ -908,8 +970,8 @@ export class TournamentController {
                 incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
                 fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
                 tiersJson: data.bidIncrementRules?.tiers ?? undefined,
-                minSquadLimit: data.minSquadSize ?? 11,
-                maxSquadLimit: data.maxSquadSize ?? 15,
+                minSquadLimit: resolvedMinSquad,
+                maxSquadLimit: resolvedMaxSquad,
                 minBasePrice: data.minBasePrice !== undefined ? BigInt(Math.round(data.minBasePrice)) : null
               }
             });

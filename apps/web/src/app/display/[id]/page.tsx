@@ -580,7 +580,7 @@ export default function PublicAuctionDisplayPage() {
                       ₹{t.remainingPurse.toLocaleString()}
                     </p>
                     <span className="text-[9px] text-[#6E3B1F] font-semibold block">
-                      Squad: {t.squadCount}/{t.maxSquadLimit || 15}
+                      Squad: {t.squadCount}/{t.maxSquadLimit ?? snapshot?.maxSquadLimit ?? '—'}
                     </span>
                   </div>
                 </div>

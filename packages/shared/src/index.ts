@@ -19,3 +19,10 @@ export function formatPurseAmount(amount: number | bigint | null | undefined, cu
   }
   return `${currency} ${safe.toLocaleString('en-US')}`;
 }
+
+export function formatSeasonLabel(season?: string | null): string {
+  const trimmed = String(season ?? '').trim();
+  if (!trimmed) return 'Season 1';
+  if (/^season\b/i.test(trimmed)) return trimmed;
+  return `Season ${trimmed}`;
+}

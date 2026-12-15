@@ -37,6 +37,23 @@ export function MarqueeSpectatorArena({
   );
   const [showCeremonyModal, setShowCeremonyModal] = useState(false);
 
+  const statusPath = selectedCategory
+    ? `/marquee-draft/public/tournaments/${tournamentId}/status?category=${encodeURIComponent(selectedCategory)}`
+    : `/marquee-draft/public/tournaments/${tournamentId}/status`;
+
+  const { data: availability } = useQuery({
+    queryKey: ['marquee-spectator-availability', tournamentId, selectedCategory || 'auto'],
+    queryFn: async () => {
+      const res: any = await api.get(statusPath);
+      return res.data;
+    },
+    enabled: !!tournamentId,
+    retry: false,
+    refetchInterval: 30000
+  });
+
+  const isPublicDraftAvailable = Boolean(availability?.isPublicVisible);
+
   const queryPath = selectedCategory
     ? `/marquee-draft/public/tournaments/${tournamentId}?category=${encodeURIComponent(selectedCategory)}`
     : `/marquee-draft/public/tournaments/${tournamentId}`;
@@ -47,9 +64,9 @@ export function MarqueeSpectatorArena({
       const res: any = await api.get(queryPath);
       return res.data;
     },
-    enabled: !!tournamentId,
+    enabled: !!tournamentId && isPublicDraftAvailable,
     retry: false,
-    refetchInterval: 15000
+    refetchInterval: isPublicDraftAvailable ? 15000 : false
   });
 
   const draft: MarqueeDraftSnapshotDto | undefined = publicData?.draft;

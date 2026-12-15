@@ -7,12 +7,14 @@ import { TeamShield } from '@/components/ui/TeamShield';
 interface PublicAuctionResultsProps {
   teams: any[];
   players: any[];
+  maxSquadLimit?: number | null;
   onSelectTeam: (team: any) => void;
 }
 
 export function PublicAuctionResults({
   teams,
   players,
+  maxSquadLimit,
   onSelectTeam
 }: PublicAuctionResultsProps) {
   const soldPlayers = players.filter((p) => p.auctionStatus === 'SOLD' || p.isSold);
@@ -142,6 +144,8 @@ export function PublicAuctionResults({
                       ? Number(team.spentPurse)
                       : initialPurse - remainingPurse;
                   const squadCount = team.squadCount ?? purchases.length;
+                  const resolvedMaxSquad =
+                    team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
                   const topPurchase = purchases.reduce<any | null>((best, p) => {
                     if (!best || Number(p.purchasePrice) > Number(best.purchasePrice)) return p;
                     return best;
@@ -154,21 +158,30 @@ export function PublicAuctionResults({
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <TeamShield
-                            abbreviation={team.abbreviation}
-                            color={team.color}
-                            size="sm"
-                          />
+                          {team.logoUrl ? (
+                            <img
+                              src={team.logoUrl}
+                              alt={`${team.name} logo`}
+                              className="w-8 h-8 rounded-lg object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/50 shrink-0"
+                            />
+                          ) : (
+                            <TeamShield
+                              abbreviation={team.abbreviation}
+                              color={team.color}
+                              size="sm"
+                            />
+                          )}
                           <div>
                             <span className="font-black text-[#452016] block">{team.name}</span>
                             <span className="text-[10px] text-[#6E3B1F] uppercase">
                               {team.abbreviation}
+                              {team.ownerName ? ` • ${team.ownerName}` : ''}
                             </span>
                           </div>
                         </div>
                       </td>
                       <td className="py-3.5 px-4 font-black text-[#8D1619] tabular-nums">
-                        {squadCount} / {team.maxSquadLimit || 15}
+                        {resolvedMaxSquad ? `${squadCount} / ${resolvedMaxSquad}` : squadCount}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-[#452016] tabular-nums">
                         ₹{spentPurse.toLocaleString()}

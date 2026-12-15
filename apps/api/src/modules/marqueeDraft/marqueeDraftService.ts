@@ -543,6 +543,56 @@ export class MarqueeDraftService {
   }
 
   /**
+   * PUBLIC STATUS: Lightweight check that returns HTTP 200 without throwing 403/400
+   * when public visibility is disabled or a category draft is not configured yet.
+   */
+  static async getPublicAvailability(
+    tournamentIdOrSlug: string,
+    requestedCategory?: string | null
+  ) {
+    try {
+      const ctx = await resolveMarqueeContext(tournamentIdOrSlug, requestedCategory);
+      const targetTournamentId = ctx.activeCategory.targetTournamentId;
+      const categoryKey = ctx.activeCategory.categoryKey;
+      const draft = await prisma.marqueeDraft.findUnique({
+        where: {
+          tournamentId_categoryKey: {
+            tournamentId: targetTournamentId,
+            categoryKey
+          }
+        },
+        select: {
+          id: true,
+          status: true,
+          isPublicVisible: true
+        }
+      });
+
+      const isConfigured =
+        Boolean(draft) &&
+        draft!.status !== 'NOT_CONFIGURED' &&
+        draft!.status !== 'CONFIGURATION_IN_PROGRESS';
+
+      return {
+        isPublicVisible: Boolean(draft?.isPublicVisible && isConfigured),
+        status: draft?.status || 'NOT_CONFIGURED',
+        categoryKey,
+        categoryLabel: ctx.activeCategory.categoryLabel,
+        targetTournamentId
+      };
+    } catch (err: any) {
+      if (err?.statusCode === 404) throw err;
+      return {
+        isPublicVisible: false,
+        status: 'NOT_CONFIGURED',
+        categoryKey: requestedCategory ? String(requestedCategory).toUpperCase() : 'MEN',
+        categoryLabel: requestedCategory ? String(requestedCategory) : 'MEN',
+        targetTournamentId: tournamentIdOrSlug
+      };
+    }
+  }
+
+  /**
    * OWNER / SPECTATOR STATE: Strictly excludes private player mappings before reveal.
    */
   static async getOwnerOrPublicState(

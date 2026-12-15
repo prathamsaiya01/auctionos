@@ -2078,8 +2078,8 @@ export default function AuctioneerConsolePage() {
                 <div className="space-y-2.5">
                   {teams.map((t, idx) => {
                     const isSelected = selectedTeamId === t.teamId;
-                    const maxSquad = t.maxSquadLimit || 15;
-                    const squadPct = Math.min(100, Math.round(((t.squadCount || 0) / maxSquad) * 100));
+                    const maxSquad = t.maxSquadLimit ?? snapshot?.maxSquadLimit ?? 0;
+                    const squadPct = maxSquad > 0 ? Math.min(100, Math.round(((t.squadCount || 0) / maxSquad) * 100)) : 0;
 
                     return (
                       <div
@@ -2886,8 +2886,8 @@ export default function AuctioneerConsolePage() {
           <div className="space-y-5 animate-fade-in my-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {teams.map((t, idx) => {
-                const maxSquad = t.maxSquadLimit || 15;
-                const squadPct = Math.min(100, Math.round(((t.squadCount || 0) / maxSquad) * 100));
+                const maxSquad = t.maxSquadLimit ?? snapshot?.maxSquadLimit ?? 0;
+                const squadPct = maxSquad > 0 ? Math.min(100, Math.round(((t.squadCount || 0) / maxSquad) * 100)) : 0;
                 const fullTeam = (tournamentTeamsData || []).find((tm: any) => tm.id === t.teamId || tm.name === t.name);
                 const purchases = fullTeam?.purchases || [];
 

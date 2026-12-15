@@ -71,8 +71,8 @@ function createInMemoryMarqueeDb(state: MockState) {
         player: c.playerId
           ? {
               ...(state.players.get(c.playerId) || {}),
-              purchases: [],
-              lots: []
+              purchases: state.players.get(c.playerId)?.purchases || [],
+              lots: state.players.get(c.playerId)?.lots || []
             }
           : null
       }));
@@ -221,7 +221,12 @@ function createInMemoryMarqueeDb(state: MockState) {
           .sort((a, b) => a.name.localeCompare(b.name));
         return select
           ? rows.map((tm) => pickTeamRef(tm))
-          : rows.map((tm) => ({ ...tm, purchases: [], memberships: [] }));
+          : rows.map((tm) => ({ ...tm, purchases: tm.purchases || [], memberships: [] }));
+      },
+      count: async ({ where }: any) => {
+        return Array.from(state.teams.values()).filter(
+          (tm) => !where?.tournamentId || tm.tournamentId === where.tournamentId
+        ).length;
       }
     },
     teamMembership: {
@@ -371,6 +376,12 @@ function createInMemoryMarqueeDb(state: MockState) {
           });
         }
         return { count: data.length };
+      },
+      update: async ({ where, data }: any) => {
+        const card = state.marqueeDraftCards.find((c) => c.id === where.id);
+        if (!card) throw new Error('Card not found');
+        Object.assign(card, data, { updatedAt: new Date() });
+        return card;
       },
       updateMany: async ({ where, data }: any) => {
         let count = 0;
@@ -783,9 +794,9 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
       hostSocket.on(evt, (p) => emittedEvents.push({ client: 'host', evt, payload: p }));
     }
 
-    // Pre-AutoFill: Host & Owner join cleanly; unauthenticated Spectator is blocked while NOT_CONFIGURED / isPublicVisible=false
+    // Pre-AutoFill: Host, Owner & Spectator join cleanly (unconfigured waiting preview is visible publicly with sealed zero-player cards)
     await Promise.all(
-      [hostSocket, ownerSocket].map(
+      [hostSocket, ownerSocket, specSocket].map(
         (s) =>
           new Promise<void>((res, rej) => {
             s.once(SOCKET_EVENTS.MARQUEE_STATE_SNAPSHOT, () => res());
@@ -795,15 +806,14 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
           })
       )
     );
-    await new Promise<void>((res, rej) => {
-      specSocket.emit(SOCKET_EVENTS.MARQUEE_JOIN, { tournamentId: menId, categoryKey: 'MEN' }, (ack: any) => {
-        if (!ack || ack.ok !== false) {
-          rej(new Error('Expected spectator join before draft setup/public visibility to be rejected'));
-          return;
-        }
-        res();
-      });
-    });
+    const preSpecState = await apiJson(
+      baseUrl,
+      'GET',
+      `/marquee-draft/public/tournaments/${menId}?category=MEN`
+    );
+    assert.equal(preSpecState.status, 200);
+    assert.equal(preSpecState.json.data.draft.cards.length, 9);
+    assert.ok(preSpecState.json.data.draft.cards.every((c: any) => c.player === null && c.playerId === null));
 
     // -------------------------------------------------------------------------
     // TEST 1 & 2: Strict Approved Roster Enforcement (reject Regular & unapproved players)
@@ -920,7 +930,13 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     assert.equal(ownerGetPostAuto.status, 200);
     assert.equal(spectatorGetPostAuto.status, 200);
 
-    for (const resp of [autoMenA.json, hostGetPostAuto.json, ownerGetPostAuto.json, spectatorGetPostAuto.json]) {
+    const blindResponses: Array<{ name: string; resp: any; maskTeam: boolean }> = [
+      { name: 'autoMenA', resp: autoMenA.json, maskTeam: false },
+      { name: 'hostGetPostAuto', resp: hostGetPostAuto.json, maskTeam: false },
+      { name: 'ownerGetPostAuto', resp: ownerGetPostAuto.json, maskTeam: true },
+      { name: 'spectatorGetPostAuto', resp: spectatorGetPostAuto.json, maskTeam: true }
+    ];
+    for (const { resp, maskTeam } of blindResponses) {
       const serialized = JSON.stringify(resp);
       for (const hiddenName of allHiddenNames) {
         assert.ok(!serialized.includes(hiddenName), `Leaked hidden player name pre-reveal: ${hiddenName}`);
@@ -937,8 +953,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
             c.player === null &&
             c.playerId === null &&
             c.marqueeFee === null &&
-            c.selectedByTeamId === null &&
-            c.selectedByTeam === null
+            (!maskTeam || (c.selectedByTeamId === null && c.selectedByTeam === null))
         )
       );
     }
@@ -1109,6 +1124,167 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     for (const tm of state.teams.values()) {
       assert.equal(Number(tm.remainingPurse), 200000);
     }
+
+    // -------------------------------------------------------------------------
+    // REGRESSION BUG 1 & 2: Host Manual Franchise Assignment + Spectator Visibility Pre/Post Reveal
+    // -------------------------------------------------------------------------
+    // Reset WOMEN draft first, prepare sealed cards for Host manual franchise assignment
+    const womenDraftId = autoWomen.json.data.draft.id;
+    const resetWomen = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womenDraftId}/reset`,
+      hostToken,
+      { reason: 'Preparing manual franchise card assignment flow', confirmOverride: true }
+    );
+    assert.equal(resetWomen.status, 200);
+
+    // Clear reset cards cleanly and prepare sealed cards
+    state.marqueeDraftCards = state.marqueeDraftCards.filter((c) => c.draftId !== womenDraftId);
+    const prepWomen = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/tournaments/${womenId}/prepare-cards`,
+      hostToken,
+      { categoryKey: 'WOMEN', isPublicVisible: true }
+    );
+    assert.equal(prepWomen.status, 200);
+    const prepWomenCards = prepWomen.json.data.draft.cards;
+    assert.equal(prepWomenCards.length, 6);
+    assert.equal(prepWomen.json.data.draft.allocatedCount, 0);
+    assert.ok(prepWomenCards.every((c: any) => c.player === null && c.playerId === null && c.selectedByTeamId === null));
+
+    const womenTeams = Array.from(state.teams.values())
+      .filter((t) => t.tournamentId === womenId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    // Host assigns card #01 -> Team 0
+    const assign1 = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womenDraftId}/assign-franchise`,
+      hostToken,
+      { cardId: prepWomenCards[0].id, teamId: womenTeams[0].id }
+    );
+    assert.equal(assign1.status, 200);
+    assert.equal(assign1.json.data.draft.allocatedCount, 1);
+    assert.equal(assign1.json.data.draft.cards[0].selectedByTeam.id, womenTeams[0].id);
+    assert.equal(assign1.json.data.draft.cards[0].player, null, 'Assigning franchise MUST NOT reveal player');
+
+    // Duplicate franchise assignment (Team 0 onto card #02) MUST be rejected (409)
+    const dupFranchise = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womenDraftId}/assign-franchise`,
+      hostToken,
+      { cardId: prepWomenCards[1].id, teamId: womenTeams[0].id }
+    );
+    assert.equal(dupFranchise.status, 409);
+
+    // Silent overwrite of card #01 without confirmReassign MUST be rejected (409)
+    const silentOverwrite = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womenDraftId}/assign-franchise`,
+      hostToken,
+      { cardId: prepWomenCards[0].id, teamId: womenTeams[1].id }
+    );
+    assert.equal(silentOverwrite.status, 409);
+
+    // Confirmed reassignment succeeds cleanly & writes audit log without player names
+    const confirmedReassign = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womenDraftId}/assign-franchise`,
+      hostToken,
+      { cardId: prepWomenCards[0].id, teamId: womenTeams[1].id, confirmReassign: true, reason: 'Swap franchise cleanly' }
+    );
+    assert.equal(confirmedReassign.status, 200);
+    assert.equal(confirmedReassign.json.data.draft.cards[0].selectedByTeam.id, womenTeams[1].id);
+
+    // Assign remaining franchises (#02 gets Team 0, #03..#06 get Team 2..5)
+    const assignRestTargets = [womenTeams[0].id, womenTeams[2].id, womenTeams[3].id, womenTeams[4].id, womenTeams[5].id];
+    for (let idx = 0; idx < assignRestTargets.length; idx++) {
+      const r = await apiJson(
+        baseUrl,
+        'POST',
+        `/marquee-draft/host/drafts/${womenDraftId}/assign-franchise`,
+        hostToken,
+        { cardId: prepWomenCards[idx + 1].id, teamId: assignRestTargets[idx] }
+      );
+      assert.equal(r.status, 200);
+    }
+
+    // Spectator sees all 6 sealed WOMEN cards with assigned franchises BEFORE reveal, ZERO players/fees, plus category tabs
+    const specWomen = await apiJson(
+      baseUrl,
+      'GET',
+      `/marquee-draft/public/tournaments/${parentId}?category=WOMEN`
+    );
+    assert.equal(specWomen.status, 200);
+    assert.equal(specWomen.json.data.draft.status, 'READY_FOR_REVEAL');
+    assert.equal(specWomen.json.data.draft.cards.length, 6);
+    assert.ok(specWomen.json.data.draft.cards.every((c: any) => c.selectedByTeam?.name && c.player === null && c.playerId === null));
+
+    // When host explicitly disables visibility, spectator HTTP + socket are blocked cleanly
+    await apiJson(
+      baseUrl,
+      'PATCH',
+      `/marquee-draft/host/drafts/${womenDraftId}/visibility`,
+      hostToken,
+      { isPublicVisible: false }
+    );
+    const blockedSpec = await apiJson(
+      baseUrl,
+      'GET',
+      `/marquee-draft/public/tournaments/${womenId}?category=WOMEN`
+    );
+    assert.equal(blockedSpec.status, 403);
+    await apiJson(
+      baseUrl,
+      'PATCH',
+      `/marquee-draft/host/drafts/${womenDraftId}/visibility`,
+      hostToken,
+      { isPublicVisible: true }
+    );
+
+    // -------------------------------------------------------------------------
+    // REGRESSION BUG 3: Legends must resolve EXACT 3/3 cards even with AUCTION test purchase on Rajesh Hirji Dedhia
+    // -------------------------------------------------------------------------
+    const legendsDraftId = autoLegends.json.data.draft.id;
+    state.marqueeDraftCards = state.marqueeDraftCards.filter((c) => c.draftId !== legendsDraftId);
+    state.marqueeDrafts.delete(legendsDraftId);
+    for (const p of state.players.values()) {
+      if (p.tournamentId === legendsId && p.fullName === 'Rajesh Hirji Dedhia') {
+        p.purchases = [{ id: crypto.randomUUID(), acquisitionType: 'AUCTION', isReversed: false }];
+      }
+    }
+
+    const legendsAutoWithAuctionTest = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/tournaments/${legendsId}/prepare-cards`,
+      hostToken,
+      { categoryKey: 'LEGENDS', isPublicVisible: true }
+    );
+    assert.equal(legendsAutoWithAuctionTest.status, 200);
+    assert.equal(
+      legendsAutoWithAuctionTest.json.data.draft.cards.length,
+      3,
+      'Legends must prepare 3/3 cards including Rajesh Hirji Dedhia despite prior AUCTION test lot'
+    );
+
+    const specLegends = await apiJson(
+      baseUrl,
+      'GET',
+      `/marquee-draft/public/tournaments/${parentId}?category=LEGENDS`
+    );
+    assert.equal(specLegends.status, 200);
+    assert.equal(specLegends.json.data.draft.cards.length, 3);
+    assert.ok(specLegends.json.data.draft.cards.every((c: any) => c.player === null && c.playerId === null));
+
+    const preAuditDump = JSON.stringify(state.marqueeDraftAuditLogs);
+    assert.ok(!preAuditDump.includes('Bhumi Malay Shah'), 'Audit logs must never leak player names pre-reveal');
   } finally {
     for (const s of sockets) s.disconnect();
     if (ioServer) {

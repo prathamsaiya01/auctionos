@@ -537,9 +537,12 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
           </section>
         )}
 
-        {/* Public Live Marquee Player Draft (Phase A Order -> Phase B Hidden Cards -> Phase C Grand Reveal) */}
-        {!isSeriesLanding && resolvedId && (
-          <MarqueeSpectatorArena tournamentId={resolvedId} />
+        {/* Public Live Marquee Player Draft (Series Landing & Category Rooms: Sealed Cards -> Selection -> Grand Reveal) */}
+        {resolvedId && (
+          <MarqueeSpectatorArena
+            tournamentId={resolvedId}
+            defaultCategoryKey={isSeriesLanding ? 'MEN' : undefined}
+          />
         )}
 
         {/* Category-Specific Stage / Upcoming Preview / Completed Summary */}

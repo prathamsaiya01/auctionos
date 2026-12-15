@@ -32,6 +32,7 @@ router.post('/owner/drafts/:draftId/select', authenticate, MarqueeDraftControlle
 router.get('/host/tournaments/:tournamentId', authenticate, hostRoles, MarqueeDraftController.hostGetWorkspace);
 router.post('/host/tournaments/:tournamentId/configure', authenticate, hostRoles, MarqueeDraftController.hostConfigure);
 router.post('/host/tournaments/:tournamentId/auto-fill', authenticate, hostRoles, MarqueeDraftController.hostAutoFill);
+router.post('/host/tournaments/:tournamentId/prepare-cards', authenticate, hostRoles, MarqueeDraftController.hostPrepareCards);
 router.post(
   '/host/tournaments/:tournamentId/assets/upload',
   authenticate,
@@ -47,6 +48,7 @@ router.post('/host/drafts/:draftId/start-selection', authenticate, hostRoles, Ma
 router.post('/host/drafts/:draftId/reset', authenticate, hostRoles, MarqueeDraftController.hostResetBlind);
 router.post('/host/drafts/:draftId/reset-order', authenticate, hostRoles, MarqueeDraftController.hostResetOrder);
 router.post('/host/drafts/:draftId/override-turn', authenticate, hostRoles, MarqueeDraftController.hostOverrideTurn);
+router.post('/host/drafts/:draftId/assign-franchise', authenticate, hostRoles, MarqueeDraftController.hostAssignFranchise);
 router.post('/host/drafts/:draftId/manual-allocate', authenticate, hostRoles, MarqueeDraftController.hostManualAllocate);
 router.post('/host/drafts/:draftId/undo-selection', authenticate, hostRoles, MarqueeDraftController.hostUndoSelection);
 router.post('/host/drafts/:draftId/reveal', authenticate, hostRoles, MarqueeDraftController.hostTriggerReveal);

@@ -235,7 +235,10 @@ export async function resolveApprovedMarqueePool(
             isMarquee: true,
             marqueePrice: true,
             allocationStatus: true,
-            purchases: { where: { isReversed: false }, select: { id: true } },
+            purchases: {
+              where: { isReversed: false },
+              select: { id: true, acquisitionType: true }
+            },
             lots: { select: { id: true, status: true } }
           }
         })
@@ -301,11 +304,13 @@ export async function resolveApprovedMarqueePool(
       }
       seenIds.add(p.id);
 
-      const hasActivePurchase = Array.isArray(p.purchases) && p.purchases.length > 0;
+      const hasMarqueePurchase =
+        Array.isArray(p.purchases) &&
+        p.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT');
       const hasActiveLot = Array.isArray(p.lots) && p.lots.some((l: any) => l.status === LotStatus.ACTIVE);
       const isAlreadyAllocated =
         p.allocationStatus === 'MARQUEE_ALLOCATED' ||
-        hasActivePurchase ||
+        hasMarqueePurchase ||
         hasActiveLot ||
         reservedElsewhereIds.has(p.id);
 
@@ -362,7 +367,7 @@ export async function resolveApprovedMarqueePool(
       isMarquee: true,
       marqueePrice: true,
       allocationStatus: true,
-      purchases: { where: { isReversed: false }, select: { id: true } },
+      purchases: { where: { isReversed: false }, select: { id: true, acquisitionType: true } },
       lots: { select: { id: true, status: true } }
     },
     orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
@@ -375,11 +380,13 @@ export async function resolveApprovedMarqueePool(
   const hiddenPoolPlayers: EligibleRosterPlayerEntry[] = [];
 
   for (const p of compatible) {
-    const hasActivePurchase = Array.isArray(p.purchases) && p.purchases.length > 0;
+    const hasMarqueePurchase =
+      Array.isArray(p.purchases) &&
+      p.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT');
     const hasActiveLot = Array.isArray(p.lots) && p.lots.some((l: any) => l.status === LotStatus.ACTIVE);
     const isAlreadyAllocated =
       p.allocationStatus === 'MARQUEE_ALLOCATED' ||
-      hasActivePurchase ||
+      hasMarqueePurchase ||
       hasActiveLot ||
       reservedElsewhereIds.has(p.id);
 

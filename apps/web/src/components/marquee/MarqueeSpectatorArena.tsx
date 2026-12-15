@@ -78,6 +78,9 @@ export function MarqueeSpectatorArena({
   const { connected } = useMarqueeDraftSocket({
     tournamentId: draft ? activeTargetTournamentId : null,
     categoryKey: draft ? effectiveCategoryKey : null,
+    onSnapshot: () => {
+      refetch();
+    },
     onCeremonyStarted: () => {
       refetch();
       setShowCeremonyModal(true);
@@ -101,22 +104,65 @@ export function MarqueeSpectatorArena({
     [draft]
   );
 
-  // Hide gracefully when no public marquee draft exists or is still in private host setup
-  if (
-    isError ||
-    !draft ||
-    !draft.isPublicVisible ||
-    draft.status === 'NOT_CONFIGURED' ||
-    draft.status === 'CONFIGURATION_IN_PROGRESS'
-  ) {
+  const fallbackCategories: any[] = availability?.categories || [];
+
+  // Hide completely only when no tournament marquee data/categories exist yet
+  if (!availability && !draft) {
     return null;
   }
 
-  const categories = context?.categories || [];
+  // If public broadcast was explicitly disabled by Host for the active category, keep category tabs accessible
+  if (isError || !draft || !draft.isPublicVisible) {
+    if (fallbackCategories.length <= 1 && !availability?.isPublicVisible) {
+      return null;
+    }
+    return (
+      <section
+        id="marquee-draft-live"
+        className="w-full min-w-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4A0A0F] to-[#2B0508] border-2 border-[#D99A27] p-4 sm:p-6 md:p-8 text-[#FFF7E6] shadow-2xl space-y-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#B77B28]/40 pb-4">
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B51E22] border border-[#F0C56C]/70 text-[10px] font-black uppercase tracking-widest text-[#FFF7E6]">
+              <Radio className="w-3 h-3 animate-pulse" />
+              <span>SPECTATOR LIVE • MARQUEE PLAYER DRAFT</span>
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black font-display uppercase tracking-wide text-[#FFF7E6]">
+              {availability?.categoryLabel || effectiveCategoryKey || 'Marquee'} Mystery Cards
+            </h2>
+          </div>
+
+          {fallbackCategories.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {fallbackCategories.map((c: any) => (
+                <button
+                  key={c.categoryKey}
+                  type="button"
+                  onClick={() => setSelectedCategory(c.categoryKey)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black uppercase border cursor-pointer transition-all ${
+                    c.categoryKey === (availability?.categoryKey || effectiveCategoryKey)
+                      ? 'bg-[#F0C56C] text-[#3B090D] border-[#FFF7E6]'
+                      : 'bg-[#2A0609] text-[#F4D79D] border-[#B77B28]/50 hover:border-[#F0C56C]'
+                  }`}
+                >
+                  {c.categoryLabel}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <p className="text-xs font-semibold text-[#F4D79D] py-4 text-center">
+          Public broadcast for this category is currently paused by the tournament Host. Select another category tab above or check back shortly.
+        </p>
+      </section>
+    );
+  }
+
+  const categories = context?.categories || fallbackCategories;
   const totalCards = draft.cards.length;
   const gridColsClass =
     totalCards <= 3
-      ? 'grid-cols-1 sm:grid-cols-3'
+      ? 'grid-cols-2 sm:grid-cols-3'
       : totalCards <= 5
         ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5'
         : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5';
@@ -124,7 +170,7 @@ export function MarqueeSpectatorArena({
   return (
     <section
       id="marquee-draft-live"
-      className="rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4A0A0F] to-[#2B0508] border-2 border-[#D99A27] p-4 sm:p-6 md:p-8 text-[#FFF7E6] shadow-2xl space-y-6"
+      className="w-full min-w-0 overflow-hidden rounded-3xl bg-gradient-to-br from-[#650F13] via-[#4A0A0F] to-[#2B0508] border-2 border-[#D99A27] p-4 sm:p-6 md:p-8 text-[#FFF7E6] shadow-2xl space-y-6"
     >
       {/* Broadcast Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#B77B28]/40 pb-4">
@@ -227,7 +273,9 @@ export function MarqueeSpectatorArena({
                         ? 'LIVE HIDDEN CARD SELECTION • HOST / ACTIVE TURN'
                         : draft.status === 'ORDER_DRAWN'
                           ? 'PHASE A COMPLETE • SELECTION ORDER DRAWN'
-                          : 'WAITING FOR HOST TO START DRAFT'}
+                          : draft.status === 'NOT_CONFIGURED'
+                            ? 'SEALED MYSTERY CARDS READY • WAITING FOR HOST ALLOCATION'
+                            : 'WAITING FOR HOST TO START DRAFT'}
             </span>
             {draft.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam ? (
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -284,9 +332,9 @@ export function MarqueeSpectatorArena({
       </div>
 
       {/* Phase A + Phase B / C Content Split */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start min-w-0">
         {/* Phase A: Selection Order Board */}
-        <div className="xl:col-span-4 parchment-surface rounded-3xl p-4 sm:p-5 space-y-3 text-[#452016]">
+        <div className="xl:col-span-4 min-w-0 w-full parchment-surface rounded-3xl p-4 sm:p-5 space-y-3 text-[#452016]">
           <div className="flex items-center justify-between border-b border-[#B77B28]/35 pb-2">
             <h3 className="text-sm font-black uppercase font-display">
               Selection Order ({draft.selectionOrder.length})
@@ -365,7 +413,7 @@ export function MarqueeSpectatorArena({
         </div>
 
         {/* Phase B & C: Hidden Jersey Cards & Grand Reveal */}
-        <div className="xl:col-span-8 parchment-surface rounded-3xl p-4 sm:p-5 space-y-4 text-[#452016]">
+        <div className="xl:col-span-8 min-w-0 w-full parchment-surface rounded-3xl p-4 sm:p-5 space-y-4 text-[#452016]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B77B28]/35 pb-2">
             <h3 className="text-sm font-black uppercase font-display">
               {draft.isRevealed
@@ -409,7 +457,7 @@ export function MarqueeSpectatorArena({
             </div>
           )}
 
-          <div className={`grid ${gridColsClass} gap-3.5 justify-items-center`}>
+          <div className={`grid ${gridColsClass} gap-2.5 sm:gap-3.5 justify-items-center w-full min-w-0`}>
             {draft.cards.map((card) => (
               <MysteryMarqueeCard
                 key={card.id}

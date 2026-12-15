@@ -202,3 +202,78 @@ test('MysteryMarqueeCard masks AUTO_FILL card before reveal without leaking play
   assert.match(html, /Identity Sealed/);
   assert.doesNotMatch(html, /Sameer|Priyank|Malay/);
 });
+
+test('BlindAllocationPanel shows Assign Franchise / Change Franchise and assigned franchise logo/name pre-reveal without leaking players', () => {
+  const baseDraft = makePreRevealMenDraft(false);
+  const manualDraft: MarqueeDraftSnapshotDto = {
+    ...baseDraft,
+    id: 'draft-manual-1',
+    status: 'SELECTION_IN_PROGRESS',
+    allocatedCount: 1,
+    selectedCount: 1,
+    blindPool: {
+      ...baseDraft.blindPool!,
+      allocatedHiddenCount: 1,
+      unassignedHiddenCount: 8,
+      isAllocationComplete: false,
+      allocationStageLabel: 'Allocating Players'
+    },
+    cards: baseDraft.cards.map((c, idx) =>
+      idx === 0
+        ? {
+            ...c,
+            status: 'SELECTED',
+            isAllocated: true,
+            allocationMethod: 'MANUAL',
+            selectedByTeamId: 't-solar',
+            selectedByTeam: { id: 't-solar', name: 'Solar Strikers', abbreviation: 'SLR' }
+          }
+        : c
+    )
+  };
+
+  const html = renderToStaticMarkup(
+    <BlindAllocationPanel
+      draft={manualDraft}
+      categoryKey="MEN"
+      categoryLabel="MEN"
+      onAutoFill={() => {}}
+      onPrepareCards={() => {}}
+      onAssignFranchise={() => {}}
+      onOpenReset={() => {}}
+      onOpenReveal={() => {}}
+      onOpenFinalize={() => {}}
+    />
+  );
+
+  assert.match(html, /Solar Strikers/);
+  assert.match(html, /Change Franchise/);
+  assert.match(html, /Assign Franchise/);
+  assert.match(html, /1\/9 allocated/);
+  assert.doesNotMatch(html, /Malay|Manan|Priyank|Sameer|Shashank|Vaibhav|Nihal|Karan|Himay|Dhairya/);
+});
+
+test('MysteryMarqueeCard mobile/desktop sealed card renders assigned franchise for MANUAL mode and stays full-width aspect locked', () => {
+  const html = renderToStaticMarkup(
+    <MysteryMarqueeCard
+      card={{
+        id: 'c-legends-1',
+        cardNumber: 2,
+        status: 'SELECTED',
+        allocationMethod: 'MANUAL',
+        playerId: null,
+        player: null,
+        selectedByTeamId: 't-arjun',
+        selectedByTeam: { id: 't-arjun', name: 'Arjun Avengers', abbreviation: 'AAV' }
+      }}
+      categoryLabel="LEGENDS"
+      assets={getMarqueeAssetConfig({})}
+      canSelect={false}
+    />
+  );
+
+  assert.match(html, /min-w-0/);
+  assert.match(html, /aspect-\[3\/4\]/);
+  assert.match(html, /Arjun Avengers/);
+  assert.doesNotMatch(html, /Bharat|Ritesh|Rajesh/);
+});

@@ -68,7 +68,7 @@ export function MysteryMarqueeCard({
     effectiveFee > 0 ? formatInr(effectiveFee) : 'MARQUEE PICK';
 
   return (
-    <div className="flex flex-col gap-2 w-full select-none">
+    <div className="flex flex-col gap-2 w-full min-w-0 select-none">
       {/* ================================================================ */}
       {/* CARD FRAME — EXACT 3:4 PORTRAIT ASPECT RATIO FOR 3D 180° FLIP    */}
       {/* ================================================================ */}
@@ -98,7 +98,7 @@ export function MysteryMarqueeCard({
           animate={{ rotateY: isRevealed ? 180 : 0 }}
           transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
           style={{ transformStyle: 'preserve-3d' }}
-          className={`relative w-full h-full rounded-2xl text-left transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0C56C] ${
+          className={`block absolute inset-0 w-full h-full rounded-2xl text-left transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0C56C] ${
             isInteractive
               ? 'hover:-translate-y-1.5 hover:drop-shadow-[0_0_22px_rgba(240,197,108,0.5)] active:scale-[0.98]'
               : ''

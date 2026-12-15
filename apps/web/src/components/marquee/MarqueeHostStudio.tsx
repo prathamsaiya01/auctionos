@@ -92,6 +92,13 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionConfirmed, setCorrectionConfirmed] = useState(false);
 
+  // Host Card-to-Franchise Assignment Modal State (pre-reveal, player stays hidden)
+  const [assignModalCard, setAssignModalCard] = useState<any | null>(null);
+  const [assignModalTeamId, setAssignModalTeamId] = useState<string | null>(null);
+  const [assignModalConfirmReassign, setAssignModalConfirmReassign] = useState(false);
+  const [assignModalReason, setAssignModalReason] = useState('');
+  const [assignModalError, setAssignModalError] = useState<string | null>(null);
+
   // Manual Card Allocation Fallback State
   const [showManualAllocModal, setShowManualAllocModal] = useState(false);
   const [showFranchiseDropdown, setShowFranchiseDropdown] = useState(false);
@@ -248,6 +255,100 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
         type: 'err',
         text: err?.response?.data?.message || err.message || 'Blind auto-fill failed.'
       });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePrepareBlindCards = async (): Promise<MarqueeDraftSnapshotDto | null> => {
+    setBusyAction('prepare-cards');
+    setFeedback(null);
+    try {
+      const res: any = await api.post(
+        `/marquee-draft/host/tournaments/${activeTargetTournamentId}/prepare-cards`,
+        {
+          categoryKey: selectedCategory,
+          allocationFee: Number(allocationFee) || 0,
+          isPublicVisible
+        }
+      );
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: res?.alreadyPrepared
+          ? 'Mystery cards are already prepared. Assign a franchise to each card below.'
+          : 'Sealed mystery cards prepared! Click Assign Franchise on each card to map teams.'
+      });
+      return res?.data?.draft || null;
+    } catch (err: any) {
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Unable to prepare sealed mystery cards.'
+      });
+      return null;
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOpenAssignFranchiseModal = async (card: any) => {
+    let targetCard = card;
+    if (
+      !draft?.id ||
+      String(card.id || '').startsWith('unallocated-card-') ||
+      String(card.id || '').startsWith('placeholder-card-')
+    ) {
+      const preparedDraft = await handlePrepareBlindCards();
+      const matched = preparedDraft?.cards?.find((c) => c.cardNumber === card.cardNumber);
+      if (!matched) return;
+      targetCard = matched;
+    }
+    setAssignModalCard(targetCard);
+    setAssignModalTeamId(targetCard.selectedByTeamId || null);
+    setAssignModalConfirmReassign(false);
+    setAssignModalReason('');
+    setAssignModalError(null);
+  };
+
+  const handleSubmitAssignFranchise = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft?.id || !assignModalCard) return;
+    const previousTeamId = assignModalCard.selectedByTeamId || null;
+    if (previousTeamId === assignModalTeamId) {
+      setAssignModalCard(null);
+      return;
+    }
+    if (previousTeamId && !assignModalConfirmReassign) {
+      setAssignModalError('Confirm reassignment before changing or clearing an existing franchise.');
+      return;
+    }
+
+    setBusyAction('assign-franchise');
+    setAssignModalError(null);
+    setFeedback(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/assign-franchise`, {
+        cardId: assignModalCard.id,
+        teamId: assignModalTeamId,
+        confirmReassign: Boolean(previousTeamId && assignModalConfirmReassign),
+        reason: assignModalReason.trim() || undefined
+      });
+      const assignedTeamObj = assignModalTeamId
+        ? teams.find((t) => t.id === assignModalTeamId)
+        : null;
+      const cardLabel = `#${String(assignModalCard.cardNumber).padStart(2, '0')}`;
+      setAssignModalCard(null);
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: assignedTeamObj
+          ? `Mystery Card ${cardLabel} assigned to ${assignedTeamObj.name} (player remains sealed).`
+          : `Franchise unassigned from Mystery Card ${cardLabel}.`
+      });
+    } catch (err: any) {
+      setAssignModalError(
+        err?.response?.data?.message || err.message || 'Unable to assign franchise to card.'
+      );
     } finally {
       setBusyAction(null);
     }
@@ -1067,6 +1168,8 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 categoryLabel={context?.activeCategory?.categoryLabel || selectedCategory}
                 busyAction={busyAction}
                 onAutoFill={handleAutoFillBlind}
+                onPrepareCards={handlePrepareBlindCards}
+                onAssignFranchise={handleOpenAssignFranchiseModal}
                 onOpenReset={() => {
                   setResetBlindReason('');
                   setResetBlindConfirmed(false);
@@ -2458,6 +2561,207 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             </div>
           );
         })()}
+      </Modal>
+
+      {/* ================================================================= */}
+      {/* HOST FRANCHISE ASSIGNMENT MODAL (PRE-REVEAL, PLAYER SEALED)       */}
+      {/* ================================================================= */}
+      <Modal
+        isOpen={Boolean(assignModalCard)}
+        onClose={() => setAssignModalCard(null)}
+        title={
+          assignModalCard
+            ? `Assign Franchise — Mystery Card #${String(assignModalCard.cardNumber).padStart(2, '0')}`
+            : 'Assign Franchise'
+        }
+      >
+        {assignModalCard && (
+          <form onSubmit={handleSubmitAssignFranchise} className="space-y-4 text-[#452016]">
+            <div className="p-3 rounded-2xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs flex items-center justify-between gap-2">
+              <div>
+                <span className="font-black uppercase text-[#8D1619] block">
+                  Mystery Card #{String(assignModalCard.cardNumber).padStart(2, '0')}
+                </span>
+                <span className="text-[11px] text-[#6E3B1F]">
+                  Player identity stays encrypted and hidden until authorized Grand Reveal.
+                </span>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-[#650F13] text-[#F0C56C] font-black text-[10px] uppercase shrink-0">
+                1 Card / Franchise
+              </span>
+            </div>
+
+            {assignModalError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-bold text-red-800 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{assignModalError}</span>
+              </div>
+            )}
+
+            {teams.length === 0 ? (
+              <p className="text-xs font-bold text-[#8D1619] py-6 text-center">
+                No franchises registered in this tournament category yet.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {teams.map((tm) => {
+                  const isDirectTeam = directAllocations.some(
+                    (d) =>
+                      d.teamId === tm.id ||
+                      d.team?.id === tm.id ||
+                      (d.targetTeamName &&
+                        d.targetTeamName.trim().toLowerCase() === String(tm.name || '').trim().toLowerCase())
+                  );
+                  const assignedOtherCard = (draft?.cards || []).find(
+                    (c) => c.id !== assignModalCard.id && c.selectedByTeamId === tm.id
+                  );
+                  const isCurrentHere = assignModalCard.selectedByTeamId === tm.id;
+                  const isDisabled = isDirectTeam || Boolean(assignedOtherCard);
+                  const isSelected = assignModalTeamId === tm.id;
+
+                  return (
+                    <button
+                      key={tm.id}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => {
+                        setAssignModalTeamId(tm.id);
+                        setAssignModalError(null);
+                      }}
+                      className={`w-full p-2.5 rounded-2xl border-2 text-left flex items-center justify-between gap-2.5 transition-all ${
+                        isSelected
+                          ? 'bg-[#650F13] text-[#FFF7E6] border-[#F0C56C] shadow-md cursor-pointer'
+                          : isDisabled
+                            ? 'bg-[#FFF7E6]/50 border-[#B77B28]/25 text-[#6E3B1F]/70 opacity-65 cursor-not-allowed'
+                            : 'bg-[#FFFDF7] border-[#B77B28]/50 hover:border-[#8D1619] text-[#452016] cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {tm.logoUrl ? (
+                          <img
+                            src={tm.logoUrl}
+                            alt={tm.name}
+                            className="w-8 h-8 rounded-xl object-contain bg-white/80 p-0.5 shrink-0"
+                          />
+                        ) : (
+                          <TeamShield
+                            abbreviation={tm.abbreviation}
+                            color={tm.color}
+                            size="sm"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-black truncate">{tm.name}</p>
+                          <p
+                            className={`text-[10px] truncate ${
+                              isSelected ? 'text-[#F4D79D]' : 'text-[#6E3B1F]'
+                            }`}
+                          >
+                            {tm.ownerName ? `${tm.ownerName} • ` : ''}
+                            Squad {tm.squadCount}/{tm.maxSquadLimit} • ₹
+                            {Number(tm.availableBalance).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                          isDirectTeam
+                            ? 'bg-emerald-900/15 text-[#075C4C] border border-[#075C4C]/30'
+                            : assignedOtherCard
+                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                              : isCurrentHere
+                                ? 'bg-[#F0C56C] text-[#3B090D]'
+                                : isSelected
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-[#FFF7E6] text-[#6E3B1F] border border-[#B77B28]/40'
+                        }`}
+                      >
+                        {isDirectTeam
+                          ? 'Direct Allocation'
+                          : assignedOtherCard
+                            ? `Assigned #${String(assignedOtherCard.cardNumber).padStart(2, '0')}`
+                            : isCurrentHere
+                              ? 'Currently Assigned'
+                              : isSelected
+                                ? 'Selected'
+                                : 'Available'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {assignModalCard.selectedByTeamId && (
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-300 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-black text-amber-950">
+                    Reassignment Confirmation Required
+                  </span>
+                  {assignModalTeamId !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setAssignModalTeamId(null)}
+                      className="text-[10px] font-black uppercase text-[#8D1619] underline cursor-pointer"
+                    >
+                      Clear Assignment
+                    </button>
+                  )}
+                </div>
+                <label className="flex items-start gap-2 cursor-pointer text-amber-950 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={assignModalConfirmReassign}
+                    onChange={(e) => setAssignModalConfirmReassign(e.target.checked)}
+                    className="mt-0.5 accent-[#8D1619]"
+                  />
+                  <span>
+                    I confirm changing this card&apos;s franchise assignment (logged in audit trail without revealing any player).
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[10px] font-black uppercase text-[#6E3B1F] mb-1">
+                Audit Note (Optional)
+              </label>
+              <input
+                type="text"
+                value={assignModalReason}
+                onChange={(e) => setAssignModalReason(e.target.value)}
+                placeholder="e.g. Manual franchise card mapping before Grand Reveal"
+                className="w-full px-3 py-2 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/60 text-xs font-semibold text-[#452016]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#B77B28]/35">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAssignModalCard(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={busyAction === 'assign-franchise'}
+                disabled={
+                  busyAction === 'assign-franchise' ||
+                  (assignModalTeamId === (assignModalCard.selectedByTeamId || null)) ||
+                  (Boolean(assignModalCard.selectedByTeamId) && !assignModalConfirmReassign)
+                }
+                icon={<CheckCircle2 className="w-4 h-4" />}
+              >
+                {assignModalTeamId ? 'Confirm Assignment' : 'Confirm Unassign'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

@@ -50,6 +50,13 @@ const autoFillSchema = z.object({
   isPublicVisible: z.boolean().optional()
 });
 
+const assignFranchiseSchema = z.object({
+  cardId: z.string().uuid('Valid mystery card ID is required'),
+  teamId: z.string().uuid('Valid franchise ID is required').nullable(),
+  confirmReassign: z.boolean().optional().default(false),
+  reason: z.string().trim().max(300).optional()
+});
+
 const confirmRulesSchema = z.object({
   selectionMode: z.enum(['HIDDEN_CARDS', 'DIRECT_ONLY']),
   reason: z.string().trim().min(5, 'Audit reason (min 5 characters) is required.')
@@ -200,6 +207,62 @@ export class MarqueeDraftController {
         message: data.alreadyCompleted
           ? 'Allocations are already complete and locked against silent reshuffling.'
           : 'Blind mystery card allocations completed securely.',
+        data
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostPrepareCards(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId, 'canConfigure');
+      if (!access) return;
+
+      const body = autoFillSchema.parse(req.body || {});
+      const data = await MarqueeDraftService.prepareBlindCards({
+        tournamentId,
+        categoryKey: body.categoryKey,
+        actorId: req.user!.id,
+        allocationFee: body.allocationFee,
+        isPublicVisible: body.isPublicVisible
+      });
+
+      res.json({
+        success: true,
+        alreadyPrepared: data.alreadyPrepared,
+        message: data.alreadyPrepared
+          ? 'Sealed mystery cards are already prepared for Host franchise assignment.'
+          : 'Sealed mystery cards prepared securely. Assign a franchise to each card without revealing players.',
+        data
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostAssignFranchise(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canRunAuction');
+      if (!draft) return;
+
+      const body = assignFranchiseSchema.parse(req.body || {});
+      const data = await MarqueeDraftService.assignFranchiseToCard({
+        draftId,
+        cardId: body.cardId,
+        teamId: body.teamId,
+        actorId: req.user!.id,
+        confirmReassign: Boolean(body.confirmReassign),
+        reason: body.reason
+      });
+
+      res.json({
+        success: true,
+        message: body.teamId
+          ? 'Franchise assigned to mystery card cleanly (player remains sealed).'
+          : 'Franchise unassigned from mystery card cleanly.',
         data
       });
     } catch (err) {

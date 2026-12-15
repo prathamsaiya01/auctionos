@@ -101,8 +101,11 @@ export function useMarqueeDraftSocket({
     socket.on('disconnect', handleDisconnect);
     socket.on(SOCKET_EVENTS.MARQUEE_STATE_SNAPSHOT, handleSnapshot);
     socket.on(SOCKET_EVENTS.MARQUEE_CEREMONY_STARTED, handleCeremony);
+    socket.on(SOCKET_EVENTS.MARQUEE_REVEAL_STARTED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_REVEAL_COMPLETED, handleReveal);
+    socket.on(SOCKET_EVENTS.MARQUEE_DRAFT_FINALIZED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_CONFIG_LOCKED, handleMutation);
+    socket.on(SOCKET_EVENTS.MARQUEE_AUTO_FILLED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_ORDER_DRAWN, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_SELECTION_STARTED, handleMutation);
     socket.on(SOCKET_EVENTS.MARQUEE_CARD_SELECTED, handleMutation);
@@ -126,8 +129,11 @@ export function useMarqueeDraftSocket({
       socket.off('disconnect', handleDisconnect);
       socket.off(SOCKET_EVENTS.MARQUEE_STATE_SNAPSHOT, handleSnapshot);
       socket.off(SOCKET_EVENTS.MARQUEE_CEREMONY_STARTED, handleCeremony);
+      socket.off(SOCKET_EVENTS.MARQUEE_REVEAL_STARTED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_REVEAL_COMPLETED, handleReveal);
+      socket.off(SOCKET_EVENTS.MARQUEE_DRAFT_FINALIZED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_CONFIG_LOCKED, handleMutation);
+      socket.off(SOCKET_EVENTS.MARQUEE_AUTO_FILLED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_ORDER_DRAWN, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_SELECTION_STARTED, handleMutation);
       socket.off(SOCKET_EVENTS.MARQUEE_CARD_SELECTED, handleMutation);

@@ -56,6 +56,7 @@ export const SOCKET_EVENTS = {
   MARQUEE_LEAVE: 'marquee:leave',
   MARQUEE_STATE_SNAPSHOT: 'marquee:state:snapshot',
   MARQUEE_CONFIG_LOCKED: 'marquee:config:locked',
+  MARQUEE_AUTO_FILLED: 'marquee:auto_filled',
   MARQUEE_ORDER_DRAWN: 'marquee:order:drawn',
   MARQUEE_CEREMONY_STARTED: 'marquee:ceremony:started',
   MARQUEE_SELECTION_STARTED: 'marquee:selection:started',
@@ -65,6 +66,7 @@ export const SOCKET_EVENTS = {
   MARQUEE_ALL_SELECTIONS_COMPLETED: 'marquee:all_selections:completed',
   MARQUEE_REVEAL_STARTED: 'marquee:reveal:started',
   MARQUEE_REVEAL_COMPLETED: 'marquee:reveal:completed',
+  MARQUEE_DRAFT_FINALIZED: 'marquee:draft:finalized',
   MARQUEE_PLAYER_ALLOCATED: 'marquee:player:allocated',
   MARQUEE_DRAFT_CORRECTED: 'marquee:draft:corrected',
   MARQUEE_SELECTION_UNDONE: 'marquee:selection:undone'

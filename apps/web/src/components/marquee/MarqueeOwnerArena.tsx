@@ -41,6 +41,10 @@ export function MarqueeOwnerArena({
   const [selectedCategory, setSelectedCategory] = useState<string>(
     defaultCategoryKey || 'MEN'
   );
+  const [confirmSelectCard, setConfirmSelectCard] = useState<any | null>(null);
+  const [selectBusy, setSelectBusy] = useState(false);
+  const [selectError, setSelectError] = useState<string | null>(null);
+  const [selectSuccessMsg, setSelectSuccessMsg] = useState<string | null>(null);
   const [showCeremonyModal, setShowCeremonyModal] = useState(false);
   const [showFullscreenStage, setShowFullscreenStage] = useState(false);
 
@@ -96,7 +100,16 @@ export function MarqueeOwnerArena({
     [draft]
   );
 
-  // Determine owner's turn & read-only status strictly from server snapshot
+  // Determine owner's turn, direct allocation & selection status strictly from server snapshot
+  const myDirectAlloc = useMemo(
+    () =>
+      (draft?.directAllocations || []).find(
+        (d) =>
+          (d.teamId && myTeamIds.includes(d.teamId)) ||
+          (d.team?.id && myTeamIds.includes(d.team.id))
+      ),
+    [draft?.directAllocations, myTeamIds]
+  );
   const myCard = useMemo(
     () => (draft?.cards || []).find((c) => c.selectedByTeamId && myTeamIds.includes(c.selectedByTeamId)),
     [draft?.cards, myTeamIds]
@@ -107,27 +120,59 @@ export function MarqueeOwnerArena({
   );
   const myFranchise = useMemo(
     () =>
+      myDirectAlloc?.team ||
       myOrderEntry?.team ||
       myCard?.selectedByTeam ||
       (draft?.participatingTeams || []).find((t) => myTeamIds.includes(t.id)) ||
       null,
-    [myOrderEntry, myCard, draft?.participatingTeams, myTeamIds]
+    [myDirectAlloc, myOrderEntry, myCard, draft?.participatingTeams, myTeamIds]
   );
   const remainingFranchisesCount = useMemo(
     () =>
       (draft?.selectionOrder || []).filter((o) => !o.hasSelected && !o.isSkipped).length ||
-      Math.max(0, (draft?.totalFranchises || 0) - (draft?.selectedCount || 0)),
-    [draft?.selectionOrder, draft?.totalFranchises, draft?.selectedCount]
+      Math.max(0, (draft?.participatingTeams?.length || draft?.totalCards || 0) - (draft?.selectedCount || 0)),
+    [draft?.selectionOrder, draft?.participatingTeams, draft?.totalCards, draft?.selectedCount]
   );
   const isMyFranchiseTurn = Boolean(
     draft &&
       draft.status === 'SELECTION_IN_PROGRESS' &&
+      draft.selectionMode !== 'PENDING_CONFIRMATION' &&
       draft.currentTurnTeamId &&
       myTeamIds.includes(draft.currentTurnTeamId) &&
-      !myCard
+      !myCard &&
+      !myDirectAlloc
   );
 
+  const handleConfirmOwnerSelect = async () => {
+    if (!draft?.id || !confirmSelectCard || selectBusy) return;
+    setSelectBusy(true);
+    setSelectError(null);
+    setSelectSuccessMsg(null);
+    try {
+      await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
+        cardId: confirmSelectCard.id
+      });
+      setSelectSuccessMsg(
+        `Mystery Card #${String(confirmSelectCard.cardNumber).padStart(2, '0')} locked for your franchise!`
+      );
+      setConfirmSelectCard(null);
+      await refetch();
+    } catch (err: any) {
+      setSelectError(err?.response?.data?.message || err?.message || 'Unable to lock selected card.');
+      setConfirmSelectCard(null);
+    } finally {
+      setSelectBusy(false);
+    }
+  };
+
   const turnStatusBanner = useMemo(() => {
+    if (draft?.selectionMode === 'PENDING_CONFIRMATION') {
+      return {
+        tone: 'neutral',
+        title: `${draft.categoryLabel} MARQUEE RULES PENDING CONFIRMATION`,
+        subtitle: 'Administrator confirmation is required before selection begins for this category.'
+      };
+    }
     if (!draft || draft.status === 'NOT_CONFIGURED' || draft.status === 'CONFIGURATION_IN_PROGRESS') {
       return {
         tone: 'neutral',
@@ -135,10 +180,19 @@ export function MarqueeOwnerArena({
         subtitle: 'The tournament host is preparing the mystery marquee draft.'
       };
     }
+    if (myDirectAlloc) {
+      return {
+        tone: draft.isFinalized ? 'emerald' : 'gold',
+        title: draft.isFinalized
+          ? 'DIRECT MARQUEE ALLOCATION FINALIZED'
+          : 'DIRECT MARQUEE ALLOCATION ASSIGNED',
+        subtitle: `${myDirectAlloc.player?.fullName || 'Marquee Player'} is directly allocated to ${myDirectAlloc.targetTeamName || myFranchise?.name || 'your franchise'} (₹${myDirectAlloc.allocationFee.toLocaleString()}). Your franchise does not pick from hidden cards.`
+      };
+    }
     if (draft.status === 'CONFIGURATION_LOCKED') {
       return {
         tone: 'gold',
-        title: 'CONFIGURATION LOCKED • VIEW ONLY',
+        title: 'CONFIGURATION LOCKED',
         subtitle: 'Waiting for the Tournament Host to draw the random franchise selection order.'
       };
     }
@@ -147,15 +201,22 @@ export function MarqueeOwnerArena({
         tone: 'gold',
         title: 'SELECTION ORDER DRAWN',
         subtitle: myOrderEntry
-          ? `Your franchise drew Position #${myOrderEntry.position}. Waiting for Host to start card selection.`
+          ? `Your franchise drew Position #${myOrderEntry.position}. Waiting for Host to activate card selection.`
           : 'Random selection order is locked. Waiting for Host to begin selections.'
+      };
+    }
+    if (draft.isFinalized) {
+      return {
+        tone: 'emerald',
+        title: 'ALLOCATIONS FINALIZED & SQUAD UPDATED',
+        subtitle: 'All marquee players are revealed, finalized, and deducted from franchise purses.'
       };
     }
     if (draft.isRevealed) {
       return {
         tone: 'emerald',
-        title: 'GRAND REVEAL COMPLETE',
-        subtitle: 'Your marquee player has been revealed and allocated to your squad.'
+        title: 'GRAND REVEAL COMPLETE • AWAITING FINALIZATION',
+        subtitle: 'Players & marquee prices are revealed below. Purse updates once the Host clicks Finalize Allocations.'
       };
     }
     if (draft.status === 'READY_FOR_REVEAL' || draft.status === 'REVEAL_IN_PROGRESS') {
@@ -175,16 +236,16 @@ export function MarqueeOwnerArena({
     if (isMyFranchiseTurn) {
       return {
         tone: 'action',
-        title: 'YOUR FRANCHISE TURN • HOST CONTROLLED',
-        subtitle: 'It is your franchise turn! Announce your chosen Mystery Card number to the Tournament Host.'
+        title: 'YOUR TURN TO SELECT A MYSTERY CARD',
+        subtitle: 'Tap any available Mystery Card below to lock your franchise marquee pick!'
       };
     }
     return {
       tone: 'waiting',
-      title: 'WAITING FOR HOST / CURRENT TURN',
-      subtitle: 'Watch live selections below — the Tournament Host selects and locks hidden cards on each turn.'
+      title: 'WAITING FOR ACTIVE FRANCHISE TURN',
+      subtitle: 'Only the currently active franchise can select a card. Watch live picks below.'
     };
-  }, [draft, myOrderEntry, myCard, isMyFranchiseTurn]);
+  }, [draft, myDirectAlloc, myFranchise, myOrderEntry, myCard, isMyFranchiseTurn]);
 
   if (isLoading && !ownerData) {
     return (
@@ -232,7 +293,7 @@ export function MarqueeOwnerArena({
 
             <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#240406] border border-[#B77B28]/60 text-[10px] font-black uppercase text-[#F4D79D]">
               <Eye className="w-3 h-3 text-[#F0C56C]" />
-              <span>VIEW ONLY</span>
+              <span>{isMyFranchiseTurn ? 'YOUR TURN ACTIVE' : 'FRANCHISE ARENA'}</span>
             </span>
 
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#240406] border border-[#B77B28]/60 text-[10px] font-black uppercase">
@@ -304,10 +365,16 @@ export function MarqueeOwnerArena({
           <div className="p-3 rounded-2xl bg-[#240406]/80 border border-[#B77B28]/40">
             <span className="text-[9px] font-black uppercase text-[#F4D79D]/80 flex items-center gap-1">
               <Wallet className="w-3 h-3 text-[#F0C56C]" />
-              <span>Marquee Fee</span>
+              <span>Pricing Model</span>
             </span>
-            <span className="text-base font-black text-[#FFF7E6] tabular-nums">
-              ₹{(draft?.allocationFee || 0).toLocaleString()}
+            <span className="text-sm font-black text-[#FFF7E6] tabular-nums">
+              {draft?.isRevealed && myCard?.marqueeFee
+                ? `₹${Number(myCard.marqueeFee).toLocaleString()}`
+                : myDirectAlloc
+                  ? `₹${myDirectAlloc.allocationFee.toLocaleString()}`
+                  : (draft?.allocationFee || 0) > 0
+                    ? `₹${(draft?.allocationFee || 0).toLocaleString()}`
+                    : 'Per-Player Marquee'}
             </span>
           </div>
         </div>
@@ -334,7 +401,7 @@ export function MarqueeOwnerArena({
             )}
             <div className="min-w-0">
               <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619] block">
-                Your Franchise • Read-Only Draft Status
+                {myDirectAlloc ? 'Confirmed Direct Marquee Franchise' : 'Your Franchise • Marquee Draft Status'}
               </span>
               <h3 className="text-base font-black text-[#452016] uppercase truncate font-display">
                 {myFranchise.name}
@@ -347,20 +414,26 @@ export function MarqueeOwnerArena({
               Selection Position
             </span>
             <span className="text-sm font-black font-mono text-[#452016]">
-              {myOrderEntry ? `#${myOrderEntry.position}` : 'Pending Draw'}
+              {myDirectAlloc
+                ? 'Direct Allocation'
+                : myOrderEntry
+                  ? `#${myOrderEntry.position}`
+                  : 'Pending Draw'}
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50">
             <span className="text-[10px] font-black uppercase text-[#6E3B1F] block">
-              Assigned Hidden Card
+              {myDirectAlloc ? 'Direct Marquee Player' : 'Assigned Hidden Card'}
             </span>
             <span className="text-sm font-black font-mono text-[#8D1619]">
-              {myCard
-                ? draft?.isRevealed && myCard.player
-                  ? `${myCard.player.fullName}`
-                  : `Card #${String(myCard.cardNumber).padStart(2, '0')} (Sealed)`
-                : 'Not Assigned Yet'}
+              {myDirectAlloc
+                ? `${myDirectAlloc.player?.fullName || 'Assigned'} (₹${myDirectAlloc.allocationFee.toLocaleString()})`
+                : myCard
+                  ? draft?.isRevealed && myCard.player
+                    ? `${myCard.player.fullName} (₹${Number(myCard.marqueeFee ?? myCard.player.marqueePrice ?? draft.allocationFee).toLocaleString()})`
+                    : `Card #${String(myCard.cardNumber).padStart(2, '0')} (Sealed)`
+                  : 'Not Selected Yet'}
             </span>
           </div>
 
@@ -547,12 +620,49 @@ export function MarqueeOwnerArena({
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#6E3B1F]">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#075C4C]" />
                 <span>
-                  {draft.isRevealed
-                    ? 'Players automatically added to franchise squads'
-                    : 'Host-controlled draft — identities stay sealed until Grand Reveal'}
+                  {draft.isFinalized
+                    ? 'Finalized: players added to squads & purses deducted once'
+                    : draft.isRevealed
+                      ? 'Revealed! Awaiting host finalization to commit purses'
+                      : isMyFranchiseTurn
+                        ? 'Your turn is LIVE — click any available Mystery Card to lock your pick'
+                        : 'Identities stay sealed until Grand Reveal'}
                 </span>
               </span>
             </div>
+
+            {(selectError || selectSuccessMsg) && (
+              <div
+                className={`p-3 rounded-2xl border text-xs font-bold ${
+                  selectError
+                    ? 'bg-red-50 border-red-300 text-red-900'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                }`}
+              >
+                {selectError || selectSuccessMsg}
+              </div>
+            )}
+
+            {draft.directAllocations && draft.directAllocations.length > 0 && (
+              <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-[#8D1619] block">
+                    Confirmed Direct Marquee Allocation (Excluded from Hidden Cards)
+                  </span>
+                  {draft.directAllocations.map((d) => (
+                    <p key={d.id} className="text-xs font-black text-[#452016]">
+                      {d.player?.fullName || 'Marquee Player'} →{' '}
+                      <span className="text-[#075C4C]">
+                        {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                      </span>{' '}
+                      <span className="font-mono text-[#8D1619]">
+                        (₹{d.allocationFee.toLocaleString()})
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
               {draft.cards.map((card) => {
@@ -566,8 +676,13 @@ export function MarqueeOwnerArena({
                     categoryLabel={draft.categoryLabel}
                     assets={assets}
                     allocationFee={draft.allocationFee}
-                    canSelect={false}
+                    canSelect={isMyFranchiseTurn && card.status === 'AVAILABLE'}
+                    isSelectingBusy={selectBusy}
                     isMySelection={isMine}
+                    onSelectCard={(chosen) => {
+                      setSelectError(null);
+                      setConfirmSelectCard(chosen);
+                    }}
                   />
                 );
               })}
@@ -586,6 +701,41 @@ export function MarqueeOwnerArena({
         </div>
       )}
 
+      {/* Confirm Owner Card Selection Modal */}
+      {confirmSelectCard && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="max-w-md w-full parchment-surface border-2 border-[#D99A27] rounded-3xl p-6 space-y-4 text-[#452016] shadow-2xl">
+            <h3 className="text-lg font-black font-display uppercase text-[#650F13]">
+              Confirm Mystery Card #{String(confirmSelectCard.cardNumber).padStart(2, '0')}
+            </h3>
+            <p className="text-xs font-semibold text-[#6E3B1F]">
+              Lock Mystery Card #{String(confirmSelectCard.cardNumber).padStart(2, '0')} for{' '}
+              <strong>{myFranchise?.name || 'your franchise'}</strong>? Once locked, this card
+              cannot be picked by another franchise and the player identity remains sealed until the
+              Host reveals all marquee players.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={selectBusy}
+                onClick={() => setConfirmSelectCard(null)}
+                className="px-4 py-2 rounded-xl border border-[#B77B28] text-xs font-black uppercase text-[#452016] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={selectBusy}
+                onClick={handleConfirmOwnerSelect}
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#075C4C] to-[#073D35] text-[#FFF7E6] border border-[#F0C56C] text-xs font-black uppercase cursor-pointer"
+              >
+                {selectBusy ? 'Locking...' : 'Lock My Card'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Synchronized Random Order Draw Ceremony */}
       <RandomOrderCeremonyModal
         isOpen={showCeremonyModal}
@@ -597,7 +747,7 @@ export function MarqueeOwnerArena({
         onClose={() => setShowCeremonyModal(false)}
       />
 
-      {/* Dedicated Full-Screen Live Selection & Reveal Stage (View-Only) */}
+      {/* Dedicated Full-Screen Live Selection & Reveal Stage */}
       {showFullscreenStage && draft && (
         <MarqueeLiveStageFullscreen
           draft={draft}
@@ -605,6 +755,24 @@ export function MarqueeOwnerArena({
           connected={connected}
           isHost={false}
           myTeamIds={myTeamIds}
+          selectingBusy={selectBusy}
+          onOwnerSelectCard={async (chosen) => {
+            if (!draft?.id || selectBusy) return;
+            setSelectBusy(true);
+            setSelectError(null);
+            setSelectSuccessMsg(null);
+            try {
+              await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
+                cardId: chosen.id
+              });
+              setSelectSuccessMsg(
+                `Mystery Card #${String(chosen.cardNumber).padStart(2, '0')} locked for your franchise!`
+              );
+              await refetch();
+            } finally {
+              setSelectBusy(false);
+            }
+          }}
           onSelectCategory={(catKey) => setSelectedCategory(catKey)}
           onExit={() => setShowFullscreenStage(false)}
         />

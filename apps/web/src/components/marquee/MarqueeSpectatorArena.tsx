@@ -215,15 +215,19 @@ export function MarqueeSpectatorArena({
           </div>
           <div className="min-w-0">
             <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#F0C56C] block">
-              {draft.isRevealed
-                ? 'GRAND REVEAL CEREMONY COMPLETE'
-                : draft.status === 'READY_FOR_REVEAL'
-                  ? 'ALL CARDS LOCKED • WAITING FOR HOST GRAND REVEAL'
-                  : draft.status === 'SELECTION_IN_PROGRESS'
-                    ? 'LIVE HIDDEN CARD SELECTION • WAITING FOR HOST'
-                    : draft.status === 'ORDER_DRAWN'
-                      ? 'PHASE A COMPLETE • SELECTION ORDER DRAWN'
-                      : 'WAITING FOR HOST TO START DRAFT'}
+              {draft.isFinalized
+                ? 'GRAND REVEAL & ALLOCATIONS FINALIZED'
+                : draft.isRevealed
+                  ? 'GRAND REVEAL COMPLETE • AWAITING HOST FINALIZATION'
+                  : draft.selectionMode === 'PENDING_CONFIRMATION'
+                    ? 'RULES PENDING ADMINISTRATOR CONFIRMATION'
+                    : draft.status === 'READY_FOR_REVEAL'
+                      ? 'ALL CARDS LOCKED • WAITING FOR HOST GRAND REVEAL'
+                      : draft.status === 'SELECTION_IN_PROGRESS'
+                        ? 'LIVE HIDDEN CARD SELECTION • HOST / ACTIVE TURN'
+                        : draft.status === 'ORDER_DRAWN'
+                          ? 'PHASE A COMPLETE • SELECTION ORDER DRAWN'
+                          : 'WAITING FOR HOST TO START DRAFT'}
             </span>
             {draft.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam ? (
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -244,18 +248,22 @@ export function MarqueeSpectatorArena({
                   Current Turn #{draft.currentTurnPosition}: {draft.currentTurnTeam.name}
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#1A0305] border border-[#F0C56C]/60 text-[#F0C56C] text-[10px] font-black uppercase animate-pulse">
-                  Waiting for Host
+                  Selecting Hidden Card
                 </span>
               </div>
             ) : (
               <h3 className="text-sm sm:text-lg font-black uppercase font-display text-[#FFF7E6]">
-                {draft.isRevealed
-                  ? `All ${draft.allocations.length} ${draft.categoryLabel} Marquee Players Revealed!`
-                  : draft.status === 'READY_FOR_REVEAL'
-                    ? 'Every franchise card is sealed and locked — get ready for the Grand Reveal!'
-                    : draft.status === 'ORDER_DRAWN'
-                      ? 'Official randomized franchise selection order is locked below.'
-                      : 'Configuration locked — waiting for Host to draw selection order.'}
+                {draft.isFinalized
+                  ? `All ${draft.allocations.length} ${draft.categoryLabel} Marquee Players Finalized!`
+                  : draft.isRevealed
+                    ? `All ${draft.cards.length} ${draft.categoryLabel} Mystery Cards Revealed!`
+                    : draft.selectionMode === 'PENDING_CONFIRMATION'
+                      ? `${draft.categoryLabel} selection rules await final organizer confirmation`
+                      : draft.status === 'READY_FOR_REVEAL'
+                        ? 'Every franchise card is sealed and locked — get ready for the Grand Reveal!'
+                        : draft.status === 'ORDER_DRAWN'
+                          ? 'Official randomized franchise selection order is locked below.'
+                          : 'Configuration ready — waiting for Host to draw selection order.'}
               </h3>
             )}
           </div>
@@ -371,12 +379,35 @@ export function MarqueeSpectatorArena({
                 <ShieldCheck className="w-3.5 h-3.5 text-[#075C4C]" />
               )}
               <span>
-                {draft.isRevealed
-                  ? 'All Marquee Players officially revealed & allocated'
-                  : 'Player identities stay strictly sealed until Host Grand Reveal'}
+                {draft.isFinalized
+                  ? 'All Marquee Players finalized & purses deducted once'
+                  : draft.isRevealed
+                    ? 'Cards revealed — awaiting final host commit to franchise purses'
+                    : 'Player identities stay strictly sealed until Host Grand Reveal'}
               </span>
             </span>
           </div>
+
+          {draft.directAllocations && draft.directAllocations.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[9px] font-black uppercase tracking-wider text-[#8D1619] block">
+                  Confirmed Direct Marquee Allocation (Excluded from Hidden Cards)
+                </span>
+                {draft.directAllocations.map((d) => (
+                  <p key={d.id} className="text-xs font-black text-[#452016]">
+                    {d.player?.fullName || 'Marquee Player'} →{' '}
+                    <span className="text-[#075C4C]">
+                      {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                    </span>{' '}
+                    <span className="font-mono text-[#8D1619]">
+                      (₹{d.allocationFee.toLocaleString()})
+                    </span>
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className={`grid ${gridColsClass} gap-3.5 justify-items-center`}>
             {draft.cards.map((card) => (

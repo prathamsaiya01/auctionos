@@ -8,13 +8,13 @@ export interface MarqueeCategoryDefinition {
 }
 
 /**
- * Initial enabled categories: Men's & Women's.
- * Legends is registered as disabled initially so future enablement requires no architectural rewrite.
+ * Registered Marquee Draft categories (Men's, Women's, Legends).
+ * Legends uses configurable selectionMode (PENDING_CONFIRMATION until admin confirms rules).
  */
 export const MARQUEE_CATEGORY_REGISTRY: MarqueeCategoryDefinition[] = [
   { key: 'MEN', label: "Men's", enabled: true, order: 1 },
   { key: 'WOMEN', label: "Women's", enabled: true, order: 2 },
-  { key: 'LEGENDS', label: 'Legends', enabled: false, order: 3 }
+  { key: 'LEGENDS', label: 'Legends', enabled: true, order: 3 }
 ];
 
 export interface ResolvedMarqueeCategory {
@@ -71,14 +71,20 @@ export function isPlayerCategoryCompatible(playerCategory: string | null | undef
 
   const isExplicitWomen = /\b(women|woman|womens|women's|female|girls?)\b/i.test(cat);
   const isExplicitMen = /\b(men|man|mens|men's|male|boys?)\b/i.test(cat) && !isExplicitWomen;
+  const isExplicitLegends = /\blegends?\b/i.test(cat);
 
   if (categoryKey === 'MEN') {
-    if (isExplicitWomen) return false;
+    if (isExplicitWomen || isExplicitLegends) return false;
     return true;
   }
 
   if (categoryKey === 'WOMEN') {
-    if (isExplicitMen) return false;
+    if (isExplicitMen || isExplicitLegends) return false;
+    return true;
+  }
+
+  if (categoryKey === 'LEGENDS') {
+    if (isExplicitWomen || isExplicitMen) return false;
     return true;
   }
 

@@ -58,8 +58,14 @@ export function MysteryMarqueeCard({
   const playerName = card.player?.fullName || 'Marquee Player';
   const teamName = card.selectedByTeam?.name || 'Franchise';
   const teamAbbr = card.selectedByTeam?.abbreviation || 'WIN';
+  const effectiveFee =
+    card.marqueeFee !== null && card.marqueeFee !== undefined
+      ? Number(card.marqueeFee)
+      : card.player?.marqueePrice !== null && card.player?.marqueePrice !== undefined
+        ? Number(card.player.marqueePrice)
+        : Number(allocationFee) || 0;
   const priceDisplay =
-    allocationFee > 0 ? formatInr(allocationFee) : 'MARQUEE PICK';
+    effectiveFee > 0 ? formatInr(effectiveFee) : 'MARQUEE PICK';
 
   return (
     <div className="flex flex-col gap-2 w-full select-none">
@@ -125,8 +131,8 @@ export function MysteryMarqueeCard({
               <div className="absolute inset-0 rounded-2xl border-2 border-transparent group-hover:border-[#F0C56C]/80 group-hover:shadow-[inset_0_0_18px_rgba(240,197,108,0.3)] transition-all pointer-events-none" />
             )}
 
-            {/* Selected State Overlay: Franchise Logo + Status Badge */}
-            {card.status === 'SELECTED' && card.selectedByTeam && (
+            {/* Selected State Overlay: Lock / Assigned Badge + Optional Franchise Logo */}
+            {card.status === 'SELECTED' && (
               <>
                 <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
                   {isMySelection ? (
@@ -137,7 +143,7 @@ export function MysteryMarqueeCard({
                   ) : (
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#D99A27]/95 text-[#3B090D] border border-[#FFF7E6]/80 shadow-lg inline-flex items-center gap-1">
                       <Lock className="w-2.5 h-2.5" />
-                      <span>ALLOCATED</span>
+                      <span>{card.allocationMethod === 'AUTO_FILL' && !card.selectedByTeam ? 'ASSIGNED' : 'ALLOCATED'}</span>
                     </span>
                   )}
 
@@ -149,35 +155,43 @@ export function MysteryMarqueeCard({
                   )}
                 </div>
 
-                {/* Franchise Logo Overlay */}
-                <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
-                  <div className="px-2.5 py-2 rounded-2xl bg-[#1A0305]/92 border-2 border-[#F0C56C] shadow-[0_8px_24px_rgba(0,0,0,0.75)] backdrop-blur-xs flex items-center gap-2 max-w-full">
-                    {card.selectedByTeam.logoUrl ? (
-                      <img
-                        src={card.selectedByTeam.logoUrl}
-                        alt={teamName}
-                        className="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-lg bg-white/10 p-0.5 shrink-0"
-                      />
-                    ) : (
-                      <TeamShield
-                        abbreviation={teamAbbr}
-                        name={teamName}
-                        color={card.selectedByTeam.color}
-                        size="sm"
-                      />
-                    )}
-                    <div className="min-w-0 text-left">
-                      <p className="text-[10px] sm:text-[11px] font-black text-[#FFF7E6] uppercase tracking-tight truncate leading-tight">
-                        {teamName}
-                      </p>
-                      {card.selectionPosition ? (
-                        <span className="text-[9px] font-mono font-black text-[#F0C56C] uppercase block">
-                          Pick #{card.selectionPosition}
-                        </span>
-                      ) : null}
+                {/* Franchise Logo Overlay (shown when selectedByTeam is revealed/public) */}
+                {card.selectedByTeam ? (
+                  <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
+                    <div className="px-2.5 py-2 rounded-2xl bg-[#1A0305]/92 border-2 border-[#F0C56C] shadow-[0_8px_24px_rgba(0,0,0,0.75)] backdrop-blur-xs flex items-center gap-2 max-w-full">
+                      {card.selectedByTeam.logoUrl ? (
+                        <img
+                          src={card.selectedByTeam.logoUrl}
+                          alt={teamName}
+                          className="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-lg bg-white/10 p-0.5 shrink-0"
+                        />
+                      ) : (
+                        <TeamShield
+                          abbreviation={teamAbbr}
+                          name={teamName}
+                          color={card.selectedByTeam.color}
+                          size="sm"
+                        />
+                      )}
+                      <div className="min-w-0 text-left">
+                        <p className="text-[10px] sm:text-[11px] font-black text-[#FFF7E6] uppercase tracking-tight truncate leading-tight">
+                          {teamName}
+                        </p>
+                        {card.selectionPosition ? (
+                          <span className="text-[9px] font-mono font-black text-[#F0C56C] uppercase block">
+                            Pick #{card.selectionPosition}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
+                    <div className="px-3 py-1.5 rounded-xl bg-[#1A0305]/90 border border-[#F0C56C]/70 text-[#F0C56C] text-[10px] font-black uppercase tracking-wider">
+                      Identity Sealed
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -338,7 +352,7 @@ export function MysteryMarqueeCard({
                       className="font-serif font-black text-[#F9E9B8] tabular-nums leading-none drop-shadow-[0_2px_4px_rgba(45,6,6,0.85)] whitespace-nowrap"
                       style={{
                         fontSize:
-                          allocationFee > 0
+                          effectiveFee > 0
                             ? 'clamp(10px, 6.2cqi, 40px)'
                             : 'clamp(8px, 4.0cqi, 24px)'
                       }}

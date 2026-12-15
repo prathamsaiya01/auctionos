@@ -42,6 +42,8 @@ export interface MarqueeLiveStageFullscreenProps {
   onHostUndoSelection?: () => void;
   onHostResetDraft?: () => void;
   onHostTriggerReveal?: () => void;
+  onHostFinalizeDraft?: () => void;
+  onOwnerSelectCard?: (card: MarqueeDraftCardDto) => Promise<void> | void;
   onHostOpenManualAllocate?: () => void;
   onExit?: () => void;
   exitLabel?: string;
@@ -62,6 +64,8 @@ export function MarqueeLiveStageFullscreen({
   onHostUndoSelection,
   onHostResetDraft,
   onHostTriggerReveal,
+  onHostFinalizeDraft,
+  onOwnerSelectCard,
   onHostOpenManualAllocate,
   onExit,
   exitLabel = 'Exit Full-Screen Stage'
@@ -102,6 +106,12 @@ export function MarqueeLiveStageFullscreen({
       onHostAssignCard
   );
 
+  const ownerCanSelectCard = Boolean(
+    !isHost && isMyFranchiseTurn && onOwnerSelectCard
+  );
+
+  const canPickCard = hostCanAssignCard || ownerCanSelectCard;
+
   const totalCards = draft.cards.length;
   const gridColsClass =
     totalCards <= 5
@@ -109,13 +119,17 @@ export function MarqueeLiveStageFullscreen({
       : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5';
 
   const handleConfirmCard = async () => {
-    if (!confirmCard || !onHostAssignCard) return;
+    if (!confirmCard) return;
     setConfirmError(null);
     try {
-      await onHostAssignCard(confirmCard);
+      if (hostCanAssignCard && onHostAssignCard) {
+        await onHostAssignCard(confirmCard);
+      } else if (ownerCanSelectCard && onOwnerSelectCard) {
+        await onOwnerSelectCard(confirmCard);
+      }
       setConfirmCard(null);
     } catch (err: any) {
-      setConfirmError(err?.message || 'Unable to assign mystery card.');
+      setConfirmError(err?.message || 'Unable to lock mystery card.');
     }
   };
 
@@ -266,6 +280,18 @@ export function MarqueeLiveStageFullscreen({
               </Button>
             )}
 
+            {isHost && draft.status === 'REVEALED' && !draft.isFinalized && onHostFinalizeDraft && (
+              <Button
+                variant="emerald"
+                size="sm"
+                onClick={onHostFinalizeDraft}
+                isLoading={hostActionBusy === 'finalize'}
+                icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+              >
+                Finalize Allocations
+              </Button>
+            )}
+
             {onExit && (
               <button
                 type="button"
@@ -305,17 +331,21 @@ export function MarqueeLiveStageFullscreen({
             </div>
             <div className="min-w-0">
               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#F0C56C] block">
-                {draft.isRevealed
-                  ? 'SIMULTANEOUS GRAND REVEAL COMPLETE'
-                  : draft.status === 'READY_FOR_REVEAL'
-                    ? 'ALL FRANCHISES LOCKED • PREPARING GRAND REVEAL'
-                    : hostCanAssignCard
-                      ? 'HOST TURN CONTROL • SELECT HIDDEN CARD'
-                      : isMyFranchiseTurn
-                        ? 'YOUR FRANCHISE TURN • WAITING FOR HOST ASSIGNMENT'
-                        : draft.status === 'SELECTION_IN_PROGRESS'
-                          ? 'CURRENTLY SELECTING • WAITING FOR HOST'
-                          : draft.status.replace(/_/g, ' ')}
+                {draft.isFinalized
+                  ? 'GRAND REVEAL & FINALIZATION COMPLETE'
+                  : draft.isRevealed
+                    ? 'SIMULTANEOUS GRAND REVEAL COMPLETE • AWAITING FINALIZATION'
+                    : draft.status === 'READY_FOR_REVEAL'
+                      ? 'ALL FRANCHISES LOCKED • PREPARING GRAND REVEAL'
+                      : hostCanAssignCard
+                        ? 'HOST TURN CONTROL • SELECT HIDDEN CARD'
+                        : ownerCanSelectCard
+                          ? 'YOUR FRANCHISE TURN • SELECT MYSTERY CARD NOW'
+                          : isMyFranchiseTurn
+                            ? 'YOUR FRANCHISE TURN • LOCK YOUR CARD'
+                            : draft.status === 'SELECTION_IN_PROGRESS'
+                              ? 'CURRENTLY SELECTING • LIVE TURN'
+                              : draft.status.replace(/_/g, ' ')}
               </span>
 
               {draft.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam ? (
@@ -323,23 +353,27 @@ export function MarqueeLiveStageFullscreen({
                   <span className="text-base sm:text-xl font-black font-display uppercase text-[#FFF7E6] truncate">
                     Position #{draft.currentTurnPosition} — {draft.currentTurnTeam.name}
                   </span>
-                  {hostCanAssignCard ? (
+                  {canPickCard ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#F0C56C] text-[#3B090D] text-[10px] font-black uppercase animate-pulse">
-                      Click Any Available Card to Assign
+                      {hostCanAssignCard
+                        ? 'Click Any Available Card to Assign'
+                        : 'Click Any Available Card to Lock Your Pick'}
                     </span>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#1A0305]/85 border border-[#F0C56C]/60 text-[#F0C56C] text-[10px] font-black uppercase">
-                      Waiting for Host...
+                      Selecting Card...
                     </span>
                   )}
                 </div>
               ) : (
                 <p className="text-sm sm:text-base font-black text-[#FFF7E6] uppercase font-display">
-                  {draft.isRevealed
-                    ? `All ${draft.allocations.length} ${draft.categoryLabel} Marquee Players Allocated to Squads`
-                    : draft.status === 'READY_FOR_REVEAL'
-                      ? 'Waiting for the Host to trigger the Grand Reveal Ceremony'
-                      : `${draft.selectedCount} of ${draft.totalCards} Mystery Cards Selected`}
+                  {draft.isFinalized
+                    ? `All ${draft.allocations.length} ${draft.categoryLabel} Marquee Players Finalized to Squads`
+                    : draft.isRevealed
+                      ? `All ${draft.cards.length} ${draft.categoryLabel} Mystery Cards Revealed (Confirm Finalize to Commit Purses)`
+                      : draft.status === 'READY_FOR_REVEAL'
+                        ? 'Waiting for the Host to trigger the Grand Reveal Ceremony'
+                        : `${draft.selectedCount} of ${draft.totalCards} Mystery Cards Selected`}
                 </p>
               )}
             </div>
@@ -458,11 +492,34 @@ export function MarqueeLiveStageFullscreen({
                 </h2>
               </div>
               <span className="text-[11px] font-bold text-[#F4D79D]">
-                {draft.isRevealed
+                {draft.isFinalized
                   ? 'All players revealed & allocated to franchise squads'
-                  : 'Original mystery artwork preserved — player identities hidden'}
+                  : draft.isRevealed
+                    ? 'Cards revealed — awaiting final host commit to franchise purses'
+                    : 'Original mystery artwork preserved — player identities hidden'}
               </span>
             </div>
+
+            {draft.directAllocations && draft.directAllocations.length > 0 && (
+              <div className="p-3 rounded-2xl bg-[#1A0305]/85 border border-[#D99A27] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-[#F0C56C] block">
+                    Confirmed Direct Marquee Allocation (Excluded from Hidden Cards)
+                  </span>
+                  {draft.directAllocations.map((d) => (
+                    <p key={d.id} className="text-xs font-black text-[#FFF7E6]">
+                      {d.player?.fullName || 'Marquee Player'} →{' '}
+                      <span className="text-emerald-300">
+                        {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                      </span>{' '}
+                      <span className="font-mono text-[#F0C56C]">
+                        (₹{d.allocationFee.toLocaleString()})
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className={`grid ${gridColsClass} gap-3 sm:gap-4 justify-items-center`}>
               {draft.cards.map((card) => {
@@ -477,11 +534,11 @@ export function MarqueeLiveStageFullscreen({
                     assets={assets}
                     allocationFee={draft.allocationFee}
                     showManualBadge={isHost}
-                    canSelect={hostCanAssignCard && card.status === 'AVAILABLE'}
+                    canSelect={canPickCard && card.status === 'AVAILABLE'}
                     isMySelection={isMine}
                     isSelectingBusy={selectingBusy}
                     onSelectCard={(c) => {
-                      if (!hostCanAssignCard) return;
+                      if (!canPickCard) return;
                       setConfirmError(null);
                       setConfirmCard(c);
                     }}
@@ -493,17 +550,18 @@ export function MarqueeLiveStageFullscreen({
         </div>
       </div>
 
-      {/* Confirmation Dialog for Host Card Assignment from Full-Screen Stage */}
+      {/* Confirmation Dialog for Host / Active Owner Card Assignment from Full-Screen Stage */}
       <Modal
-        isOpen={Boolean(confirmCard && isHost && draft.currentTurnTeam)}
+        isOpen={Boolean(confirmCard && canPickCard && draft.currentTurnTeam)}
         onClose={() => setConfirmCard(null)}
-        title="Confirm Marquee Card Assignment"
+        title={isHost ? 'Confirm Marquee Card Assignment' : 'Confirm Your Mystery Card Selection'}
       >
         {confirmCard && draft.currentTurnTeam && (
           <div className="space-y-4 text-[#452016]">
             <p className="text-sm font-black text-[#781B20]">
-              Assign this Marquee Card (Card #{String(confirmCard.cardNumber).padStart(2, '0')}) to{' '}
-              {draft.currentTurnTeam.name}?
+              {isHost
+                ? `Assign this Marquee Card (Card #${String(confirmCard.cardNumber).padStart(2, '0')}) to ${draft.currentTurnTeam.name}?`
+                : `Lock Mystery Card #${String(confirmCard.cardNumber).padStart(2, '0')} for ${draft.currentTurnTeam.name}?`}
             </p>
             <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
               <p>• Card #{String(confirmCard.cardNumber).padStart(2, '0')} will immediately lock with {draft.currentTurnTeam.name}&apos;s logo.</p>
@@ -527,7 +585,7 @@ export function MarqueeLiveStageFullscreen({
                 isLoading={selectingBusy}
                 icon={<CheckCircle2 className="w-4 h-4" />}
               >
-                Assign Card to {draft.currentTurnTeam.name}
+                {isHost ? `Assign Card to ${draft.currentTurnTeam.name}` : 'Lock My Card'}
               </Button>
             </div>
           </div>

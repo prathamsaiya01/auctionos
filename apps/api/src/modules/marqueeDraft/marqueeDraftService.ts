@@ -19,6 +19,9 @@ import {
   normalizeMarqueeCategoryKey,
   resolveMarqueeContext
 } from './marqueeDraftCategoryHelper';
+import {
+  resolveApprovedMarqueePool
+} from './marqueeRosterHelper';
 
 const PUBSUB_MARQUEE_CHANNEL = 'auctionos:marquee:broadcast';
 const INSTANCE_ID = crypto.randomUUID();
@@ -123,11 +126,35 @@ export class MarqueeDraftService {
                 playerCategory: true,
                 city: true,
                 basePrice: true,
+                marqueePrice: true,
                 allocationStatus: true
               }
             }
           },
           orderBy: { cardNumber: 'asc' }
+        },
+        directAllocations: {
+          include: {
+            team: {
+              select: { id: true, name: true, abbreviation: true, logoUrl: true, color: true }
+            },
+            player: {
+              select: {
+                id: true,
+                playerNumber: true,
+                fullName: true,
+                displayName: true,
+                photoUrl: true,
+                role: true,
+                playerCategory: true,
+                city: true,
+                basePrice: true,
+                marqueePrice: true,
+                allocationStatus: true
+              }
+            }
+          },
+          orderBy: { createdAt: 'asc' }
         },
         selectionOrders: {
           include: {
@@ -152,6 +179,7 @@ export class MarqueeDraftService {
                 playerCategory: true,
                 city: true,
                 basePrice: true,
+                marqueePrice: true,
                 allocationStatus: true
               }
             }
@@ -162,17 +190,44 @@ export class MarqueeDraftService {
     });
   }
 
+  private static computeAllocationStageLabel(params: {
+    isRevealed: boolean;
+    status: string;
+    totalCards: number;
+    allocatedCount: number;
+  }) {
+    if (params.isRevealed || params.status === 'REVEALED' || params.status === 'COMPLETED') {
+      return 'Revealed' as const;
+    }
+    if (params.status === 'READY_FOR_REVEAL' || params.status === 'REVEAL_IN_PROGRESS') {
+      return 'Ready for Grand Reveal' as const;
+    }
+    if (params.totalCards > 0 && params.allocatedCount >= params.totalCards) {
+      return 'Allocation Complete' as const;
+    }
+    if (
+      params.allocatedCount > 0 ||
+      params.status === 'SELECTION_IN_PROGRESS' ||
+      params.status === 'ORDER_DRAWN' ||
+      params.status === 'CONFIGURATION_LOCKED'
+    ) {
+      return 'Allocating Players' as const;
+    }
+    return 'Waiting for Allocation' as const;
+  }
+
   /**
-   * Strictly sanitizes snapshot based on viewer role and reveal status.
-   * CRITICAL SECURITY INVARIANT: Owners & spectators NEVER receive playerId or player before REVEALED/COMPLETED.
+   * Role-separated response DTOs for Host, Franchise Owner, Spectator, and Authorized Reveal.
+   * CRITICAL SECURITY INVARIANT: Hidden playerId, player object, marqueeFee, and assignment order
+   * are NEVER returned to Host, Owner, or Spectator before status reaches REVEALED/COMPLETED.
    */
   static async buildSnapshot(
     tournamentId: string,
     categoryKey: string,
-    viewerRole: 'HOST' | 'OWNER' | 'SPECTATOR'
+    viewerRole: 'HOST' | 'OWNER' | 'SPECTATOR' | 'REVEAL'
   ): Promise<MarqueeDraftSnapshotDto> {
     const normalizedKey = normalizeMarqueeCategoryKey(categoryKey);
-    const [tournament, allTeams, draft] = await Promise.all([
+    const [tournament, allTeams, draft, rosterPool] = await Promise.all([
       prisma.tournament.findUnique({
         where: { id: tournamentId },
         select: { id: true, name: true }
@@ -184,7 +239,12 @@ export class MarqueeDraftService {
       }),
       MarqueeDraftService.loadDraftFull({
         tournamentId_categoryKey: { tournamentId, categoryKey: normalizedKey }
-      })
+      }),
+      resolveApprovedMarqueePool(prisma, {
+        tournamentId,
+        categoryKey: normalizedKey,
+        excludeAllocated: true
+      }).catch(() => null)
     ]);
 
     if (!tournament) {
@@ -194,7 +254,44 @@ export class MarqueeDraftService {
     const teamMap = new Map<string, MarqueeTeamRef>(allTeams.map((t) => [t.id, t]));
 
     if (!draft) {
-      const participatingTeams = allTeams;
+      const rosterDirects = (rosterPool?.directAllocations || []).map((d, idx) => {
+        const matchedTeam = d.directTargetTeamName
+          ? allTeams.find(
+              (tm) => tm.name.trim().toLowerCase() === d.directTargetTeamName!.trim().toLowerCase()
+            ) || null
+          : null;
+        return {
+          id: `roster-direct-${idx + 1}`,
+          teamId: matchedTeam?.id || null,
+          team: matchedTeam,
+          targetTeamName: d.directTargetTeamName || matchedTeam?.name || null,
+          playerId: d.playerId,
+          player: {
+            id: d.playerId,
+            playerNumber: d.playerNumber,
+            fullName: d.fullName,
+            displayName: null,
+            photoUrl: null,
+            role: 'ALL_ROUNDER',
+            playerCategory: normalizedKey,
+            city: null,
+            basePrice: 2000,
+            marqueePrice: d.marqueePrice,
+            allocationStatus: 'AVAILABLE'
+          },
+          allocationFee: d.marqueePrice,
+          reason: 'Confirmed direct marquee allocation',
+          isLinkedTeam: Boolean(matchedTeam?.id)
+        };
+      });
+
+      const directTeamIds = new Set(rosterDirects.map((d) => d.teamId).filter(Boolean) as string[]);
+      const participatingTeams = allTeams.filter((t) => !directTeamIds.has(t.id));
+      const requiredHiddenCount =
+        rosterPool?.strictRosterEnforced
+          ? rosterPool.hiddenPoolPlayers.length
+          : participatingTeams.length;
+
       return {
         id: null,
         tournamentId,
@@ -202,8 +299,13 @@ export class MarqueeDraftService {
         categoryKey: normalizedKey,
         categoryLabel: getCategoryLabel(normalizedKey),
         status: 'NOT_CONFIGURED',
+        selectionMode: 'HIDDEN_CARDS',
+        requiredTotalFranchises:
+          normalizedKey === 'MEN' ? 10 : normalizedKey === 'WOMEN' ? 6 : normalizedKey === 'LEGENDS' ? 3 : null,
         version: 1,
+        viewerRole,
         isRevealed: false,
+        isFinalized: false,
         isPublicVisible: false,
         allocationFee: 0,
         cardBackImageUrl: null,
@@ -211,10 +313,26 @@ export class MarqueeDraftService {
         ceremonyBgImageUrl: null,
         participatingTeamIds: participatingTeams.map((t) => t.id),
         participatingTeams,
-        totalFranchises: participatingTeams.length,
-        totalCards: 0,
+        totalFranchises: participatingTeams.length + rosterDirects.length,
+        totalCards: requiredHiddenCount,
+        allocatedCount: 0,
+        requiredHiddenCount,
         selectedCount: 0,
-        remainingCount: 0,
+        remainingCount: requiredHiddenCount,
+        blindPool:
+          viewerRole === 'HOST'
+            ? {
+                categoryKey: normalizedKey,
+                strictRosterEnforced: Boolean(rosterPool?.strictRosterEnforced),
+                eligiblePoolCount: rosterPool?.hiddenPoolPlayers.length ?? 0,
+                requiredHiddenCount,
+                allocatedHiddenCount: 0,
+                unassignedHiddenCount: requiredHiddenCount,
+                directAllocationCount: rosterDirects.length,
+                isAllocationComplete: false,
+                allocationStageLabel: 'Waiting for Allocation'
+              }
+            : null,
         currentTurnPosition: null,
         currentTurnTeamId: null,
         currentTurnTeam: null,
@@ -222,62 +340,155 @@ export class MarqueeDraftService {
         orderDrawnAt: null,
         selectionStartedAt: null,
         revealedAt: null,
+        revealedById: null,
+        finalizedAt: null,
+        finalizedById: null,
         completedAt: null,
-        cards: [],
+        cards: Array.from({ length: requiredHiddenCount }, (_, idx) => ({
+          id: `unallocated-card-${idx + 1}`,
+          cardNumber: idx + 1,
+          status: 'AVAILABLE' as const,
+          isAllocated: false,
+          isMasked: true,
+          marqueeFee: null,
+          selectedByTeamId: null,
+          selectedByTeam: null,
+          selectionPosition: null,
+          allocationMethod: 'AUTO_FILL',
+          allocatedByUserId: null,
+          allocationReason: null,
+          selectedAt: null,
+          revealedAt: null,
+          playerId: null,
+          player: null
+        })),
+        directAllocations: viewerRole === 'HOST' ? rosterDirects : [],
         selectionOrder: [],
         allocations: []
       };
     }
 
     const isRevealed = draft.status === 'REVEALED' || draft.status === 'COMPLETED';
-    const canSeePrivatePlayers = viewerRole === 'HOST' || isRevealed;
+    const isFinalized = draft.status === 'COMPLETED' || Boolean(draft.finalizedAt);
+    // CRITICAL SECURITY RULE: Neither Host, Owner, nor Spectator ever sees hidden player mappings pre-reveal.
+    const canSeePrivatePlayers = isRevealed;
+    const effectiveRole: 'HOST' | 'OWNER' | 'SPECTATOR' | 'REVEAL' = isRevealed ? 'REVEAL' : viewerRole;
 
     const configuredIds = Array.isArray(draft.participatingTeamIds)
       ? (draft.participatingTeamIds as string[])
-      : allTeams.map((t) => t.id);
+      : [];
 
-    const participatingTeams: MarqueeTeamRef[] = configuredIds
-      .map((id) => teamMap.get(id))
-      .filter((t): t is MarqueeTeamRef => Boolean(t));
+    const directAllocations = (draft.directAllocations || []).map((d) => {
+      const resolvedTeam =
+        d.team ||
+        (d.targetTeamName
+          ? allTeams.find((t) => t.name.trim().toLowerCase() === d.targetTeamName!.trim().toLowerCase()) || null
+          : null);
+      const resolvedFee = Number(d.allocationFee ?? d.player.marqueePrice ?? draft.allocationFee);
 
-    const cards: MarqueeDraftCardDto[] = draft.cards.map((c) => ({
-      id: c.id,
-      cardNumber: c.cardNumber,
-      status: c.status as any,
-      selectedByTeamId: c.selectedByTeamId || null,
-      selectedByTeam: c.selectedByTeam || null,
-      selectionPosition: c.selectionPosition ?? null,
-      allocationMethod: (c as any).allocationMethod || 'OWNER',
-      allocatedByUserId: viewerRole === 'HOST' ? (c as any).allocatedByUserId || null : null,
-      allocationReason: viewerRole === 'HOST' ? (c as any).allocationReason || null : null,
-      selectedAt: c.selectedAt ? c.selectedAt.toISOString() : null,
-      revealedAt: c.revealedAt ? c.revealedAt.toISOString() : null,
-      playerId: canSeePrivatePlayers ? c.playerId || null : null,
-      player:
-        canSeePrivatePlayers && c.player
+      return {
+        id: d.id,
+        teamId: resolvedTeam?.id || d.teamId || null,
+        team: resolvedTeam,
+        targetTeamName: d.targetTeamName || resolvedTeam?.name || null,
+        playerId: d.playerId,
+        player: d.player
           ? {
-              id: c.player.id,
-              playerNumber: c.player.playerNumber,
-              fullName: c.player.fullName,
-              displayName: c.player.displayName,
-              photoUrl: c.player.photoUrl,
-              role: c.player.role,
-              playerCategory: c.player.playerCategory,
-              city: c.player.city,
-              basePrice: Number(c.player.basePrice),
-              allocationStatus: c.player.allocationStatus
+              id: d.player.id,
+              playerNumber: d.player.playerNumber,
+              fullName: d.player.fullName,
+              displayName: d.player.displayName,
+              photoUrl: d.player.photoUrl,
+              role: d.player.role,
+              playerCategory: d.player.playerCategory,
+              city: d.player.city,
+              basePrice: Number(d.player.basePrice),
+              marqueePrice:
+                d.player.marqueePrice !== null && d.player.marqueePrice !== undefined
+                  ? Number(d.player.marqueePrice)
+                  : resolvedFee,
+              allocationStatus: d.player.allocationStatus
             }
-          : null
-    }));
+          : null,
+        allocationFee: resolvedFee,
+        reason: viewerRole === 'HOST' || isRevealed ? d.reason || null : null,
+        isLinkedTeam: Boolean(resolvedTeam?.id || d.teamId)
+      };
+    });
+
+    const directTeamIds = new Set(directAllocations.map((d) => d.teamId).filter(Boolean) as string[]);
+    const participatingTeams: MarqueeTeamRef[] = (
+      configuredIds.length > 0
+        ? configuredIds.map((id) => teamMap.get(id)).filter((t): t is MarqueeTeamRef => Boolean(t))
+        : allTeams
+    ).filter((t) => !directTeamIds.has(t.id));
+
+    const cards: MarqueeDraftCardDto[] = draft.cards.map((c) => {
+      const resolvedCardFee =
+        c.marqueeFee !== null && c.marqueeFee !== undefined
+          ? Number(c.marqueeFee)
+          : c.player?.marqueePrice !== null && c.player?.marqueePrice !== undefined
+            ? Number(c.player.marqueePrice)
+            : Number(draft.allocationFee);
+      const isAllocated = Boolean(c.playerId || c.status !== 'AVAILABLE');
+      const isBlindMaskedTeam = !isRevealed && (viewerRole === 'HOST' || (c as any).allocationMethod === 'AUTO_FILL');
+
+      return {
+        id: c.id,
+        cardNumber: c.cardNumber,
+        status: c.status as any,
+        isAllocated,
+        isMasked: !canSeePrivatePlayers,
+        marqueeFee: canSeePrivatePlayers ? resolvedCardFee : null,
+        selectedByTeamId: isBlindMaskedTeam ? null : c.selectedByTeamId || null,
+        selectedByTeam: isBlindMaskedTeam ? null : c.selectedByTeam || null,
+        selectionPosition: !isRevealed && viewerRole === 'HOST' ? null : c.selectionPosition ?? null,
+        allocationMethod: (c as any).allocationMethod || 'OWNER',
+        allocatedByUserId: viewerRole === 'HOST' || isRevealed ? (c as any).allocatedByUserId || null : null,
+        allocationReason: viewerRole === 'HOST' || isRevealed ? (c as any).allocationReason || null : null,
+        selectedAt: c.selectedAt ? c.selectedAt.toISOString() : null,
+        revealedAt: c.revealedAt ? c.revealedAt.toISOString() : null,
+        playerId: canSeePrivatePlayers ? c.playerId || null : null,
+        player:
+          canSeePrivatePlayers && c.player
+            ? {
+                id: c.player.id,
+                playerNumber: c.player.playerNumber,
+                fullName: c.player.fullName,
+                displayName: c.player.displayName,
+                photoUrl: c.player.photoUrl,
+                role: c.player.role,
+                playerCategory: c.player.playerCategory,
+                city: c.player.city,
+                basePrice: Number(c.player.basePrice),
+                marqueePrice:
+                  c.player.marqueePrice !== null && c.player.marqueePrice !== undefined
+                    ? Number(c.player.marqueePrice)
+                    : resolvedCardFee,
+                allocationStatus: c.player.allocationStatus
+              }
+            : null
+      };
+    });
 
     const selectedCount = cards.filter((c) => c.status !== 'AVAILABLE').length;
+    const allocatedCount = cards.filter((c) => Boolean(c.isAllocated)).length;
     const totalCards = cards.length;
+    const allocationStageLabel = MarqueeDraftService.computeAllocationStageLabel({
+      isRevealed,
+      status: draft.status,
+      totalCards,
+      allocatedCount
+    });
 
-    const allocations = canSeePrivatePlayers
-      ? draft.allocations.map((a) => ({
+    let allocations: any[] = [];
+    if (canSeePrivatePlayers) {
+      if (draft.allocations.length > 0) {
+        allocations = draft.allocations.map((a) => ({
           id: a.id,
-          cardId: a.cardId,
+          cardId: a.cardId || null,
           cardNumber: a.card?.cardNumber ?? null,
+          isDirectAllocation: Boolean(a.isDirectAllocation),
           teamId: a.teamId,
           team: a.team,
           playerId: a.playerId,
@@ -291,6 +502,10 @@ export class MarqueeDraftService {
             playerCategory: a.player.playerCategory,
             city: a.player.city,
             basePrice: Number(a.player.basePrice),
+            marqueePrice:
+              a.player.marqueePrice !== null && a.player.marqueePrice !== undefined
+                ? Number(a.player.marqueePrice)
+                : Number(a.allocationFee),
             allocationStatus: a.player.allocationStatus
           },
           selectionPosition: a.selectionPosition ?? null,
@@ -305,8 +520,76 @@ export class MarqueeDraftService {
           allocatedAt: a.allocatedAt.toISOString(),
           correctedAt: a.correctedAt ? a.correctedAt.toISOString() : null,
           correctionReason: a.correctionReason || null
-        }))
-      : [];
+        }));
+      } else if (isRevealed) {
+        // Revealed (Stage A) preview before Stage B Finalize commits MarqueeAllocation/Purchase rows
+        const cardPreviews = cards
+          .filter((c) => c.status === 'REVEALED' && c.selectedByTeam && c.player)
+          .map((c) => ({
+            id: `preview-card-${c.id}`,
+            cardId: c.id,
+            cardNumber: c.cardNumber,
+            isDirectAllocation: false,
+            teamId: c.selectedByTeam!.id,
+            team: c.selectedByTeam!,
+            playerId: c.player!.id,
+            player: c.player!,
+            selectionPosition: c.selectionPosition ?? null,
+            allocationFee: c.marqueeFee ?? Number(draft.allocationFee),
+            allocationMethod: c.allocationMethod || 'OWNER',
+            allocatedByUserId: viewerRole === 'HOST' ? c.allocatedByUserId || null : null,
+            allocationReason: viewerRole === 'HOST' ? c.allocationReason || null : null,
+            status: 'REVEALED_PENDING_FINALIZE',
+            purchaseId: null,
+            selectedAt: c.selectedAt || null,
+            revealedAt: c.revealedAt || null,
+            allocatedAt: draft.revealedAt ? draft.revealedAt.toISOString() : new Date().toISOString(),
+            correctedAt: null,
+            correctionReason: null
+          }));
+        const directPreviews = directAllocations
+          .filter((d) => d.team && d.player)
+          .map((d) => ({
+            id: `preview-direct-${d.id}`,
+            cardId: null,
+            cardNumber: null,
+            isDirectAllocation: true,
+            teamId: d.team!.id,
+            team: d.team!,
+            playerId: d.player!.id,
+            player: d.player!,
+            selectionPosition: null,
+            allocationFee: d.allocationFee,
+            allocationMethod: 'DIRECT',
+            allocatedByUserId: null,
+            allocationReason: d.reason || null,
+            status: 'REVEALED_PENDING_FINALIZE',
+            purchaseId: null,
+            selectedAt: null,
+            revealedAt: draft.revealedAt ? draft.revealedAt.toISOString() : null,
+            allocatedAt: draft.revealedAt ? draft.revealedAt.toISOString() : new Date().toISOString(),
+            correctedAt: null,
+            correctionReason: null
+          }));
+        allocations = [...directPreviews, ...cardPreviews];
+      }
+    }
+
+    const requiredHiddenCount = totalCards > 0 ? totalCards : participatingTeams.length;
+    const blindPool =
+      viewerRole === 'HOST' || isRevealed
+        ? {
+            categoryKey: draft.categoryKey,
+            strictRosterEnforced: Boolean(rosterPool?.strictRosterEnforced),
+            eligiblePoolCount: rosterPool?.hiddenPoolPlayers.length ?? 0,
+            requiredHiddenCount,
+            allocatedHiddenCount: allocatedCount,
+            unassignedHiddenCount: Math.max(0, requiredHiddenCount - allocatedCount),
+            directAllocationCount: directAllocations.length,
+            isAllocationComplete: requiredHiddenCount > 0 && allocatedCount >= requiredHiddenCount,
+            allocationStageLabel
+          }
+        : null;
 
     return {
       id: draft.id,
@@ -315,19 +598,26 @@ export class MarqueeDraftService {
       categoryKey: draft.categoryKey,
       categoryLabel: draft.categoryLabel,
       status: draft.status as any,
+      selectionMode: draft.selectionMode || 'HIDDEN_CARDS',
+      requiredTotalFranchises: draft.requiredTotalFranchises ?? null,
       version: draft.version,
+      viewerRole: effectiveRole,
       isRevealed,
+      isFinalized,
       isPublicVisible: draft.isPublicVisible,
       allocationFee: Number(draft.allocationFee),
       cardBackImageUrl: draft.cardBackImageUrl || null,
       cardFrontImageUrl: draft.cardFrontImageUrl || null,
       ceremonyBgImageUrl: draft.ceremonyBgImageUrl || null,
-      participatingTeamIds: configuredIds,
+      participatingTeamIds: participatingTeams.map((t) => t.id),
       participatingTeams,
-      totalFranchises: participatingTeams.length || draft.participatingTeamCount,
+      totalFranchises: participatingTeams.length + directAllocations.length,
       totalCards,
+      allocatedCount,
+      requiredHiddenCount,
       selectedCount,
       remainingCount: Math.max(0, totalCards - selectedCount),
+      blindPool,
       currentTurnPosition: draft.currentTurnPosition ?? null,
       currentTurnTeamId: draft.currentTurnTeamId ?? null,
       currentTurnTeam: draft.currentTurnTeam || null,
@@ -335,8 +625,12 @@ export class MarqueeDraftService {
       orderDrawnAt: draft.orderDrawnAt ? draft.orderDrawnAt.toISOString() : null,
       selectionStartedAt: draft.selectionStartedAt ? draft.selectionStartedAt.toISOString() : null,
       revealedAt: draft.revealedAt ? draft.revealedAt.toISOString() : null,
+      revealedById: isRevealed ? draft.revealedById || null : null,
+      finalizedAt: draft.finalizedAt ? draft.finalizedAt.toISOString() : null,
+      finalizedById: draft.finalizedById || null,
       completedAt: draft.completedAt ? draft.completedAt.toISOString() : null,
       cards,
+      directAllocations,
       selectionOrder: draft.selectionOrders.map((o) => ({
         id: o.id,
         teamId: o.teamId,
@@ -351,7 +645,8 @@ export class MarqueeDraftService {
   }
 
   /**
-   * Emits sanitized public/owner snapshot to Socket.IO & Redis pub/sub
+   * Emits sanitized public/owner/spectator snapshot to Socket.IO & Redis pub/sub.
+   * Always strips hidden player mappings before reveal.
    */
   static async broadcastPublicState(tournamentId: string, categoryKey: string) {
     const publicSnap = await MarqueeDraftService.buildSnapshot(tournamentId, categoryKey, 'OWNER');
@@ -363,15 +658,39 @@ export class MarqueeDraftService {
     return publicSnap;
   }
 
+  private static sanitizeAuditDetailsPreReveal(details: any): any {
+    if (!details || typeof details !== 'object') return details;
+    if (Array.isArray(details)) return details.map((v) => MarqueeDraftService.sanitizeAuditDetailsPreReveal(v));
+    const forbidden = new Set([
+      'playerId',
+      'playerIds',
+      'playerName',
+      'playerNames',
+      'originalPlayerId',
+      'originalPlayerName',
+      'updatedPlayerId',
+      'updatedPlayerName',
+      'allocations',
+      'shuffledPlayerIds'
+    ]);
+    const clean: Record<string, any> = {};
+    for (const [k, v] of Object.entries(details)) {
+      if (forbidden.has(k)) continue;
+      clean[k] = MarqueeDraftService.sanitizeAuditDetailsPreReveal(v);
+    }
+    return clean;
+  }
+
   /**
-   * HOST WORKSPACE: Includes private card-to-player mappings, eligible players, teams + purse balances, and audit logs.
+   * HOST WORKSPACE: Blind allocation studio state.
+   * NEVER exposes hidden card-to-player mappings, regular players, or pre-reveal marquee names/IDs.
    */
   static async getHostWorkspace(tournamentIdOrSlug: string, requestedCategory?: string | null) {
     const ctx = await resolveMarqueeContext(tournamentIdOrSlug, requestedCategory);
     const targetTournamentId = ctx.activeCategory.targetTournamentId;
     const categoryKey = ctx.activeCategory.categoryKey;
 
-    const [snapshot, tournamentMeta, teamsRaw, playersRaw, otherDraftCards] = await Promise.all([
+    const [snapshot, tournamentMeta, teamsRaw] = await Promise.all([
       MarqueeDraftService.buildSnapshot(targetTournamentId, categoryKey, 'HOST'),
       prisma.tournament.findUnique({
         where: { id: targetTournamentId },
@@ -409,24 +728,6 @@ export class MarqueeDraftService {
           }
         },
         orderBy: { name: 'asc' }
-      }),
-      prisma.player.findMany({
-        where: { tournamentId: targetTournamentId, isActive: true },
-        include: {
-          purchases: { where: { isReversed: false }, select: { id: true, teamId: true, acquisitionType: true } },
-          lots: { select: { id: true, status: true } }
-        },
-        orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
-      }),
-      prisma.marqueeDraftCard.findMany({
-        where: {
-          draft: {
-            tournamentId: targetTournamentId,
-            categoryKey: { not: categoryKey }
-          },
-          playerId: { not: null }
-        },
-        select: { playerId: true, draft: { select: { categoryKey: true, categoryLabel: true } } }
       })
     ]);
 
@@ -461,7 +762,9 @@ export class MarqueeDraftService {
         id: t.id,
         name: t.name,
         abbreviation: t.abbreviation,
+        ownerName: t.ownerName,
         logoUrl: t.logoUrl,
+        logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
         color: t.color,
         initialPurse: purse.totalKitty,
         availableBalance: purse.availableBalance,
@@ -477,44 +780,34 @@ export class MarqueeDraftService {
       };
     });
 
-    const reservedElsewhereMap = new Map<string, string>();
-    for (const c of otherDraftCards) {
-      if (c.playerId) {
-        reservedElsewhereMap.set(c.playerId, c.draft.categoryLabel);
-      }
+    // Only expose replacement approved marquee candidates AFTER reveal (never pre-reveal!)
+    let availableReplacementPlayers: Array<{
+      id: string;
+      playerNumber: number | null;
+      fullName: string;
+      marqueePrice: number;
+    }> = [];
+    if (snapshot.isRevealed) {
+      const postRevealPool = await resolveApprovedMarqueePool(prisma, {
+        tournamentId: targetTournamentId,
+        categoryKey,
+        existingDraftId: snapshot.id,
+        excludeAllocated: true
+      }).catch(() => null);
+      const assignedIds = new Set(
+        snapshot.allocations
+          .filter((a) => a.status !== 'CORRECTED_REVERSED')
+          .map((a) => a.playerId)
+      );
+      availableReplacementPlayers = (postRevealPool?.hiddenPoolPlayers || [])
+        .filter((p) => !assignedIds.has(p.playerId))
+        .map((p) => ({
+          id: p.playerId,
+          playerNumber: p.playerNumber,
+          fullName: p.fullName,
+          marqueePrice: p.marqueePrice
+        }));
     }
-
-    const players = playersRaw.map((p) => {
-      const hasActivePurchase = p.purchases.length > 0;
-      const hasActiveLot = p.lots.some((l) => l.status === LotStatus.ACTIVE);
-      const isAllocated = p.allocationStatus === 'MARQUEE_ALLOCATED' || hasActivePurchase;
-      const categoryCompatible = isPlayerCategoryCompatible(p.playerCategory, categoryKey);
-      const isMarqueeClassified = isPlayerMarqueeClassified(p);
-      const reservedInOtherCategory = reservedElsewhereMap.get(p.id) || null;
-
-      return {
-        id: p.id,
-        playerNumber: p.playerNumber,
-        fullName: p.fullName,
-        displayName: p.displayName,
-        photoUrl: p.photoUrl,
-        role: p.role,
-        playerCategory: p.playerCategory,
-        isMarquee: isMarqueeClassified,
-        marqueeCardNo: p.marqueeCardNo ?? null,
-        city: p.city,
-        basePrice: Number(p.basePrice),
-        allocationStatus: p.allocationStatus,
-        categoryCompatible,
-        reservedInOtherCategory,
-        isEligibleForDraft:
-          !isAllocated &&
-          !hasActiveLot &&
-          categoryCompatible &&
-          isMarqueeClassified &&
-          !reservedInOtherCategory
-      };
-    });
 
     const auditLogs = snapshot.id
       ? await prisma.marqueeDraftAuditLog.findMany({
@@ -530,12 +823,15 @@ export class MarqueeDraftService {
       currency: tournamentMeta?.currency || 'INR',
       draft: snapshot,
       teams,
-      players,
+      // Strict privacy invariant: NEVER expose tournament player list or hidden IDs before reveal
+      players: availableReplacementPlayers,
       auditLogs: auditLogs.map((l) => ({
         id: l.id,
         action: l.action,
         reason: l.reason,
-        details: l.details,
+        details: snapshot.isRevealed
+          ? l.details
+          : MarqueeDraftService.sanitizeAuditDetailsPreReveal(l.details),
         createdAt: l.createdAt.toISOString(),
         actor: l.actor
       }))
@@ -641,14 +937,23 @@ export class MarqueeDraftService {
   }
 
   /**
-   * HOST: Save draft setup & private player-to-card mappings (before lock).
+   * HOST: Save draft setup & private player-to-card mappings + direct allocations (before lock).
    */
   static async saveConfiguration(params: {
     tournamentId: string;
     categoryKey: string;
     actorId: string;
+    selectionMode?: 'HIDDEN_CARDS' | 'DIRECT_ONLY' | 'PENDING_CONFIRMATION';
+    requiredTotalFranchises?: number | null;
     participatingTeamIds: string[];
-    assignments: Array<{ cardNumber: number; playerId: string | null }>;
+    assignments: Array<{ cardNumber: number; playerId: string | null; marqueeFee?: number | null }>;
+    directAllocations?: Array<{
+      teamId?: string | null;
+      targetTeamName?: string | null;
+      playerId: string;
+      allocationFee?: number;
+      reason?: string | null;
+    }>;
     allocationFee?: number;
     cardBackImageUrl?: string | null;
     cardFrontImageUrl?: string | null;
@@ -660,17 +965,36 @@ export class MarqueeDraftService {
     const categoryKey = ctx.activeCategory.categoryKey;
     const categoryLabel = ctx.activeCategory.categoryLabel;
 
-    const uniqueTeamIds = Array.from(new Set(params.participatingTeamIds.filter(Boolean)));
-    if (uniqueTeamIds.length < 2) {
-      throw httpError(400, 'At least 2 participating franchises are required for a Marquee Draft.');
+    const uniqueTeamIds = Array.from(new Set((params.participatingTeamIds || []).filter(Boolean)));
+    if (uniqueTeamIds.length === 1) {
+      throw httpError(
+        400,
+        'At least 2 participating franchises are required for hidden card selection (or leave 0 franchises while configuring pending pools).'
+      );
     }
 
     const fee = Math.max(0, Math.round(Number(params.allocationFee || 0)));
+    const directInputs = params.directAllocations || [];
+    const directTeamIds = new Set(directInputs.map((d) => d.teamId).filter(Boolean) as string[]);
+    for (const tid of uniqueTeamIds) {
+      if (directTeamIds.has(tid)) {
+        throw httpError(400, 'A direct-allocated franchise cannot also participate in hidden card selection.');
+      }
+    }
 
-    // Verify all participating teams belong to targetTournamentId & have purse/squad capacity
-    const [teams, tournamentMeta] = await Promise.all([
+    const allInvolvedTeamIds = Array.from(new Set([...uniqueTeamIds, ...Array.from(directTeamIds)]));
+
+    const [teams, allTournamentTeams, tournamentMeta] = await Promise.all([
+      allInvolvedTeamIds.length > 0
+        ? prisma.team.findMany({
+            where: { id: { in: allInvolvedTeamIds }, tournamentId: targetTournamentId },
+            include: {
+              purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
+            }
+          })
+        : Promise.resolve([]),
       prisma.team.findMany({
-        where: { id: { in: uniqueTeamIds }, tournamentId: targetTournamentId },
+        where: { tournamentId: targetTournamentId },
         include: {
           purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
         }
@@ -688,42 +1012,30 @@ export class MarqueeDraftService {
       })
     ]);
 
-    if (teams.length !== uniqueTeamIds.length) {
-      throw httpError(400, 'One or more participating franchises do not belong to this tournament category.');
+    if (teams.length !== allInvolvedTeamIds.length) {
+      throw httpError(400, 'One or more franchises do not belong to this tournament category.');
     }
 
-    const primaryAuction = tournamentMeta?.auctions?.[0];
-    for (const t of teams) {
-      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(t.purchases);
-      const { maxSquadSize } = resolveTeamSquadLimits({
-        teamMinSquadSize: t.minSquadSize,
-        teamMaxSquadSize: t.maxSquadSize,
-        auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
-        auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
-        tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
-        tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit
-      });
-      if (playersPurchased >= maxSquadSize) {
-        throw httpError(400, `Franchise ${t.name} already has a full squad (${playersPurchased}/${maxSquadSize}).`);
-      }
-      const availableBalance = Number(t.initialPurse) - amountSpent;
-      if (fee > availableBalance) {
-        throw httpError(
-          400,
-          `Franchise ${t.name} has insufficient available balance (₹${availableBalance.toLocaleString()}) for ₹${fee.toLocaleString()} marquee fee.`
-        );
-      }
-    }
+    const rawAssignments = params.assignments || [];
+    const cardCount =
+      uniqueTeamIds.length > 0
+        ? uniqueTeamIds.length
+        : Math.max(rawAssignments.length, 0);
 
-    // Validate card assignments
-    const cardCount = uniqueTeamIds.length;
     const seenCardNumbers = new Set<number>();
     const seenPlayerIds = new Set<string>();
-    const normalizedAssignments: Array<{ cardNumber: number; playerId: string | null }> = [];
+    const normalizedAssignments: Array<{
+      cardNumber: number;
+      playerId: string | null;
+      marqueeFee: number | null;
+    }> = [];
 
-    for (const a of params.assignments || []) {
-      if (!Number.isInteger(a.cardNumber) || a.cardNumber < 1 || a.cardNumber > cardCount) {
-        throw httpError(400, `Invalid card number ${a.cardNumber}. Must be between 1 and ${cardCount}.`);
+    for (const a of rawAssignments) {
+      if (!Number.isInteger(a.cardNumber) || a.cardNumber < 1 || a.cardNumber > Math.max(cardCount, 1)) {
+        throw httpError(
+          400,
+          `Invalid card number ${a.cardNumber}. Must be between 1 and ${Math.max(cardCount, 1)}.`
+        );
       }
       if (seenCardNumbers.has(a.cardNumber)) {
         throw httpError(400, `Duplicate assignment for Mystery Card #${a.cardNumber}.`);
@@ -737,21 +1049,95 @@ export class MarqueeDraftService {
         }
         seenPlayerIds.add(pid);
       }
-      normalizedAssignments.push({ cardNumber: a.cardNumber, playerId: pid });
+      const explicitFee =
+        a.marqueeFee !== null && a.marqueeFee !== undefined
+          ? Math.max(0, Math.round(Number(a.marqueeFee)))
+          : null;
+      normalizedAssignments.push({ cardNumber: a.cardNumber, playerId: pid, marqueeFee: explicitFee });
     }
 
-    // Ensure every card 1..cardCount exists
     for (let num = 1; num <= cardCount; num++) {
       if (!seenCardNumbers.has(num)) {
-        normalizedAssignments.push({ cardNumber: num, playerId: null });
+        normalizedAssignments.push({ cardNumber: num, playerId: null, marqueeFee: null });
       }
     }
     normalizedAssignments.sort((a, b) => a.cardNumber - b.cardNumber);
 
-    // Validate every assigned playerId
-    const assignedPlayerIds = Array.from(seenPlayerIds);
+    // Validate direct allocations (excluded from hidden card pool)
+    const normalizedDirects: Array<{
+      teamId: string | null;
+      targetTeamName: string | null;
+      playerId: string;
+      allocationFee: number;
+      reason: string | null;
+    }> = [];
+    const directPlayerIds = new Set<string>();
+    for (const d of directInputs) {
+      const pid = String(d.playerId || '').trim();
+      if (!pid) throw httpError(400, 'Direct allocation requires a valid playerId.');
+      if (seenPlayerIds.has(pid)) {
+        throw httpError(400, 'Directly allocated marquee player cannot appear in hidden selection cards.');
+      }
+      if (directPlayerIds.has(pid)) {
+        throw httpError(400, 'Duplicate player in direct allocations.');
+      }
+      directPlayerIds.add(pid);
+
+      const cleanTargetName = d.targetTeamName ? d.targetTeamName.trim() : null;
+      let resolvedTeamId = d.teamId || null;
+      if (!resolvedTeamId && cleanTargetName) {
+        const matchedTeam = allTournamentTeams.find(
+          (tm) => tm.name.trim().toLowerCase() === cleanTargetName.toLowerCase()
+        );
+        if (matchedTeam) resolvedTeamId = matchedTeam.id;
+      }
+      if (resolvedTeamId && uniqueTeamIds.includes(resolvedTeamId)) {
+        throw httpError(400, 'A direct-allocated franchise cannot also participate in hidden card selection.');
+      }
+
+      normalizedDirects.push({
+        teamId: resolvedTeamId,
+        targetTeamName: cleanTargetName,
+        playerId: pid,
+        allocationFee: Math.max(0, Math.round(Number(d.allocationFee ?? fee))),
+        reason: d.reason ? d.reason.trim() : null
+      });
+    }
+
+    const assignedPlayerIds = Array.from(new Set([...Array.from(seenPlayerIds), ...Array.from(directPlayerIds)]));
+    const maxHiddenFee = normalizedAssignments.reduce(
+      (max, a) => Math.max(max, a.marqueeFee ?? fee),
+      fee
+    );
+
+    const primaryAuction = tournamentMeta?.auctions?.[0];
+    for (const t of allTournamentTeams.filter((tm) => allInvolvedTeamIds.includes(tm.id))) {
+      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(t.purchases);
+      const { maxSquadSize } = resolveTeamSquadLimits({
+        teamMinSquadSize: t.minSquadSize,
+        teamMaxSquadSize: t.maxSquadSize,
+        auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+        auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+        tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
+        tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit
+      });
+      if (playersPurchased >= maxSquadSize) {
+        throw httpError(400, `Franchise ${t.name} already has a full squad (${playersPurchased}/${maxSquadSize}).`);
+      }
+      const directItem = normalizedDirects.find((d) => d.teamId === t.id);
+      const requiredBalance = directItem ? directItem.allocationFee : maxHiddenFee;
+      const availableBalance = Number(t.initialPurse) - amountSpent;
+      if (requiredBalance > availableBalance) {
+        throw httpError(
+          400,
+          `Franchise ${t.name} has insufficient available balance (₹${availableBalance.toLocaleString()}) for ₹${requiredBalance.toLocaleString()} marquee price.`
+        );
+      }
+    }
+
+    const playerFeesMap = new Map<string, number>();
     if (assignedPlayerIds.length > 0) {
-      const [dbPlayers, conflictingOtherDraftCards] = await Promise.all([
+      const [dbPlayers, conflictingOtherDraftCards, conflictingOtherDirects] = await Promise.all([
         prisma.player.findMany({
           where: { id: { in: assignedPlayerIds }, tournamentId: targetTournamentId, isActive: true },
           include: {
@@ -768,8 +1154,24 @@ export class MarqueeDraftService {
             }
           },
           select: { playerId: true, draft: { select: { categoryLabel: true } } }
+        }),
+        prisma.marqueeDirectAllocation.findMany({
+          where: {
+            playerId: { in: assignedPlayerIds },
+            draft: {
+              tournamentId: targetTournamentId,
+              categoryKey: { not: categoryKey }
+            }
+          },
+          select: { playerId: true, draft: { select: { categoryLabel: true } } }
         })
       ]);
+
+      const rosterCheck = await resolveApprovedMarqueePool(prisma, {
+        tournamentId: targetTournamentId,
+        categoryKey,
+        excludeAllocated: false
+      });
 
       const playerMap = new Map(dbPlayers.map((p) => [p.id, p]));
       for (const pid of assignedPlayerIds) {
@@ -777,28 +1179,53 @@ export class MarqueeDraftService {
         if (!p) {
           throw httpError(400, 'Assigned player does not belong to this tournament or is inactive.');
         }
+        if (rosterCheck.strictRosterEnforced) {
+          if (!rosterCheck.allApprovedPlayerIds.has(pid)) {
+            throw httpError(
+              400,
+              `Selected player is not on the approved ${categoryLabel} marquee roster.`
+            );
+          }
+          if (
+            seenPlayerIds.has(pid) &&
+            rosterCheck.directAllocations.some((d) => d.playerId === pid)
+          ) {
+            throw httpError(
+              400,
+              'Directly allocated marquee player cannot be placed in the random hidden card pool.'
+            );
+          }
+        } else if (!isPlayerMarqueeClassified(p)) {
+          throw httpError(
+            400,
+            'Selected player is classified as REGULAR. Only approved MARQUEE players can be assigned.'
+          );
+        }
         if (p.allocationStatus === 'MARQUEE_ALLOCATED' || p.purchases.length > 0) {
-          throw httpError(400, `Player ${p.fullName} is already allocated or sold.`);
+          throw httpError(400, 'A selected marquee player is already allocated or sold.');
         }
         if (p.lots.some((l) => l.status === LotStatus.ACTIVE)) {
-          throw httpError(400, `Player ${p.fullName} is currently active in a live auction lot.`);
+          throw httpError(400, 'A selected marquee player is currently active in a live auction lot.');
         }
         if (!isPlayerCategoryCompatible(p.playerCategory, categoryKey)) {
           throw httpError(
             400,
-            `Player ${p.fullName} (${p.playerCategory}) is not eligible for the ${categoryLabel} draft.`
+            `A selected player is not eligible for the ${categoryLabel} draft.`
           );
         }
-        if (!isPlayerMarqueeClassified(p)) {
-          throw httpError(
-            400,
-            `Player ${p.fullName} is classified as REGULAR. Only MARQUEE players can be assigned to mystery cards.`
-          );
-        }
+        const matchedSpec =
+          rosterCheck.hiddenPoolPlayers.find((e) => e.playerId === p.id) ||
+          rosterCheck.directAllocations.find((e) => e.playerId === p.id);
+        playerFeesMap.set(
+          p.id,
+          p.marqueePrice !== null && p.marqueePrice !== undefined
+            ? Number(p.marqueePrice)
+            : matchedSpec?.marqueePrice ?? fee
+        );
       }
 
-      if (conflictingOtherDraftCards.length > 0) {
-        const conflict = conflictingOtherDraftCards[0];
+      if (conflictingOtherDraftCards.length > 0 || conflictingOtherDirects.length > 0) {
+        const conflict = conflictingOtherDraftCards[0] || conflictingOtherDirects[0];
         throw httpError(
           409,
           `A selected player is already assigned in the ${conflict.draft.categoryLabel} draft.`
@@ -829,12 +1256,23 @@ export class MarqueeDraftService {
         );
       }
 
+      const nextSelectionMode =
+        params.selectionMode ||
+        existing?.selectionMode ||
+        (categoryKey === 'LEGENDS' ? 'PENDING_CONFIRMATION' : 'HIDDEN_CARDS');
+      const nextRequiredTotal =
+        params.requiredTotalFranchises !== undefined
+          ? params.requiredTotalFranchises
+          : existing?.requiredTotalFranchises ?? null;
+
       const draft = existing
         ? await tx.marqueeDraft.update({
             where: { id: existing.id },
             data: {
               categoryLabel,
               status: 'CONFIGURATION_IN_PROGRESS',
+              selectionMode: nextSelectionMode,
+              requiredTotalFranchises: nextRequiredTotal,
               allocationFee: BigInt(fee),
               cardBackImageUrl: params.cardBackImageUrl ?? existing.cardBackImageUrl,
               cardFrontImageUrl: params.cardFrontImageUrl ?? existing.cardFrontImageUrl,
@@ -842,7 +1280,7 @@ export class MarqueeDraftService {
               isPublicVisible:
                 params.isPublicVisible !== undefined ? params.isPublicVisible : existing.isPublicVisible,
               participatingTeamIds: uniqueTeamIds,
-              participatingTeamCount: cardCount,
+              participatingTeamCount: uniqueTeamIds.length,
               version: { increment: 1 }
             }
           })
@@ -852,25 +1290,53 @@ export class MarqueeDraftService {
               categoryKey,
               categoryLabel,
               status: 'CONFIGURATION_IN_PROGRESS',
+              selectionMode: nextSelectionMode,
+              requiredTotalFranchises: nextRequiredTotal,
               allocationFee: BigInt(fee),
               cardBackImageUrl: params.cardBackImageUrl || null,
               cardFrontImageUrl: params.cardFrontImageUrl || null,
               ceremonyBgImageUrl: params.ceremonyBgImageUrl || null,
               isPublicVisible: Boolean(params.isPublicVisible),
               participatingTeamIds: uniqueTeamIds,
-              participatingTeamCount: cardCount
+              participatingTeamCount: uniqueTeamIds.length
             }
           });
 
       await tx.marqueeDraftCard.deleteMany({ where: { draftId: draft.id } });
-      await tx.marqueeDraftCard.createMany({
-        data: normalizedAssignments.map((a) => ({
-          draftId: draft.id,
-          cardNumber: a.cardNumber,
-          playerId: a.playerId,
-          status: 'AVAILABLE'
-        }))
-      });
+      if (normalizedAssignments.length > 0) {
+        await tx.marqueeDraftCard.createMany({
+          data: normalizedAssignments.map((a) => {
+            const resolvedCardFee =
+              a.marqueeFee !== null
+                ? BigInt(a.marqueeFee)
+                : a.playerId && playerFeesMap.has(a.playerId)
+                  ? BigInt(playerFeesMap.get(a.playerId)!)
+                  : null;
+            return {
+              draftId: draft.id,
+              cardNumber: a.cardNumber,
+              playerId: a.playerId,
+              marqueeFee: resolvedCardFee,
+              status: 'AVAILABLE'
+            };
+          })
+        });
+      }
+
+      await tx.marqueeDirectAllocation.deleteMany({ where: { draftId: draft.id } });
+      if (normalizedDirects.length > 0) {
+        await tx.marqueeDirectAllocation.createMany({
+          data: normalizedDirects.map((d) => ({
+            draftId: draft.id,
+            teamId: d.teamId,
+            targetTeamName: d.targetTeamName,
+            playerId: d.playerId,
+            allocationFee: BigInt(d.allocationFee),
+            allocatedById: params.actorId,
+            reason: d.reason
+          }))
+        });
+      }
 
       await tx.marqueeDraftAuditLog.create({
         data: {
@@ -879,8 +1345,11 @@ export class MarqueeDraftService {
           action: 'CONFIGURATION_SAVED',
           details: {
             categoryKey,
-            participatingTeamCount: cardCount,
-            assignedCardsCount: assignedPlayerIds.length,
+            selectionMode: nextSelectionMode,
+            requiredTotalFranchises: nextRequiredTotal,
+            participatingTeamCount: uniqueTeamIds.length,
+            directAllocationsCount: normalizedDirects.length,
+            assignedCardsCount: seenPlayerIds.size,
             allocationFee: fee,
             isPublicVisible: draft.isPublicVisible
           }
@@ -892,6 +1361,537 @@ export class MarqueeDraftService {
 
     await MarqueeDraftService.broadcastPublicState(targetTournamentId, categoryKey);
     return MarqueeDraftService.getHostWorkspace(params.tournamentId, categoryKey);
+  }
+
+  /**
+   * HOST: Blind Server-Side Auto-Fill Allocation.
+   * 1. Fetches ONLY approved eligible marquee player IDs for the category.
+   * 2. Fetches participating franchise IDs (excluding direct allocations such as GCC Legends).
+   * 3. Validates exact 1-to-1 count parity between eligible players and unassigned participating franchises.
+   * 4. Performs cryptographically secure Fisher-Yates shuffle on backend.
+   * 5. Persists complete masked card-to-franchise mapping inside row-locked transaction.
+   * 6. Returns strictly sanitized host workspace (NEVER returns player IDs, names, or shuffled order).
+   * Idempotent: repeated calls do NOT silently reshuffle completed allocations.
+   */
+  static async blindAutoFillDraft(params: {
+    tournamentId: string;
+    categoryKey?: string | null;
+    actorId: string;
+    allocationFee?: number;
+    isPublicVisible?: boolean;
+  }) {
+    const ctx = await resolveMarqueeContext(params.tournamentId, params.categoryKey);
+    const targetTournamentId = ctx.activeCategory.targetTournamentId;
+    const categoryKey = ctx.activeCategory.categoryKey;
+    const categoryLabel = ctx.activeCategory.categoryLabel;
+    const defaultFee = Math.max(0, Math.round(Number(params.allocationFee || 0)));
+
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Serialize concurrent Auto-Fill calls on the category tournament row
+      await tx.$queryRaw`SELECT id FROM "Tournament" WHERE id = ${targetTournamentId} FOR UPDATE`;
+
+      let existing = await tx.marqueeDraft.findUnique({
+        where: {
+          tournamentId_categoryKey: { tournamentId: targetTournamentId, categoryKey }
+        },
+        include: {
+          cards: { orderBy: { cardNumber: 'asc' } },
+          directAllocations: true
+        }
+      });
+
+      if (existing) {
+        await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${existing.id} FOR UPDATE`;
+        existing = await tx.marqueeDraft.findUnique({
+          where: { id: existing.id },
+          include: {
+            cards: { orderBy: { cardNumber: 'asc' } },
+            directAllocations: true
+          }
+        });
+      }
+
+      // Guard: Never silently reshuffle an already allocated/completed draft
+      const alreadyAllCardsAssigned =
+        Boolean(existing) &&
+        existing!.cards.length > 0 &&
+        existing!.cards.every((c) => Boolean(c.playerId) && Boolean(c.selectedByTeamId));
+
+      if (
+        existing &&
+        (existing.status === 'READY_FOR_REVEAL' ||
+          existing.status === 'REVEAL_IN_PROGRESS' ||
+          existing.status === 'REVEALED' ||
+          existing.status === 'COMPLETED' ||
+          alreadyAllCardsAssigned)
+      ) {
+        return {
+          alreadyCompleted: true,
+          reshuffled: false,
+          tournamentId: targetTournamentId,
+          categoryKey,
+          draftId: existing.id
+        };
+      }
+
+      const [allTeams, tournamentMeta, rosterPool] = await Promise.all([
+        tx.team.findMany({
+          where: { tournamentId: targetTournamentId },
+          include: {
+            purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
+          },
+          orderBy: { name: 'asc' }
+        }),
+        tx.tournament.findUnique({
+          where: { id: targetTournamentId },
+          select: {
+            settings: { select: { minSquadLimit: true, maxSquadLimit: true } },
+            auctions: {
+              take: 1,
+              orderBy: { createdAt: 'asc' },
+              select: { rules: { select: { minSquadLimit: true, maxSquadLimit: true } } }
+            }
+          }
+        }),
+        resolveApprovedMarqueePool(tx, {
+          tournamentId: targetTournamentId,
+          categoryKey,
+          existingDraftId: existing?.id ?? null,
+          excludeAllocated: true
+        })
+      ]);
+
+      // Resolve direct allocations from both roster spec (e.g. Ankur -> GCC Legends) and existing draft
+      const directTeamIds = new Set<string>();
+      const directPlayerIds = new Set<string>();
+      const normalizedDirects: Array<{
+        teamId: string | null;
+        targetTeamName: string | null;
+        playerId: string;
+        allocationFee: number;
+        reason: string | null;
+      }> = [];
+
+      for (const specDirect of rosterPool.directAllocations) {
+        const matchedTeam = specDirect.directTargetTeamName
+          ? allTeams.find(
+              (tm) => tm.name.trim().toLowerCase() === specDirect.directTargetTeamName!.trim().toLowerCase()
+            ) || null
+          : null;
+        if (!matchedTeam) {
+          throw httpError(
+            400,
+            `Direct allocation franchise "${specDirect.directTargetTeamName || 'GCC Legends'}" was not found in ${categoryLabel}.`
+          );
+        }
+        directTeamIds.add(matchedTeam.id);
+        directPlayerIds.add(specDirect.playerId);
+        normalizedDirects.push({
+          teamId: matchedTeam.id,
+          targetTeamName: matchedTeam.name,
+          playerId: specDirect.playerId,
+          allocationFee: specDirect.marqueePrice,
+          reason: `Confirmed ${matchedTeam.name} direct marquee allocation`
+        });
+      }
+
+      for (const existingDirect of existing?.directAllocations || []) {
+        if (directPlayerIds.has(existingDirect.playerId)) continue;
+        let resolvedTeamId = existingDirect.teamId;
+        if (!resolvedTeamId && existingDirect.targetTeamName) {
+          const found = allTeams.find(
+            (tm) => tm.name.trim().toLowerCase() === existingDirect.targetTeamName!.trim().toLowerCase()
+          );
+          if (found) resolvedTeamId = found.id;
+        }
+        if (resolvedTeamId) directTeamIds.add(resolvedTeamId);
+        directPlayerIds.add(existingDirect.playerId);
+        normalizedDirects.push({
+          teamId: resolvedTeamId || null,
+          targetTeamName: existingDirect.targetTeamName || null,
+          playerId: existingDirect.playerId,
+          allocationFee: Number(existingDirect.allocationFee),
+          reason: existingDirect.reason || null
+        });
+      }
+
+      const participatingTeams = allTeams.filter((t) => !directTeamIds.has(t.id));
+      if (participatingTeams.length < 2) {
+        throw httpError(
+          400,
+          `At least 2 participating franchises are required for ${categoryLabel} marquee allocation.`
+        );
+      }
+
+      // Exclude already-assigned cards/teams/players if partially allocated before Auto-Fill
+      const existingCards = existing?.cards || [];
+      const alreadyAssignedPlayerIds = new Set<string>(
+        existingCards.map((c) => c.playerId).filter(Boolean) as string[]
+      );
+      const alreadyAssignedTeamIds = new Set<string>(
+        existingCards.map((c) => c.selectedByTeamId).filter(Boolean) as string[]
+      );
+
+      const eligiblePlayers = rosterPool.hiddenPoolPlayers.filter(
+        (p) => !directPlayerIds.has(p.playerId) && !alreadyAssignedPlayerIds.has(p.playerId)
+      );
+      const unassignedTeams = participatingTeams.filter((t) => !alreadyAssignedTeamIds.has(t.id));
+
+      if (eligiblePlayers.length !== unassignedTeams.length) {
+        throw httpError(
+          400,
+          `${categoryLabel} marquee pool mismatch: ${eligiblePlayers.length} approved eligible players for ${unassignedTeams.length} unassigned participating franchises.`
+        );
+      }
+
+      // Verify squad limits & purse capacity on involved teams without modifying purse balances
+      const primaryAuction = tournamentMeta?.auctions?.[0];
+      const maxEligibleFee = eligiblePlayers.reduce(
+        (mx, p) => Math.max(mx, p.marqueePrice || defaultFee),
+        defaultFee
+      );
+      for (const team of allTeams) {
+        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+        const { maxSquadSize } = resolveTeamSquadLimits({
+          teamMinSquadSize: team.minSquadSize,
+          teamMaxSquadSize: team.maxSquadSize,
+          auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+          auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+          tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
+          tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit
+        });
+        if (playersPurchased >= maxSquadSize) {
+          throw httpError(
+            400,
+            `Franchise ${team.name} already has a full squad (${playersPurchased}/${maxSquadSize}).`
+          );
+        }
+        const directItem = normalizedDirects.find((d) => d.teamId === team.id);
+        const requiredPurse = directItem ? directItem.allocationFee : maxEligibleFee;
+        const availableBalance = Number(team.initialPurse) - amountSpent;
+        if (requiredPurse > availableBalance) {
+          throw httpError(
+            400,
+            `Franchise ${team.name} has insufficient balance (₹${availableBalance.toLocaleString()}) for ₹${requiredPurse.toLocaleString()} marquee allocation.`
+          );
+        }
+      }
+
+      // Cryptographically secure Fisher-Yates random shuffle on backend (never exposed pre-reveal)
+      const shuffledPlayers = fisherYatesShuffle(eligiblePlayers);
+      const shuffledTeams = fisherYatesShuffle(unassignedTeams);
+      const now = new Date();
+      const participatingTeamIds = participatingTeams.map((t) => t.id);
+      const totalFranchisesRequired = participatingTeams.length + normalizedDirects.length;
+
+      const draft = existing
+        ? await tx.marqueeDraft.update({
+            where: { id: existing.id },
+            data: {
+              categoryLabel,
+              status: 'READY_FOR_REVEAL',
+              selectionMode: 'HIDDEN_CARDS',
+              requiredTotalFranchises: totalFranchisesRequired,
+              allocationFee: BigInt(defaultFee),
+              isPublicVisible:
+                params.isPublicVisible !== undefined ? params.isPublicVisible : true,
+              participatingTeamIds,
+              participatingTeamCount: participatingTeamIds.length,
+              currentTurnPosition: null,
+              currentTurnTeamId: null,
+              configLockedAt: existing.configLockedAt || now,
+              configLockedById: existing.configLockedById || params.actorId,
+              orderDrawnAt: existing.orderDrawnAt || now,
+              orderDrawnById: existing.orderDrawnById || params.actorId,
+              selectionStartedAt: existing.selectionStartedAt || now,
+              version: { increment: 1 }
+            }
+          })
+        : await tx.marqueeDraft.create({
+            data: {
+              tournamentId: targetTournamentId,
+              categoryKey,
+              categoryLabel,
+              status: 'READY_FOR_REVEAL',
+              selectionMode: 'HIDDEN_CARDS',
+              requiredTotalFranchises: totalFranchisesRequired,
+              allocationFee: BigInt(defaultFee),
+              isPublicVisible:
+                params.isPublicVisible !== undefined ? params.isPublicVisible : true,
+              participatingTeamIds,
+              participatingTeamCount: participatingTeamIds.length,
+              configLockedAt: now,
+              configLockedById: params.actorId,
+              orderDrawnAt: now,
+              orderDrawnById: params.actorId,
+              selectionStartedAt: now
+            }
+          });
+
+      // Sync direct allocations (e.g. Ankur Rajendra Gala -> GCC Legends)
+      await tx.marqueeDirectAllocation.deleteMany({ where: { draftId: draft.id } });
+      if (normalizedDirects.length > 0) {
+        await tx.marqueeDirectAllocation.createMany({
+          data: normalizedDirects.map((d) => ({
+            draftId: draft.id,
+            teamId: d.teamId,
+            targetTeamName: d.targetTeamName,
+            playerId: d.playerId,
+            allocationFee: BigInt(d.allocationFee),
+            allocatedById: params.actorId,
+            reason: d.reason
+          }))
+        });
+      }
+
+      // Build complete hidden cards & selection order atomically
+      const preservedCards = existingCards.filter(
+        (c) => Boolean(c.playerId) && Boolean(c.selectedByTeamId)
+      );
+      const usedNumbers = new Set(preservedCards.map((c) => c.cardNumber));
+      const availableNumbers: number[] = [];
+      for (let num = 1; num <= participatingTeams.length; num++) {
+        if (!usedNumbers.has(num)) availableNumbers.push(num);
+      }
+
+      // Recreate only incomplete/empty card slots cleanly so preserved card mappings stay untouched
+      await tx.marqueeDraftCard.deleteMany({
+        where: {
+          draftId: draft.id,
+          ...(preservedCards.length > 0
+            ? { id: { notIn: preservedCards.map((c) => c.id) } }
+            : {})
+        }
+      });
+
+      const newCardsData = shuffledPlayers.map((playerEntry, idx) => {
+        const teamEntry = shuffledTeams[idx];
+        const cardNumber = availableNumbers[idx];
+        const resolvedFee =
+          playerEntry.marqueePrice > 0 ? playerEntry.marqueePrice : defaultFee;
+        return {
+          draftId: draft.id,
+          cardNumber,
+          playerId: playerEntry.playerId,
+          marqueeFee: BigInt(resolvedFee),
+          status: 'SELECTED' as const,
+          selectedByTeamId: teamEntry.id,
+          selectedByUserId: params.actorId,
+          selectionPosition: cardNumber,
+          allocationMethod: 'AUTO_FILL',
+          allocatedByUserId: params.actorId,
+          allocationReason: 'Cryptographic server-side blind auto-fill',
+          selectedAt: now
+        };
+      });
+
+      if (newCardsData.length > 0) {
+        await tx.marqueeDraftCard.createMany({ data: newCardsData });
+      }
+
+      // Sync completion selection order (never stores playerId or card mapping!)
+      await tx.marqueeSelectionOrder.deleteMany({ where: { draftId: draft.id } });
+      const orderedParticipating = fisherYatesShuffle(participatingTeams);
+      await tx.marqueeSelectionOrder.createMany({
+        data: orderedParticipating.map((tm, idx) => ({
+          draftId: draft.id,
+          teamId: tm.id,
+          position: idx + 1,
+          hasSelected: true,
+          isSkipped: false,
+          selectedAt: now
+        }))
+      });
+
+      // STRICT PRIVACY: NEVER log playerId, playerName, or card-to-player mappings
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorId,
+          action: 'BLIND_AUTO_FILL_COMPLETED',
+          details: {
+            categoryKey,
+            hiddenAllocatedCount: participatingTeams.length,
+            directAllocationsCount: normalizedDirects.length,
+            totalFranchises: totalFranchisesRequired
+          }
+        }
+      });
+
+      return {
+        alreadyCompleted: false,
+        reshuffled: true,
+        tournamentId: targetTournamentId,
+        categoryKey,
+        draftId: draft.id,
+        hiddenAllocatedCount: participatingTeams.length,
+        directAllocationsCount: normalizedDirects.length
+      };
+    });
+
+    const hostWorkspace = await MarqueeDraftService.getHostWorkspace(
+      params.tournamentId,
+      categoryKey
+    );
+
+    if (!txResult.alreadyCompleted) {
+      const publicSnap = await MarqueeDraftService.broadcastPublicState(
+        txResult.tournamentId,
+        txResult.categoryKey
+      );
+      const rooms = MarqueeDraftService.getRooms(txResult.tournamentId, txResult.categoryKey);
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_AUTO_FILLED, {
+        draftId: publicSnap.id,
+        tournamentId: publicSnap.tournamentId,
+        categoryKey: publicSnap.categoryKey,
+        allocatedCount: publicSnap.allocatedCount,
+        totalCards: publicSnap.totalCards,
+        status: publicSnap.status
+      });
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_ALL_SELECTIONS_COMPLETED, {
+        draftId: publicSnap.id,
+        tournamentId: publicSnap.tournamentId,
+        categoryKey: publicSnap.categoryKey
+      });
+    }
+
+    return {
+      alreadyCompleted: txResult.alreadyCompleted,
+      reshuffled: txResult.reshuffled,
+      ...hostWorkspace
+    };
+  }
+
+  /**
+   * HOST: Explicit confirmed reset of blind card allocations (pre-reveal only; post-finalization requires audited correction).
+   */
+  static async resetBlindDraft(params: {
+    draftId: string;
+    actorId: string;
+    reason: string;
+    confirmOverride: boolean;
+  }) {
+    const cleanReason = String(params.reason || '').trim();
+    if (!params.confirmOverride) {
+      throw httpError(400, 'Explicit host confirmation is required to reset allocations.');
+    }
+    if (cleanReason.length < 5) {
+      throw httpError(400, 'An audit reason (minimum 5 characters) is required to reset allocations.');
+    }
+
+    const res = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
+      const draft = await tx.marqueeDraft.findUnique({
+        where: { id: params.draftId },
+        include: { cards: true }
+      });
+      if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.status === 'COMPLETED' || draft.finalizedAt !== null) {
+        throw httpError(
+          409,
+          'Draft allocations are already finalized. Use audited allocation correction after confirmation.'
+        );
+      }
+      if (draft.status === 'REVEAL_IN_PROGRESS' || draft.status === 'REVEALED') {
+        throw httpError(
+          409,
+          'Grand Reveal has already published these allocations. Finalize and use audited correction if a swap is required.'
+        );
+      }
+
+      const clearedCount = draft.cards.filter((c) => Boolean(c.playerId) || c.status !== 'AVAILABLE').length;
+      await tx.marqueeSelectionOrder.deleteMany({ where: { draftId: draft.id } });
+      await tx.marqueeDraftCard.deleteMany({ where: { draftId: draft.id } });
+
+      const updated = await tx.marqueeDraft.update({
+        where: { id: draft.id },
+        data: {
+          status: 'CONFIGURATION_IN_PROGRESS',
+          currentTurnPosition: null,
+          currentTurnTeamId: null,
+          configLockedAt: null,
+          configLockedById: null,
+          orderDrawnAt: null,
+          orderDrawnById: null,
+          selectionStartedAt: null,
+          version: { increment: 1 }
+        }
+      });
+
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorId,
+          action: 'BLIND_ALLOCATION_RESET',
+          reason: cleanReason,
+          details: {
+            categoryKey: draft.categoryKey,
+            previousStatus: draft.status,
+            clearedCardsCount: clearedCount
+          }
+        }
+      });
+
+      return updated;
+    });
+
+    const publicSnap = await MarqueeDraftService.broadcastPublicState(res.tournamentId, res.categoryKey);
+    MarqueeDraftService.emitRoomsEvent(
+      MarqueeDraftService.getRooms(res.tournamentId, res.categoryKey),
+      SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED,
+      { type: 'BLIND_ALLOCATION_RESET', draft: publicSnap }
+    );
+
+    return MarqueeDraftService.getHostWorkspace(res.tournamentId, res.categoryKey);
+  }
+
+  /**
+   * HOST: Confirm allocation rules (required before locking/executing LEGENDS).
+   */
+  static async confirmSelectionMode(params: {
+    draftId: string;
+    actorId: string;
+    selectionMode: 'HIDDEN_CARDS' | 'DIRECT_ONLY';
+    reason: string;
+  }) {
+    const cleanReason = String(params.reason || '').trim();
+    if (cleanReason.length < 5) {
+      throw httpError(400, 'An audit reason (min 5 characters) is required.');
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
+      const draft = await tx.marqueeDraft.findUnique({ where: { id: params.draftId } });
+      if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.status !== 'NOT_CONFIGURED' && draft.status !== 'CONFIGURATION_IN_PROGRESS') {
+        throw httpError(409, `Cannot change selection mode after configuration is locked (${draft.status}).`);
+      }
+
+      const next = await tx.marqueeDraft.update({
+        where: { id: draft.id },
+        data: {
+          selectionMode: params.selectionMode,
+          version: { increment: 1 }
+        }
+      });
+
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorId,
+          action: 'SELECTION_MODE_CONFIRMED',
+          reason: cleanReason,
+          details: {
+            previousMode: draft.selectionMode,
+            selectionMode: params.selectionMode
+          }
+        }
+      });
+
+      return next;
+    });
+
+    return MarqueeDraftService.broadcastPublicState(updated.tournamentId, updated.categoryKey);
   }
 
   /**
@@ -913,13 +1913,33 @@ export class MarqueeDraftService {
               }
             },
             orderBy: { cardNumber: 'asc' }
+          },
+          directAllocations: {
+            include: {
+              team: true,
+              player: {
+                include: {
+                  purchases: { where: { isReversed: false }, select: { id: true } },
+                  lots: { select: { id: true, status: true } }
+                }
+              }
+            }
           }
         }
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
       if (draft.status !== 'CONFIGURATION_IN_PROGRESS') {
         throw httpError(409, `Cannot lock configuration from status ${draft.status}.`);
+      }
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(
+          409,
+          `${draft.categoryLabel} selection rules are pending administrator confirmation and cannot be locked yet.`
+        );
       }
 
       const teamIds = Array.isArray(draft.participatingTeamIds)
@@ -927,6 +1947,52 @@ export class MarqueeDraftService {
         : [];
       if (teamIds.length < 2) {
         throw httpError(400, 'At least 2 participating franchises are required before locking.');
+      }
+
+      // Auto-link any pending direct allocation matching an exact franchise name in this tournament
+      const tournamentTeams = await tx.team.findMany({
+        where: { tournamentId: draft.tournamentId },
+        include: { purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } } }
+      });
+
+      for (const direct of draft.directAllocations) {
+        let linkedTeamId = direct.teamId;
+        if (!linkedTeamId && direct.targetTeamName) {
+          const found = tournamentTeams.find(
+            (tm) => tm.name.trim().toLowerCase() === direct.targetTeamName!.trim().toLowerCase()
+          );
+          if (found) {
+            linkedTeamId = found.id;
+            await tx.marqueeDirectAllocation.update({
+              where: { id: direct.id },
+              data: { teamId: found.id }
+            });
+          }
+        }
+        if (!linkedTeamId) {
+          throw httpError(
+            400,
+            `Direct allocation for ${direct.player.fullName} -> "${direct.targetTeamName || 'Unassigned Franchise'}" is pending franchise creation/linkage.`
+          );
+        }
+        if (teamIds.includes(linkedTeamId)) {
+          throw httpError(400, 'Direct allocation franchise cannot participate in hidden card selection.');
+        }
+        if (!direct.player.isActive || direct.player.allocationStatus === 'MARQUEE_ALLOCATED' || direct.player.purchases.length > 0) {
+          throw httpError(400, `Direct-allocated player ${direct.player.fullName} is no longer eligible.`);
+        }
+      }
+
+      const totalConfiguredFranchises = teamIds.length + draft.directAllocations.length;
+      if (
+        draft.requiredTotalFranchises !== null &&
+        draft.requiredTotalFranchises !== undefined &&
+        totalConfiguredFranchises !== draft.requiredTotalFranchises
+      ) {
+        throw httpError(
+          400,
+          `${draft.categoryLabel} requires exactly ${draft.requiredTotalFranchises} total franchises (${draft.directAllocations.length} direct + ${draft.requiredTotalFranchises - draft.directAllocations.length} participating), got ${totalConfiguredFranchises}.`
+        );
       }
 
       if (draft.cards.length !== teamIds.length) {
@@ -944,26 +2010,37 @@ export class MarqueeDraftService {
         );
       }
 
-      const seenPlayers = new Set<string>();
+      const lockRosterCheck = await resolveApprovedMarqueePool(tx, {
+        tournamentId: draft.tournamentId,
+        categoryKey: draft.categoryKey,
+        existingDraftId: draft.id,
+        excludeAllocated: false
+      });
+
+      const seenPlayers = new Set<string>(draft.directAllocations.map((d) => d.playerId));
       for (const c of draft.cards) {
         const p = c.player!;
         if (seenPlayers.has(p.id)) {
-          throw httpError(400, 'Duplicate player detected across mystery cards.');
+          throw httpError(400, 'A player cannot appear in both direct allocations and mystery cards.');
         }
         seenPlayers.add(p.id);
         if (!p.isActive || p.allocationStatus === 'MARQUEE_ALLOCATED' || p.purchases.length > 0) {
-          throw httpError(400, `Assigned player ${p.fullName} is no longer eligible.`);
+          throw httpError(400, 'An assigned marquee player is no longer eligible.');
         }
         if (p.lots.some((l) => l.status === LotStatus.ACTIVE)) {
-          throw httpError(400, `Assigned player ${p.fullName} is currently active in a live auction lot.`);
+          throw httpError(400, 'An assigned marquee player is currently active in a live auction lot.');
         }
         if (!isPlayerCategoryCompatible(p.playerCategory, draft.categoryKey)) {
-          throw httpError(400, `Player ${p.fullName} does not match category ${draft.categoryLabel}.`);
+          throw httpError(400, `An assigned player does not match category ${draft.categoryLabel}.`);
         }
-        if (!isPlayerMarqueeClassified(p)) {
+        if (lockRosterCheck.strictRosterEnforced) {
+          if (!lockRosterCheck.allApprovedPlayerIds.has(p.id)) {
+            throw httpError(400, `Selected player is not on the approved ${draft.categoryLabel} marquee roster.`);
+          }
+        } else if (!isPlayerMarqueeClassified(p)) {
           throw httpError(
             400,
-            `Player ${p.fullName} is classified as REGULAR. Only MARQUEE players can be assigned to mystery cards.`
+            'Selected player is classified as REGULAR. Only MARQUEE players can be assigned to mystery cards.'
           );
         }
       }
@@ -986,7 +2063,9 @@ export class MarqueeDraftService {
           action: 'CONFIGURATION_LOCKED',
           details: {
             categoryKey: draft.categoryKey,
-            totalFranchises: teamIds.length,
+            totalFranchises: totalConfiguredFranchises,
+            participatingFranchises: teamIds.length,
+            directAllocations: draft.directAllocations.length,
             totalCards: draft.cards.length,
             allocationFee: Number(draft.allocationFee)
           }
@@ -1017,6 +2096,9 @@ export class MarqueeDraftService {
       await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
       const draft = await tx.marqueeDraft.findUnique({ where: { id: params.draftId } });
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
       if (draft.status !== 'CONFIGURATION_LOCKED') {
         throw httpError(409, 'Configuration can only be unlocked before the random selection order is drawn.');
       }
@@ -1059,6 +2141,9 @@ export class MarqueeDraftService {
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
 
       if (draft.status !== 'CONFIGURATION_LOCKED') {
         if (
@@ -1166,6 +2251,9 @@ export class MarqueeDraftService {
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
       if (draft.status === 'SELECTION_IN_PROGRESS') {
         return { draft, alreadyStarted: true };
       }
@@ -1246,6 +2334,9 @@ export class MarqueeDraftService {
         include: { cards: true }
       });
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
 
       if (
         draft.status === 'REVEAL_IN_PROGRESS' ||
@@ -1330,19 +2421,207 @@ export class MarqueeDraftService {
   }
 
   /**
-   * DEPRECATED FOR OWNERS: Franchise owners have view-only access for the Marquee Player Draft.
-   * All hidden Marquee Jersey Card selections and assignments are exclusively Host-controlled
-   * via `manualAllocateCard`.
+   * FRANCHISE OWNER: Active-turn hidden mystery card selection.
+   * Row-locks draft and card rows to serialize parallel requests and protect turn order.
    */
-  static async selectCard(_params: {
+  static async selectCard(params: {
     draftId: string;
     cardId: string;
     actorUserId: string;
   }) {
-    throw httpError(
-      403,
-      'Franchise owners have view-only access. Only the Tournament Host may manually select and assign Marquee Jersey Cards on behalf of franchises.'
+    const txRes = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraftCard" WHERE id = ${params.cardId} FOR UPDATE`;
+
+      const draft = await tx.marqueeDraft.findUnique({
+        where: { id: params.draftId },
+        include: {
+          cards: { orderBy: { cardNumber: 'asc' } },
+          selectionOrders: {
+            include: {
+              team: { select: { id: true, name: true, abbreviation: true, logoUrl: true, color: true } }
+            },
+            orderBy: { position: 'asc' }
+          }
+        }
+      });
+
+      if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, 'This category draft is pending administrator rule confirmation.');
+      }
+      if (draft.status !== 'SELECTION_IN_PROGRESS') {
+        throw httpError(
+          409,
+          draft.status === 'READY_FOR_REVEAL' || draft.status === 'REVEALED' || draft.status === 'COMPLETED'
+            ? 'All mystery cards have already been selected.'
+            : `Card selection is not active yet (current status: ${draft.status}).`
+        );
+      }
+
+      if (!draft.currentTurnTeamId) {
+        throw httpError(409, 'No active franchise turn is currently set.');
+      }
+
+      const activeTeamId = draft.currentTurnTeamId;
+      const participatingIds = Array.isArray(draft.participatingTeamIds)
+        ? (draft.participatingTeamIds as string[])
+        : draft.selectionOrders.map((o) => o.teamId);
+
+      // Verify user has APPROVED franchise ownership for this tournament & belongs to activeTeamId
+      const userMemberships = await tx.teamMembership.findMany({
+        where: {
+          userId: params.actorUserId,
+          status: 'APPROVED',
+          team: { tournamentId: draft.tournamentId }
+        },
+        select: { teamId: true, canBid: true }
+      });
+
+      if (userMemberships.length === 0) {
+        throw httpError(403, 'Forbidden: Approved franchise ownership for this tournament is required.');
+      }
+
+      const activeMembership = userMemberships.find((m) => m.teamId === activeTeamId);
+      if (!activeMembership) {
+        const myParticipatingTeamId = userMemberships.find((m) => participatingIds.includes(m.teamId))?.teamId;
+        const alreadyPickedCard = myParticipatingTeamId
+          ? draft.cards.find((c) => c.selectedByTeamId === myParticipatingTeamId)
+          : null;
+        if (alreadyPickedCard) {
+          throw httpError(
+            409,
+            `Your franchise has already selected Mystery Card #${String(alreadyPickedCard.cardNumber).padStart(2, '0')}.`
+          );
+        }
+        throw httpError(403, 'Forbidden: It is not your franchise turn to select a marquee card.');
+      }
+
+      const targetOrder = draft.selectionOrders.find((o) => o.teamId === activeTeamId);
+      if (!targetOrder || targetOrder.hasSelected || targetOrder.isSkipped) {
+        throw httpError(409, 'Active franchise has already completed selection or is skipped.');
+      }
+
+      const card = draft.cards.find((c) => c.id === params.cardId);
+      if (!card) {
+        throw httpError(404, 'Mystery card not found in this draft.');
+      }
+      if (card.status !== 'AVAILABLE' || card.selectedByTeamId !== null) {
+        throw httpError(409, `Mystery Card #${String(card.cardNumber).padStart(2, '0')} is already allocated.`);
+      }
+
+      const now = new Date();
+      await tx.marqueeDraftCard.update({
+        where: { id: card.id },
+        data: {
+          status: 'SELECTED',
+          selectedByTeamId: targetOrder.teamId,
+          selectedByUserId: params.actorUserId,
+          selectionPosition: targetOrder.position,
+          allocationMethod: 'OWNER',
+          selectedAt: now
+        }
+      });
+
+      await tx.marqueeSelectionOrder.update({
+        where: { id: targetOrder.id },
+        data: { hasSelected: true, selectedAt: now }
+      });
+
+      const remainingOrders = draft.selectionOrders.filter(
+        (o) => o.id !== targetOrder.id && !o.hasSelected && !o.isSkipped
+      );
+      const nextOrder = remainingOrders[0] || null;
+      const allCompleted = remainingOrders.length === 0;
+
+      await tx.marqueeDraft.update({
+        where: { id: draft.id },
+        data: {
+          currentTurnPosition: nextOrder ? nextOrder.position : null,
+          currentTurnTeamId: nextOrder ? nextOrder.teamId : null,
+          status: allCompleted ? 'READY_FOR_REVEAL' : 'SELECTION_IN_PROGRESS',
+          version: { increment: 1 }
+        }
+      });
+
+      // NEVER log playerId or player identity before reveal
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorUserId,
+          action: 'OWNER_CARD_SELECTED',
+          details: {
+            categoryKey: draft.categoryKey,
+            teamId: targetOrder.teamId,
+            teamName: targetOrder.team.name,
+            cardId: card.id,
+            cardNumber: card.cardNumber,
+            selectionPosition: targetOrder.position,
+            allocationMethod: 'OWNER',
+            nextTurnTeamId: nextOrder?.teamId || null
+          }
+        }
+      });
+
+      return {
+        tournamentId: draft.tournamentId,
+        categoryKey: draft.categoryKey,
+        draftId: draft.id,
+        cardId: card.id,
+        cardNumber: card.cardNumber,
+        team: targetOrder.team,
+        selectionPosition: targetOrder.position,
+        nextOrder,
+        allCompleted
+      };
+    });
+
+    const publicSnap = await MarqueeDraftService.broadcastPublicState(
+      txRes.tournamentId,
+      txRes.categoryKey
     );
+    const rooms = MarqueeDraftService.getRooms(txRes.tournamentId, txRes.categoryKey);
+
+    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_CARD_SELECTED, {
+      draftId: txRes.draftId,
+      cardId: txRes.cardId,
+      cardNumber: txRes.cardNumber,
+      teamId: txRes.team.id,
+      team: txRes.team,
+      selectionPosition: txRes.selectionPosition,
+      allocationMethod: 'OWNER'
+    });
+
+    MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_SELECTION_COMPLETED, {
+      draftId: txRes.draftId,
+      teamId: txRes.team.id,
+      team: txRes.team,
+      cardNumber: txRes.cardNumber,
+      selectionPosition: txRes.selectionPosition,
+      allocationMethod: 'OWNER'
+    });
+
+    if (txRes.allCompleted) {
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_ALL_SELECTIONS_COMPLETED, {
+        draftId: txRes.draftId,
+        tournamentId: txRes.tournamentId,
+        categoryKey: txRes.categoryKey
+      });
+    } else if (txRes.nextOrder) {
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_TURN_ACTIVATED, {
+        draftId: txRes.draftId,
+        tournamentId: txRes.tournamentId,
+        categoryKey: txRes.categoryKey,
+        position: txRes.nextOrder.position,
+        teamId: txRes.nextOrder.teamId,
+        team: txRes.nextOrder.team
+      });
+    }
+
+    return publicSnap;
   }
 
   /**
@@ -1762,6 +3041,9 @@ export class MarqueeDraftService {
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
       if (draft.status !== 'SELECTION_IN_PROGRESS' || !draft.currentTurnTeamId) {
         throw httpError(409, 'Turn override is only valid while selection is in progress.');
       }
@@ -1913,21 +3195,28 @@ export class MarqueeDraftService {
   }
 
   /**
-   * HOST: Simultaneous Grand Reveal & Idempotent Atomic Squad Allocation + Purse Ledger updates.
+   * HOST STAGE A: Simultaneous Grand Reveal (flips cards & reveals names/photos/prices).
+   * Does NOT deduct franchise purses yet — Stage B (`finalizeAllocations`) handles idempotent finalization.
    */
   static async triggerGrandReveal(params: { draftId: string; actorId: string }) {
-    // Phase 1: Lock draft & check idempotency / transition READY_FOR_REVEAL -> REVEAL_IN_PROGRESS
     const phase1 = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
       const draft = await tx.marqueeDraft.findUnique({
         where: { id: params.draftId },
         include: {
           cards: { orderBy: { cardNumber: 'asc' } },
+          directAllocations: { include: { player: true, team: true } },
           selectionOrders: { orderBy: { position: 'asc' } }
         }
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
 
       if (draft.status === 'REVEALED' || draft.status === 'COMPLETED') {
         return {
@@ -1958,11 +3247,21 @@ export class MarqueeDraftService {
         throw httpError(400, 'One or more selected mystery cards are missing a mapped player.');
       }
 
+      for (const direct of draft.directAllocations) {
+        if (!direct.teamId) {
+          throw httpError(
+            400,
+            `Direct allocation for ${direct.player.fullName} -> ${direct.targetTeamName || 'franchise'} is pending team linkage.`
+          );
+        }
+      }
+
+      const now = new Date();
       await tx.marqueeDraft.update({
         where: { id: draft.id },
         data: {
           status: 'REVEAL_IN_PROGRESS',
-          revealStartedAt: new Date(),
+          revealStartedAt: now,
           version: { increment: 1 }
         }
       });
@@ -1990,198 +3289,43 @@ export class MarqueeDraftService {
       categoryKey: phase1.categoryKey
     });
 
-    // Phase 2: Atomic reveal commit + squad allocations + purse ledger + pool removal
     try {
-      const committed = await prisma.$transaction(async (tx) => {
+      await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
         const draft = await tx.marqueeDraft.findUnique({
           where: { id: params.draftId },
           include: {
-            cards: {
-              include: { player: true, selectedByTeam: true },
-              orderBy: { cardNumber: 'asc' }
-            },
-            tournament: {
-              select: {
-                id: true,
-                name: true,
-                settings: { select: { minSquadLimit: true, maxSquadLimit: true } },
-                auctions: {
-                  orderBy: { createdAt: 'asc' },
-                  select: {
-                    id: true,
-                    rules: { select: { minSquadLimit: true, maxSquadLimit: true } }
-                  }
-                }
-              }
-            }
+            cards: { include: { player: true, selectedByTeam: true }, orderBy: { cardNumber: 'asc' } },
+            directAllocations: { include: { player: true, team: true } }
           }
         });
-
         if (!draft) throw httpError(404, 'Marquee draft not found.');
-        if (draft.status === 'REVEALED' || draft.status === 'COMPLETED') {
-          return { alreadyRevealed: true, draft, allocationsCreated: [] as any[] };
-        }
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
+        if (draft.status === 'REVEALED' || draft.status === 'COMPLETED') return;
         if (draft.status !== 'REVEAL_IN_PROGRESS') {
-          throw httpError(409, `Unexpected draft status during reveal commit: ${draft.status}`);
+          throw httpError(409, `Unexpected draft status during reveal: ${draft.status}`);
         }
 
-        const selectedCards = draft.cards.filter(
-          (c) => c.status === 'SELECTED' && c.selectedByTeamId && c.playerId && c.player
-        );
-        const teamIds = selectedCards.map((c) => c.selectedByTeamId!);
-        const playerIds = selectedCards.map((c) => c.playerId!);
-
-        // Lock all participating teams cleanly in sorted ID order to avoid deadlocks
-        const sortedTeamIds = [...teamIds].sort();
-        for (const tid of sortedTeamIds) {
-          await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${tid} FOR UPDATE`;
-        }
-
-        const [teams, existingPurchases, existingMarqueeAllocs] = await Promise.all([
-          tx.team.findMany({
-            where: { id: { in: sortedTeamIds } },
-            include: {
-              purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
-            }
-          }),
-          tx.purchase.findMany({
-            where: { playerId: { in: playerIds }, isReversed: false },
-            select: { playerId: true }
-          }),
-          tx.marqueeAllocation.findMany({
-            where: { playerId: { in: playerIds }, status: 'MARQUEE_ALLOCATED' },
-            select: { playerId: true }
-          })
-        ]);
-
-        if (existingPurchases.length > 0 || existingMarqueeAllocs.length > 0) {
-          throw httpError(409, 'One or more mapped marquee players have already been allocated or sold.');
-        }
-
-        const teamMap = new Map(teams.map((t) => [t.id, t]));
-        const feeBigInt = draft.allocationFee;
-        const feeNum = Number(feeBigInt);
-        const primaryAuction = draft.tournament.auctions?.[0];
         const now = new Date();
-        const allocationsCreated: Array<{ teamId: string; playerId: string; playerName: string; teamName: string; purchaseId: string }> = [];
+        const selectedCardIds = draft.cards
+          .filter((c) => c.status === 'SELECTED' && c.selectedByTeamId && c.playerId)
+          .map((c) => c.id);
 
-        for (const card of selectedCards) {
-          const team = teamMap.get(card.selectedByTeamId!);
-          const player = card.player!;
-          if (!team) throw httpError(400, 'Selected franchise no longer exists.');
-
-          const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
-          const { maxSquadSize } = resolveTeamSquadLimits({
-            teamMinSquadSize: team.minSquadSize,
-            teamMaxSquadSize: team.maxSquadSize,
-            auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
-            auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
-            tournamentMinSquadLimit: draft.tournament.settings?.minSquadLimit,
-            tournamentMaxSquadLimit: draft.tournament.settings?.maxSquadLimit
-          });
-
-          if (playersPurchased >= maxSquadSize) {
-            throw httpError(400, `Franchise ${team.name} squad is already full (${playersPurchased}/${maxSquadSize}).`);
-          }
-
-          const availableBalance = Number(team.initialPurse) - amountSpent;
-          if (feeNum > availableBalance) {
-            throw httpError(
-              400,
-              `Franchise ${team.name} has insufficient purse (₹${availableBalance.toLocaleString()}) for marquee allocation fee (₹${feeNum.toLocaleString()}).`
-            );
-          }
-
-          // 1. Flip card to REVEALED
-          await tx.marqueeDraftCard.update({
-            where: { id: card.id },
+        if (selectedCardIds.length > 0) {
+          await tx.marqueeDraftCard.updateMany({
+            where: { id: { in: selectedCardIds } },
             data: { status: 'REVEALED', revealedAt: now }
           });
-
-          // 2. Create non-auction Purchase record so squad, purse, and financials reflect atomically
-          const purchase = await tx.purchase.create({
-            data: {
-              lotId: null,
-              teamId: team.id,
-              playerId: player.id,
-              purchasePrice: feeBigInt,
-              acquisitionType: 'MARQUEE_DRAFT',
-              soldAt: now,
-              posterStatus: null
-            }
-          });
-
-          // 3. Create authoritative MarqueeAllocation record
-          await tx.marqueeAllocation.create({
-            data: {
-              draftId: draft.id,
-              cardId: card.id,
-              teamId: team.id,
-              playerId: player.id,
-              selectionPosition: card.selectionPosition,
-              allocationFee: feeBigInt,
-              allocationMethod: (card as any).allocationMethod || 'OWNER',
-              allocatedByUserId: (card as any).allocatedByUserId || null,
-              allocationReason: (card as any).allocationReason || null,
-              status: 'MARQUEE_ALLOCATED',
-              purchaseId: purchase.id,
-              allocatedAt: now
-            }
-          });
-
-          // 4. Mark player MARQUEE_ALLOCATED & withdraw any queued/unsold auction lots so they cannot be auctioned again
-          await tx.player.update({
-            where: { id: player.id },
-            data: { allocationStatus: 'MARQUEE_ALLOCATED' }
-          });
-
-          await tx.auctionLot.updateMany({
-            where: {
-              playerId: player.id,
-              status: { in: [LotStatus.QUEUED, LotStatus.UNSOLD] }
-            },
-            data: { status: LotStatus.WITHDRAWN }
-          });
-
-          // 5. Update team remainingPurse & record PurseLedger entry
-          const newAmountSpent = BigInt(amountSpent) + feeBigInt;
-          const newRemainingPurse = team.initialPurse - newAmountSpent;
-
-          await tx.team.update({
-            where: { id: team.id },
-            data: { remainingPurse: newRemainingPurse }
-          });
-
-          await tx.purseLedger.create({
-            data: {
-              teamId: team.id,
-              purchaseId: purchase.id,
-              actorId: params.actorId,
-              entryType: 'MARQUEE_ALLOCATION',
-              amount: -feeBigInt,
-              balanceAfter: newRemainingPurse,
-              description: `Marquee Draft (${draft.categoryLabel}): ${player.fullName}${feeNum > 0 ? ` (Fee ₹${feeNum.toLocaleString()})` : ' (Zero fee)'}`
-            }
-          });
-
-          allocationsCreated.push({
-            teamId: team.id,
-            playerId: player.id,
-            playerName: player.fullName,
-            teamName: team.name,
-            purchaseId: purchase.id
-          });
         }
 
-        // Flip draft to REVEALED -> COMPLETED atomically
         await tx.marqueeDraft.update({
           where: { id: draft.id },
           data: {
-            status: 'COMPLETED',
+            status: 'REVEALED',
             revealedAt: now,
             revealedById: params.actorId,
-            completedAt: now,
             version: { increment: 1 }
           }
         });
@@ -2193,69 +3337,22 @@ export class MarqueeDraftService {
             action: 'GRAND_REVEAL_COMPLETED',
             details: {
               categoryKey: draft.categoryKey,
-              allocationFee: feeNum,
-              allocationsCount: allocationsCreated.length,
-              allocations: allocationsCreated
+              revealedCardsCount: selectedCardIds.length,
+              directAllocationsCount: draft.directAllocations.length,
+              purseDeductedAtReveal: false
             }
           }
         });
-
-        return {
-          alreadyRevealed: false,
-          draft,
-          allocationsCreated,
-          auctionIds: draft.tournament.auctions.map((a) => a.id)
-        };
       });
 
       const publicSnap = await MarqueeDraftService.broadcastPublicState(
         phase1.tournamentId,
         phase1.categoryKey
       );
-
-      if (!committed.alreadyRevealed) {
-        MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_REVEAL_COMPLETED, publicSnap);
-        MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED, {
-          draftId: publicSnap.id,
-          tournamentId: publicSnap.tournamentId,
-          categoryKey: publicSnap.categoryKey,
-          allocations: publicSnap.allocations
-        });
-
-        // Sync live auction rooms & purses cleanly
-        if (committed.auctionIds && committed.auctionIds.length > 0) {
-          const { AuctionService } = await import('../auctions/auctionService');
-          for (const auctionId of committed.auctionIds) {
-            const aucSnap = await AuctionService.broadcastSnapshot(auctionId).catch(() => null);
-            if (aucSnap) {
-              try {
-                const io = getIO();
-                for (const alloc of committed.allocationsCreated) {
-                  const updatedPurse = aucSnap.teams.find((t) => t.teamId === alloc.teamId);
-                  if (updatedPurse) {
-                    io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PURSE_UPDATED, {
-                      auctionId,
-                      teamId: alloc.teamId,
-                      purse: updatedPurse
-                    });
-                  }
-                }
-                io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.SQUAD_UPDATED, {
-                  auctionId,
-                  source: 'MARQUEE_DRAFT',
-                  allocations: committed.allocationsCreated
-                });
-              } catch {
-                // Socket inactive in test
-              }
-            }
-          }
-        }
-      }
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_REVEAL_COMPLETED, publicSnap);
 
       return { alreadyRevealed: false, draft: publicSnap };
     } catch (err) {
-      // Roll REVEAL_IN_PROGRESS safely back to READY_FOR_REVEAL if Phase 2 aborted
       await prisma.marqueeDraft
         .updateMany({
           where: { id: params.draftId, status: 'REVEAL_IN_PROGRESS' },
@@ -2264,6 +3361,358 @@ export class MarqueeDraftService {
         .catch(() => {});
       throw err;
     }
+  }
+
+  /**
+   * HOST STAGE B: Explicit Idempotent Allocation Finalization.
+   * Persists MarqueeAllocation + Purchase(MARQUEE_DRAFT) + PurseLedger (deducting once),
+   * marks Player MARQUEE_ALLOCATED & isMarquee = true, and withdraws queued/unsold AuctionLots.
+   */
+  static async finalizeAllocations(params: { draftId: string; actorId: string }) {
+    const committed = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
+      const draft = await tx.marqueeDraft.findUnique({
+        where: { id: params.draftId },
+        include: {
+          cards: {
+            include: { player: true, selectedByTeam: true },
+            orderBy: { cardNumber: 'asc' }
+          },
+          directAllocations: {
+            include: { player: true, team: true },
+            orderBy: { createdAt: 'asc' }
+          },
+          tournament: {
+            select: {
+              id: true,
+              name: true,
+              settings: { select: { minSquadLimit: true, maxSquadLimit: true } },
+              auctions: {
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  id: true,
+                  rules: { select: { minSquadLimit: true, maxSquadLimit: true } }
+                }
+              }
+            }
+          }
+        }
+      });
+
+      if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} allocations cannot be finalized until administrator confirms rules.`);
+      }
+
+      if (draft.status === 'COMPLETED' || draft.finalizedAt !== null) {
+        return {
+          alreadyFinalized: true,
+          tournamentId: draft.tournamentId,
+          categoryKey: draft.categoryKey,
+          allocationsCreated: [] as any[],
+          auctionIds: draft.tournament.auctions.map((a) => a.id)
+        };
+      }
+
+      if (draft.status !== 'REVEALED') {
+        throw httpError(
+          409,
+          `Draft must be revealed before finalization (current status: ${draft.status}).`
+        );
+      }
+
+      const revealedCards = draft.cards.filter(
+        (c) => (c.status === 'REVEALED' || c.status === 'SELECTED') && c.selectedByTeamId && c.playerId && c.player
+      );
+
+      for (const direct of draft.directAllocations) {
+        if (!direct.teamId || !direct.team) {
+          throw httpError(
+            400,
+            `Direct allocation for ${direct.player.fullName} -> "${direct.targetTeamName || 'franchise'}" is not linked to a franchise.`
+          );
+        }
+      }
+
+      const entriesToFinalize: Array<{
+        cardId: string | null;
+        teamId: string;
+        player: any;
+        feeBigInt: bigint;
+        selectionPosition: number | null;
+        isDirectAllocation: boolean;
+        allocationMethod: string;
+        allocatedByUserId: string | null;
+        allocationReason: string | null;
+      }> = [
+        ...draft.directAllocations.map((d) => ({
+          cardId: null,
+          teamId: d.teamId!,
+          player: d.player,
+          feeBigInt: BigInt(
+            d.allocationFee ?? d.player.marqueePrice ?? draft.allocationFee
+          ),
+          selectionPosition: null,
+          isDirectAllocation: true,
+          allocationMethod: 'DIRECT',
+          allocatedByUserId: d.allocatedById || null,
+          allocationReason: d.reason || null
+        })),
+        ...revealedCards.map((c) => ({
+          cardId: c.id,
+          teamId: c.selectedByTeamId!,
+          player: c.player!,
+          feeBigInt: BigInt(
+            c.marqueeFee ?? c.player!.marqueePrice ?? draft.allocationFee
+          ),
+          selectionPosition: c.selectionPosition ?? null,
+          isDirectAllocation: false,
+          allocationMethod: (c as any).allocationMethod || 'OWNER',
+          allocatedByUserId: (c as any).allocatedByUserId || null,
+          allocationReason: (c as any).allocationReason || null
+        }))
+      ];
+
+      if (entriesToFinalize.length === 0) {
+        throw httpError(400, 'No marquee allocations found to finalize.');
+      }
+
+      const teamIds = Array.from(new Set(entriesToFinalize.map((e) => e.teamId))).sort();
+      const playerIds = entriesToFinalize.map((e) => e.player.id);
+
+      for (const tid of teamIds) {
+        await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${tid} FOR UPDATE`;
+      }
+
+      const [teams, existingPurchases, existingMarqueeAllocs] = await Promise.all([
+        tx.team.findMany({
+          where: { id: { in: teamIds } },
+          include: {
+            purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
+          }
+        }),
+        tx.purchase.findMany({
+          where: { playerId: { in: playerIds }, isReversed: false },
+          select: { playerId: true }
+        }),
+        tx.marqueeAllocation.findMany({
+          where: { playerId: { in: playerIds }, status: 'MARQUEE_ALLOCATED' },
+          select: { playerId: true }
+        })
+      ]);
+
+      if (existingPurchases.length > 0 || existingMarqueeAllocs.length > 0) {
+        throw httpError(409, 'One or more mapped marquee players have already been allocated or purchased.');
+      }
+
+      const teamMap = new Map(teams.map((t) => [t.id, t]));
+      const primaryAuction = draft.tournament.auctions?.[0];
+      const now = new Date();
+      const allocationsCreated: Array<{
+        teamId: string;
+        playerId: string;
+        playerName: string;
+        teamName: string;
+        allocationFee: number;
+        purchaseId: string;
+      }> = [];
+
+      for (const entry of entriesToFinalize) {
+        const team = teamMap.get(entry.teamId);
+        if (!team) throw httpError(400, 'Selected franchise no longer exists.');
+
+        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+        const { maxSquadSize } = resolveTeamSquadLimits({
+          teamMinSquadSize: team.minSquadSize,
+          teamMaxSquadSize: team.maxSquadSize,
+          auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+          auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+          tournamentMinSquadLimit: draft.tournament.settings?.minSquadLimit,
+          tournamentMaxSquadLimit: draft.tournament.settings?.maxSquadLimit
+        });
+
+        if (playersPurchased >= maxSquadSize) {
+          throw httpError(400, `Franchise ${team.name} squad is already full (${playersPurchased}/${maxSquadSize}).`);
+        }
+
+        const feeNum = Number(entry.feeBigInt);
+        const availableBalance = Number(team.initialPurse) - amountSpent;
+        if (feeNum > availableBalance) {
+          throw httpError(
+            400,
+            `Franchise ${team.name} has insufficient purse (₹${availableBalance.toLocaleString()}) for marquee allocation fee (₹${feeNum.toLocaleString()}).`
+          );
+        }
+
+        // Keep local in-memory team.purchases updated in case of edge configuration
+        team.purchases.push({ playerId: entry.player.id, purchasePrice: entry.feeBigInt });
+
+        if (entry.cardId) {
+          await tx.marqueeDraftCard.update({
+            where: { id: entry.cardId },
+            data: { status: 'REVEALED', revealedAt: now }
+          });
+        }
+
+        const purchase = await tx.purchase.create({
+          data: {
+            lotId: null,
+            teamId: team.id,
+            playerId: entry.player.id,
+            purchasePrice: entry.feeBigInt,
+            acquisitionType: 'MARQUEE_DRAFT',
+            soldAt: now,
+            posterStatus: null
+          }
+        });
+
+        await tx.marqueeAllocation.create({
+          data: {
+            draftId: draft.id,
+            cardId: entry.cardId,
+            teamId: team.id,
+            playerId: entry.player.id,
+            selectionPosition: entry.selectionPosition,
+            allocationFee: entry.feeBigInt,
+            isDirectAllocation: entry.isDirectAllocation,
+            allocationMethod: entry.allocationMethod,
+            allocatedByUserId: entry.allocatedByUserId,
+            allocationReason: entry.allocationReason,
+            status: 'MARQUEE_ALLOCATED',
+            purchaseId: purchase.id,
+            allocatedAt: now
+          }
+        });
+
+        await tx.player.update({
+          where: { id: entry.player.id },
+          data: {
+            isMarquee: true,
+            marqueePrice: entry.feeBigInt,
+            allocationStatus: 'MARQUEE_ALLOCATED'
+          }
+        });
+
+        await tx.auctionLot.updateMany({
+          where: {
+            playerId: entry.player.id,
+            status: { in: [LotStatus.QUEUED, LotStatus.UNSOLD] }
+          },
+          data: { status: LotStatus.WITHDRAWN }
+        });
+
+        const newAmountSpent = BigInt(amountSpent) + entry.feeBigInt;
+        const newRemainingPurse = team.initialPurse - newAmountSpent;
+
+        await tx.team.update({
+          where: { id: team.id },
+          data: { remainingPurse: newRemainingPurse }
+        });
+
+        await tx.purseLedger.create({
+          data: {
+            teamId: team.id,
+            purchaseId: purchase.id,
+            actorId: params.actorId,
+            entryType: 'MARQUEE_ALLOCATION',
+            amount: -entry.feeBigInt,
+            balanceAfter: newRemainingPurse,
+            description: `Marquee ${entry.isDirectAllocation ? 'Direct Allocation' : 'Draft'} (${draft.categoryLabel}): ${entry.player.fullName} (₹${feeNum.toLocaleString()})`
+          }
+        });
+
+        allocationsCreated.push({
+          teamId: team.id,
+          playerId: entry.player.id,
+          playerName: entry.player.fullName,
+          teamName: team.name,
+          allocationFee: feeNum,
+          purchaseId: purchase.id
+        });
+      }
+
+      await tx.marqueeDraft.update({
+        where: { id: draft.id },
+        data: {
+          status: 'COMPLETED',
+          finalizedAt: now,
+          finalizedById: params.actorId,
+          completedAt: now,
+          version: { increment: 1 }
+        }
+      });
+
+      await tx.marqueeDraftAuditLog.create({
+        data: {
+          draftId: draft.id,
+          actorId: params.actorId,
+          action: 'MARQUEE_ALLOCATIONS_FINALIZED',
+          details: {
+            categoryKey: draft.categoryKey,
+            allocationsCount: allocationsCreated.length,
+            allocations: allocationsCreated
+          }
+        }
+      });
+
+      return {
+        alreadyFinalized: false,
+        tournamentId: draft.tournamentId,
+        categoryKey: draft.categoryKey,
+        allocationsCreated,
+        auctionIds: draft.tournament.auctions.map((a) => a.id)
+      };
+    });
+
+    const publicSnap = await MarqueeDraftService.broadcastPublicState(
+      committed.tournamentId,
+      committed.categoryKey
+    );
+
+    if (!committed.alreadyFinalized) {
+      const rooms = MarqueeDraftService.getRooms(committed.tournamentId, committed.categoryKey);
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_DRAFT_FINALIZED, publicSnap);
+      MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED, {
+        draftId: publicSnap.id,
+        tournamentId: publicSnap.tournamentId,
+        categoryKey: publicSnap.categoryKey,
+        allocations: publicSnap.allocations
+      });
+
+      if (committed.auctionIds && committed.auctionIds.length > 0) {
+        const { AuctionService } = await import('../auctions/auctionService');
+        for (const auctionId of committed.auctionIds) {
+          const aucSnap = await AuctionService.broadcastSnapshot(auctionId).catch(() => null);
+          if (aucSnap) {
+            try {
+              const io = getIO();
+              for (const alloc of committed.allocationsCreated) {
+                const updatedPurse = aucSnap.teams.find((t) => t.teamId === alloc.teamId);
+                if (updatedPurse) {
+                  io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PURSE_UPDATED, {
+                    auctionId,
+                    teamId: alloc.teamId,
+                    purse: updatedPurse
+                  });
+                }
+              }
+              io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.SQUAD_UPDATED, {
+                auctionId,
+                source: 'MARQUEE_DRAFT',
+                allocations: committed.allocationsCreated
+              });
+            } catch {
+              // Socket inactive in test
+            }
+          }
+        }
+      }
+    }
+
+    return { alreadyFinalized: committed.alreadyFinalized, draft: publicSnap };
   }
 
   /**
@@ -2294,6 +3743,9 @@ export class MarqueeDraftService {
         }
       });
       if (!draft) throw httpError(404, 'Marquee draft not found.');
+      if (draft.selectionMode === 'PENDING_CONFIRMATION') {
+        throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
+      }
       if (draft.status !== 'REVEALED' && draft.status !== 'COMPLETED') {
         throw httpError(409, 'Allocations can only be corrected after reveal.');
       }
@@ -2330,10 +3782,29 @@ export class MarqueeDraftService {
       if (newPlayer.lots.some((l) => l.status === LotStatus.ACTIVE)) {
         throw httpError(409, `Player ${newPlayer.fullName} is currently active in a live auction lot.`);
       }
-        if (!isPlayerCategoryCompatible(newPlayer.playerCategory, draft.categoryKey)) {
+      if (!isPlayerCategoryCompatible(newPlayer.playerCategory, draft.categoryKey)) {
         throw httpError(400, `Player ${newPlayer.fullName} is incompatible with category ${draft.categoryLabel}.`);
       }
-      if (!isPlayerMarqueeClassified(newPlayer)) {
+      const correctRosterCheck = await resolveApprovedMarqueePool(tx, {
+        tournamentId: draft.tournamentId,
+        categoryKey: draft.categoryKey,
+        existingDraftId: draft.id,
+        excludeAllocated: false
+      });
+      if (correctRosterCheck.strictRosterEnforced) {
+        if (!correctRosterCheck.allApprovedPlayerIds.has(newPlayer.id)) {
+          throw httpError(
+            400,
+            `Player ${newPlayer.fullName} is not on the approved ${draft.categoryLabel} marquee roster.`
+          );
+        }
+        if (correctRosterCheck.directAllocations.some((d) => d.playerId === newPlayer.id)) {
+          throw httpError(
+            400,
+            'Directly allocated marquee player cannot be reassigned as a mystery card replacement.'
+          );
+        }
+      } else if (!isPlayerMarqueeClassified(newPlayer)) {
         throw httpError(
           400,
           `Player ${newPlayer.fullName} is classified as REGULAR. Only MARQUEE players can be assigned to mystery cards.`
@@ -2422,10 +3893,12 @@ export class MarqueeDraftService {
       // Updating `MarqueeDraftAuditLog` records the complete original & updated allocation, AND if we remove `@unique` on `MarqueeAllocation.cardId` (or keep partial unique `WHERE status = 'MARQUEE_ALLOCATED'`), then BOTH `oldAlloc` (`CORRECTED_REVERSED`) and `newAlloc` (`MARQUEE_ALLOCATED`) coexist cleanly in `MarqueeAllocation`!
       // Let's verify in migration right after writing this file!
 
-      await tx.marqueeDraftCard.update({
-        where: { id: oldAlloc.cardId },
-        data: { playerId: newPlayer.id }
-      });
+      if (oldAlloc.cardId) {
+        await tx.marqueeDraftCard.update({
+          where: { id: oldAlloc.cardId },
+          data: { playerId: newPlayer.id }
+        });
+      }
 
       const newPurchase = await tx.purchase.create({
         data: {
@@ -2447,6 +3920,8 @@ export class MarqueeDraftService {
           playerId: newPlayer.id,
           selectionPosition: oldAlloc.selectionPosition,
           allocationFee: feeBigInt,
+          isDirectAllocation: oldAlloc.isDirectAllocation,
+          allocationMethod: oldAlloc.allocationMethod,
           status: 'MARQUEE_ALLOCATED',
           purchaseId: newPurchase.id,
           allocatedAt: now
@@ -2499,7 +3974,7 @@ export class MarqueeDraftService {
           details: {
             teamId: oldAlloc.teamId,
             teamName: oldAlloc.team.name,
-            cardNumber: oldAlloc.card.cardNumber,
+            cardNumber: oldAlloc.card?.cardNumber ?? null,
             originalPlayerId: oldAlloc.playerId,
             originalPlayerName: oldAlloc.player.fullName,
             updatedPlayerId: newPlayer.id,

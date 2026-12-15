@@ -36,6 +36,7 @@ import { MarqueeDraftSnapshotDto } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
+import { BlindAllocationPanel, resolveBlindAllocationStageLabel } from './BlindAllocationPanel';
 import { RandomOrderCeremonyModal } from './RandomOrderCeremonyModal';
 import { MarqueeLiveStageFullscreen } from './MarqueeLiveStageFullscreen';
 import { Modal } from '@/components/ui/Modal';
@@ -51,28 +52,32 @@ type HostSubTab = 'STAGE' | 'SETUP' | 'HISTORY';
 export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const { token } = useAuthStore();
   const [selectedCategory, setSelectedCategory] = useState<string>('MEN');
-  const [subTab, setSubTab] = useState<HostSubTab>('STAGE');
+  const [subTab, setSubTab] = useState<HostSubTab>('SETUP');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Setup Form State
+  // Blind Setup & Display Artwork State (NEVER holds hidden player assignments pre-reveal)
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
-  const [assignments, setAssignments] = useState<Record<number, string>>({});
   const [allocationFee, setAllocationFee] = useState<number>(0);
   const [cardBackUrl, setCardBackUrl] = useState<string>('');
   const [cardFrontUrl, setCardFrontUrl] = useState<string>('');
   const [ceremonyBgUrl, setCeremonyBgUrl] = useState<string>('');
   const [isPublicVisible, setIsPublicVisible] = useState<boolean>(true);
-  const [showPrivateReview, setShowPrivateReview] = useState<boolean>(false);
-  const [showAllPlayersOverride, setShowAllPlayersOverride] = useState<boolean>(false);
 
   // Modals State
   const [showCeremonyModal, setShowCeremonyModal] = useState(false);
   const [showFullscreenStage, setShowFullscreenStage] = useState(false);
   const [showRevealConfirmModal, setShowRevealConfirmModal] = useState(false);
+  const [showFinalizeConfirmModal, setShowFinalizeConfirmModal] = useState(false);
+  const [showConfirmRulesModal, setShowConfirmRulesModal] = useState(false);
+  const [confirmRulesMode, setConfirmRulesMode] = useState<'HIDDEN_CARDS' | 'DIRECT_ONLY'>('HIDDEN_CARDS');
+  const [confirmRulesReason, setConfirmRulesReason] = useState('');
   const [showResetOrderModal, setShowResetOrderModal] = useState(false);
   const [resetReason, setResetReason] = useState('');
   const [resetConfirmOverride, setResetConfirmOverride] = useState(false);
+  const [showResetBlindModal, setShowResetBlindModal] = useState(false);
+  const [resetBlindReason, setResetBlindReason] = useState('');
+  const [resetBlindConfirmed, setResetBlindConfirmed] = useState(false);
   const [directAssignCard, setDirectAssignCard] = useState<any | null>(null);
   const [showUndoConfirmModal, setShowUndoConfirmModal] = useState(false);
   const [undoReason, setUndoReason] = useState('');
@@ -115,31 +120,44 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const draft: MarqueeDraftSnapshotDto | undefined = workspace?.draft;
   const context = workspace?.context;
   const teams: any[] = workspace?.teams || [];
-  const players: any[] = workspace?.players || [];
+  // Only populated by backend AFTER Grand Reveal for audited post-reveal replacement swaps
+  const postRevealReplacementPlayers: any[] = draft?.isRevealed ? workspace?.players || [] : [];
   const auditLogs: any[] = workspace?.auditLogs || [];
   const activeTargetTournamentId = context?.activeCategory?.targetTournamentId || tournamentId;
 
-  // Hydrate setup form whenever draft or category changes
+  // Hydrate setup display metadata whenever draft or category changes (zero hidden player state)
   useEffect(() => {
     if (!draft) return;
+    const directTeamIds = new Set(
+      (draft.directAllocations || []).map((d) => d.teamId || d.team?.id).filter(Boolean)
+    );
+    const directTeamNames = new Set(
+      (draft.directAllocations || [])
+        .map((d) => d.targetTeamName?.trim().toLowerCase())
+        .filter(Boolean)
+    );
     const defaultTeamIds =
       draft.participatingTeamIds && draft.participatingTeamIds.length > 0
         ? draft.participatingTeamIds
-        : teams.map((t) => t.id);
+        : teams
+            .filter(
+              (t) =>
+                !directTeamIds.has(t.id) &&
+                !directTeamNames.has(String(t.name || '').trim().toLowerCase())
+            )
+            .map((t) => t.id);
     setSelectedTeamIds(defaultTeamIds);
-
-    const map: Record<number, string> = {};
-    for (const c of draft.cards || []) {
-      if (c.playerId) map[c.cardNumber] = c.playerId;
-    }
-    setAssignments(map);
     setAllocationFee(draft.allocationFee || 0);
     setCardBackUrl(draft.cardBackImageUrl || '');
     setCardFrontUrl(draft.cardFrontImageUrl || '');
     setCeremonyBgUrl(draft.ceremonyBgImageUrl || '');
     setIsPublicVisible(draft.status === 'NOT_CONFIGURED' ? true : Boolean(draft.isPublicVisible));
 
-    if (draft.status === 'NOT_CONFIGURED' || draft.status === 'CONFIGURATION_IN_PROGRESS') {
+    if (
+      draft.status === 'NOT_CONFIGURED' ||
+      draft.status === 'CONFIGURATION_IN_PROGRESS' ||
+      draft.status === 'READY_FOR_REVEAL'
+    ) {
       setSubTab('SETUP');
     }
   }, [draft?.id, draft?.tournamentId, draft?.categoryKey, draft?.version]);
@@ -172,30 +190,10 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     draft.status !== 'NOT_CONFIGURED' &&
     draft.status !== 'CONFIGURATION_IN_PROGRESS';
 
-  const cardCount = selectedTeamIds.length;
-  const assignedPlayerIds = useMemo(() => {
-    const s = new Set<string>();
-    for (let i = 1; i <= cardCount; i++) {
-      if (assignments[i]) s.add(assignments[i]);
-    }
-    return s;
-  }, [assignments, cardCount]);
-
-  const eligiblePlayers = useMemo(() => {
-    return players.filter((p) =>
-      showAllPlayersOverride
-        ? p.allocationStatus !== 'MARQUEE_ALLOCATED' && !p.reservedInOtherCategory
-        : p.isEligibleForDraft
-    );
-  }, [players, showAllPlayersOverride]);
-
-  const allCardsAssigned = useMemo(() => {
-    if (cardCount < 2) return false;
-    for (let i = 1; i <= cardCount; i++) {
-      if (!assignments[i]) return false;
-    }
-    return assignedPlayerIds.size === cardCount;
-  }, [cardCount, assignments, assignedPlayerIds]);
+  const directAllocations = draft?.directAllocations || [];
+  const cardCount =
+    draft?.requiredHiddenCount ??
+    Math.max(selectedTeamIds.length, draft?.cards?.length || 0);
 
   const handleUploadAsset = async (
     target: 'back' | 'front' | 'ceremony',
@@ -217,7 +215,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
         if (target === 'back') setCardBackUrl(uploadedUrl);
         if (target === 'front') setCardFrontUrl(uploadedUrl);
         if (target === 'ceremony') setCeremonyBgUrl(uploadedUrl);
-        setFeedback({ type: 'ok', text: 'Artwork uploaded cleanly. Save setup to persist.' });
+        setFeedback({ type: 'ok', text: 'Artwork uploaded cleanly.' });
       }
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message || 'Asset upload failed.' });
@@ -226,66 +224,58 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     }
   };
 
-  const handleAutoAssignEligible = () => {
-    const next: Record<number, string> = { ...assignments };
-    const used = new Set(Object.values(next).filter(Boolean));
-    // First honor any Marquee Card No pre-tagged from Excel import
-    for (const p of eligiblePlayers) {
-      const cardNo = Number(p.marqueeCardNo || 0);
-      if (cardNo >= 1 && cardNo <= cardCount && !next[cardNo] && !used.has(p.id)) {
-        next[cardNo] = p.id;
-        used.add(p.id);
-      }
-    }
-    const pool = eligiblePlayers.filter((p) => !used.has(p.id));
-    let idx = 0;
-    for (let num = 1; num <= cardCount; num++) {
-      if (!next[num] && pool[idx]) {
-        next[num] = pool[idx].id;
-        used.add(pool[idx].id);
-        idx++;
-      }
-    }
-    setAssignments(next);
-  };
-
-  const handleSaveConfig = async (alsoLock = false) => {
-    setBusyAction(alsoLock ? 'lock' : 'save');
+  const handleAutoFillBlind = async () => {
+    setBusyAction('auto-fill');
     setFeedback(null);
     try {
-      const payloadAssignments = Array.from({ length: cardCount }, (_, idx) => ({
-        cardNumber: idx + 1,
-        playerId: assignments[idx + 1] || null
-      }));
-
-      const saveRes: any = await api.post(
-        `/marquee-draft/host/tournaments/${activeTargetTournamentId}/configure`,
+      const res: any = await api.post(
+        `/marquee-draft/host/tournaments/${activeTargetTournamentId}/auto-fill`,
         {
           categoryKey: selectedCategory,
-          participatingTeamIds: selectedTeamIds,
-          assignments: payloadAssignments,
           allocationFee: Number(allocationFee) || 0,
-          cardBackImageUrl: cardBackUrl.trim() || null,
-          cardFrontImageUrl: cardFrontUrl.trim() || null,
-          ceremonyBgImageUrl: ceremonyBgUrl.trim() || null,
           isPublicVisible
         }
       );
-
-      const savedDraftId = saveRes?.data?.draft?.id || draft?.id;
-      if (alsoLock && savedDraftId) {
-        await api.post(`/marquee-draft/host/drafts/${savedDraftId}/lock`, {});
-        setSubTab('STAGE');
-        setFeedback({
-          type: 'ok',
-          text: `${context?.activeCategory?.categoryLabel || selectedCategory} configuration saved and locked! Ready to draw selection order.`
-        });
-      } else {
-        setFeedback({ type: 'ok', text: 'Draft configuration saved.' });
-      }
       await refetch();
+      setFeedback({
+        type: 'ok',
+        text: res?.alreadyCompleted
+          ? 'Allocations are already complete and locked against reshuffling. Trigger Grand Reveal when ready.'
+          : 'Cryptographic server-side blind allocation complete! Identities remain sealed until Grand Reveal.'
+      });
     } catch (err: any) {
-      setFeedback({ type: 'err', text: err.message || 'Failed to save configuration.' });
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Blind auto-fill failed.'
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleResetBlindSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft?.id || !resetBlindConfirmed) return;
+    setBusyAction('reset-blind');
+    setFeedback(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/reset`, {
+        reason: resetBlindReason,
+        confirmOverride: true
+      });
+      setShowResetBlindModal(false);
+      setResetBlindReason('');
+      setResetBlindConfirmed(false);
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: 'Mystery card allocations reset cleanly with audit log. Run Auto-Fill to allocate again.'
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Failed to reset blind allocation.'
+      });
     } finally {
       setBusyAction(null);
     }
@@ -397,10 +387,61 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       }
       setFeedback({
         type: 'ok',
-        text: 'GRAND REVEAL COMPLETE! All marquee players have been allocated to their respective franchise squads.'
+        text: 'GRAND REVEAL COMPLETE! Review revealed players and click Finalize Allocations to deduct purses.'
       });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message || 'Grand reveal failed.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleFinalizeAllocations = async () => {
+    if (!draft?.id) return;
+    setBusyAction('finalize');
+    setFeedback(null);
+    try {
+      const res: any = await api.post(`/marquee-draft/host/drafts/${draft.id}/finalize`, {});
+      setShowFinalizeConfirmModal(false);
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: res?.alreadyFinalized
+          ? 'Draft allocations were already finalized cleanly (zero duplicate deductions).'
+          : 'MARQUEE ALLOCATIONS FINALIZED! Squads updated and marquee prices deducted once.'
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Finalization failed.'
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmRulesSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft?.id) return;
+    setBusyAction('confirm-rules');
+    setFeedback(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/confirm-rules`, {
+        selectionMode: confirmRulesMode,
+        reason: confirmRulesReason
+      });
+      setShowConfirmRulesModal(false);
+      setConfirmRulesReason('');
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: `${draft.categoryLabel} selection rules confirmed (${confirmRulesMode}).`
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Unable to confirm selection rules.'
+      });
     } finally {
       setBusyAction(null);
     }
@@ -662,7 +703,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'STAGE', label: 'Live Draft Stage', icon: Sparkles },
-              { id: 'SETUP', label: 'Setup & Private Map', icon: Lock },
+              { id: 'SETUP', label: 'Blind Allocation', icon: Lock },
               { id: 'HISTORY', label: 'History & Corrections', icon: History }
             ].map((t) => {
               const Icon = t.icon;
@@ -718,6 +759,73 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       {/* ================================================================= */}
       {subTab === 'SETUP' && (
         <div className="space-y-5">
+          {draft?.selectionMode === 'PENDING_CONFIRMATION' && (
+            <div className="rounded-2xl p-4 bg-gradient-to-r from-[#7A440B] via-[#650F13] to-[#3B090D] border-2 border-[#F0C56C] text-[#FFF7E6] flex flex-wrap items-center justify-between gap-3 shadow-lg">
+              <div className="flex items-center gap-2.5 text-xs">
+                <AlertTriangle className="w-5 h-5 text-[#F0C56C] shrink-0" />
+                <div>
+                  <p className="font-black uppercase tracking-wider text-[#F0C56C]">
+                    Selection Rules Pending Administrator Confirmation
+                  </p>
+                  <p className="text-[#FFF7E6]/90">
+                    {draft.categoryLabel} Marquee players are pre-staged at ₹30,000 each, but locking or starting selection is blocked until rules are confirmed.
+                  </p>
+                </div>
+              </div>
+              {draft.id && (
+                <Button
+                  variant="gold"
+                  size="sm"
+                  onClick={() => {
+                    setConfirmRulesMode('HIDDEN_CARDS');
+                    setConfirmRulesReason('');
+                    setShowConfirmRulesModal(true);
+                  }}
+                >
+                  Confirm Rules
+                </Button>
+              )}
+            </div>
+          )}
+
+          {directAllocations.length > 0 && (
+            <div className="parchment-surface rounded-2xl p-4 border-2 border-[#D99A27] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider">
+                  CONFIRMED DIRECT ALLOCATIONS ({directAllocations.length})
+                </span>
+                <span className="text-[11px] font-bold text-[#6E3B1F]">
+                  Excluded from hidden selection cards • Assigned directly upon franchise creation
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {directAllocations.map((d) => (
+                  <div
+                    key={d.id}
+                    className="p-3 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/70 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-black text-[#452016] truncate">
+                        {d.player?.fullName || 'Marquee Player'}
+                      </p>
+                      <p className="text-[11px] font-bold text-[#075C4C]">
+                        → {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                        {!d.isLinkedTeam && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                            Pending Franchise Creation
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <span className="font-mono font-black text-[#8D1619] shrink-0">
+                      ₹{d.allocationFee.toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {isLockedOrLater && (
             <div className="parchment-surface rounded-2xl p-4 border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold text-[#452016]">
@@ -754,18 +862,9 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                       1. Participating Franchises ({selectedTeamIds.length} / {teams.length})
                     </h3>
                     <p className="text-[11px] text-[#6E3B1F]">
-                      1 Mystery Card is automatically created per participating franchise.
+                      1 sealed Mystery Card per participating franchise (direct allocations excluded automatically).
                     </p>
                   </div>
-                  {!isLockedOrLater && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTeamIds(teams.map((t) => t.id))}
-                      className="text-[11px] font-black text-[#8D1619] underline cursor-pointer"
-                    >
-                      Select All
-                    </button>
-                  )}
                 </div>
 
                 {teams.length === 0 ? (
@@ -775,40 +874,62 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 ) : (
                   <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                     {teams.map((team) => {
-                      const checked = selectedTeamIds.includes(team.id);
+                      const isDirectAllocated = directAllocations.some(
+                        (d) =>
+                          d.teamId === team.id ||
+                          d.team?.id === team.id ||
+                          (d.targetTeamName &&
+                            d.targetTeamName.trim().toLowerCase() ===
+                              String(team.name || '').trim().toLowerCase())
+                      );
+                      const isPendingIdentity =
+                        String(team.name || '').trim().toLowerCase() === 'pending';
+                      const checked = !isDirectAllocated && selectedTeamIds.includes(team.id);
                       return (
-                        <label
+                        <div
                           key={team.id}
                           className={`flex items-center justify-between p-2.5 rounded-xl border text-xs transition-all ${
                             checked
                               ? 'bg-[#FFFDF7] border-[#B77B28] shadow-xs'
-                              : 'bg-[#FFF7E6]/50 border-[#B77B28]/30 opacity-70'
-                          } ${isLockedOrLater ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                              : 'bg-[#FFF7E6]/50 border-[#B77B28]/30 opacity-85'
+                          }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <input
                               type="checkbox"
-                              disabled={Boolean(isLockedOrLater)}
+                              disabled
+                              readOnly
                               checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedTeamIds([...selectedTeamIds, team.id]);
-                                } else {
-                                  setSelectedTeamIds(selectedTeamIds.filter((id) => id !== team.id));
-                                }
-                              }}
                               className="accent-[#8D1619]"
                             />
                             <TeamShield abbreviation={team.abbreviation} color={team.color} size="sm" />
                             <div className="min-w-0">
-                              <p className="font-black text-[#452016] truncate">{team.name}</p>
-                              <span className="text-[10px] text-[#6E3B1F]">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-black text-[#452016] truncate">{team.name}</p>
+                                {isDirectAllocated && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase">
+                                    Direct Allocation
+                                  </span>
+                                )}
+                                {isPendingIdentity && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 border border-amber-400 text-[9px] font-black uppercase">
+                                    Awaiting Confirmation
+                                  </span>
+                                )}
+                                {(!team.logoUrl || team.logoStatus === 'PENDING') && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                                    Logo Pending
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-[#6E3B1F] block">
+                                {team.ownerName ? `Owner: ${team.ownerName} • ` : ''}
                                 Balance: ₹{Number(team.availableBalance).toLocaleString()} • Squad:{' '}
                                 {team.squadCount}/{team.maxSquadLimit}
                               </span>
                             </div>
                           </div>
-                        </label>
+                        </div>
                       );
                     })}
                   </div>
@@ -938,149 +1059,22 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
               </div>
             </div>
 
-            {/* Right Column: Private Player-to-Card Assignments */}
-            <div className="lg:col-span-7 parchment-surface rounded-3xl p-5 flex flex-col justify-between space-y-4">
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B77B28]/35 pb-3">
-                  <div>
-                    <span className="px-2 py-0.5 rounded bg-[#8D1619] text-[#FFF7E6] text-[9px] font-black uppercase tracking-wider">
-                      HOST EYES ONLY • CONFIDENTIAL
-                    </span>
-                    <h3 className="text-base font-black uppercase text-[#452016] font-display mt-1">
-                      3. Assign 1 Marquee Player Per Mystery Card ({assignedPlayerIds.size}/{cardCount})
-                    </h3>
-                  </div>
-
-                  {!isLockedOrLater && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="flex items-center gap-1.5 text-[11px] font-bold text-[#6E3B1F] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={showAllPlayersOverride}
-                          onChange={(e) => setShowAllPlayersOverride(e.target.checked)}
-                          className="accent-[#8D1619]"
-                        />
-                        <span>Show all unallocated</span>
-                      </label>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleAutoAssignEligible}
-                        icon={<Wand2 className="w-3.5 h-3.5" />}
-                      >
-                        Auto-Fill
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {cardCount < 2 ? (
-                  <p className="text-xs font-bold text-[#8D1619] py-6 text-center">
-                    Select at least 2 participating franchises to configure mystery cards.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
-                    {Array.from({ length: cardCount }, (_, idx) => {
-                      const num = idx + 1;
-                      const chosenId = assignments[num] || '';
-                      const chosenPlayer = players.find((p) => p.id === chosenId);
-
-                      return (
-                        <div
-                          key={num}
-                          className="p-3 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 shrink-0">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#650F13] to-[#3B090D] border border-[#D99A27] text-[#F0C56C] font-mono font-black text-xs flex items-center justify-center">
-                              #{String(num).padStart(2, '0')}
-                            </div>
-                            <div>
-                              <p className="text-xs font-black uppercase text-[#452016]">
-                                Mystery Card #{num}
-                              </p>
-                              <span className="text-[10px] font-bold text-[#6E3B1F]">
-                                {chosenPlayer
-                                  ? `${chosenPlayer.role.replace(/_/g, ' ')} • ${chosenPlayer.playerCategory}`
-                                  : 'Unassigned'}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-1 sm:max-w-sm">
-                            {chosenPlayer?.photoUrl && (
-                              <img
-                                src={chosenPlayer.photoUrl}
-                                alt={chosenPlayer.fullName}
-                                className="w-9 h-9 rounded-lg object-cover border border-[#B77B28]/60 shrink-0"
-                              />
-                            )}
-                            <select
-                              disabled={Boolean(isLockedOrLater)}
-                              value={chosenId}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setAssignments((prev) => ({ ...prev, [num]: val }));
-                              }}
-                              className="w-full px-3 py-2 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/70 text-xs font-bold text-[#452016]"
-                            >
-                              <option value="">-- Select Marquee Player --</option>
-                              {eligiblePlayers.map((p) => {
-                                const usedElsewhere =
-                                  assignedPlayerIds.has(p.id) && p.id !== chosenId;
-                                return (
-                                  <option key={p.id} value={p.id} disabled={usedElsewhere}>
-                                    {p.playerNumber ? `#${p.playerNumber} ` : ''}
-                                    {p.fullName} ({p.role.replace(/_/g, ' ')} • {p.playerCategory}
-                                    {p.isMarquee ? ' • MARQUEE' : ' • REGULAR'}
-                                    {p.marqueeCardNo ? ` • Ref Card #${String(p.marqueeCardNo).padStart(2, '0')}` : ''})
-                                    {usedElsewhere ? ' [Assigned]' : ''}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {!isLockedOrLater && (
-                <div className="pt-4 border-t border-[#B77B28]/35 flex flex-wrap items-center justify-between gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowPrivateReview(true)}
-                    disabled={!allCardsAssigned}
-                    icon={<Eye className="w-3.5 h-3.5" />}
-                  >
-                    Review Private Mapping
-                  </Button>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleSaveConfig(false)}
-                      isLoading={busyAction === 'save'}
-                      disabled={cardCount < 2}
-                    >
-                      Save Draft Setup
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => handleSaveConfig(true)}
-                      isLoading={busyAction === 'lock'}
-                      disabled={!allCardsAssigned}
-                      icon={<Lock className="w-3.5 h-3.5" />}
-                    >
-                      Save &amp; Lock Configuration
-                    </Button>
-                  </div>
-                </div>
-              )}
+            {/* Right Column: Blind Mystery Card Allocation Grid (zero player names/dropdowns pre-reveal) */}
+            <div className="lg:col-span-7">
+              <BlindAllocationPanel
+                draft={draft}
+                categoryKey={selectedCategory}
+                categoryLabel={context?.activeCategory?.categoryLabel || selectedCategory}
+                busyAction={busyAction}
+                onAutoFill={handleAutoFillBlind}
+                onOpenReset={() => {
+                  setResetBlindReason('');
+                  setResetBlindConfirmed(false);
+                  setShowResetBlindModal(true);
+                }}
+                onOpenReveal={() => setShowRevealConfirmModal(true)}
+                onOpenFinalize={() => setShowFinalizeConfirmModal(true)}
+              />
             </div>
           </div>
         </div>
@@ -1096,13 +1090,32 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full bg-[#650F13] text-[#F0C56C] border border-[#D99A27] text-[10px] font-black uppercase tracking-wider">
-                  STATUS: {(draft?.status || 'NOT_CONFIGURED').replace(/_/g, ' ')}
+                  {resolveBlindAllocationStageLabel(draft)}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#075C4C] text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider">
                   {draft?.selectedCount || 0} / {draft?.totalCards || 0} Cards Selected
                 </span>
+                {directAllocations.length > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#3B090D] text-[10px] font-black uppercase tracking-wider">
+                    +{directAllocations.length} Direct
+                  </span>
+                )}
+                {draft?.selectionMode === 'PENDING_CONFIRMATION' && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-400 text-[10px] font-black uppercase tracking-wider">
+                    Rules Pending Confirmation
+                  </span>
+                )}
+                {draft?.isFinalized ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider">
+                    Finalized &amp; Purses Deducted
+                  </span>
+                ) : draft?.isRevealed ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-950 text-[10px] font-black uppercase tracking-wider">
+                    Revealed • Awaiting Finalize
+                  </span>
+                ) : null}
                 <span className="px-2.5 py-0.5 rounded-full bg-[#FFF7E6] border border-[#B77B28] text-[#452016] text-[10px] font-black uppercase">
-                  Marquee Fee: ₹{(draft?.allocationFee || 0).toLocaleString()}
+                  Default Fee: ₹{(draft?.allocationFee || 0).toLocaleString()}
                 </span>
               </div>
 
@@ -1114,6 +1127,11 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
               {draft?.status === 'READY_FOR_REVEAL' && (
                 <p className="text-sm font-black text-[#075C4C] uppercase">
                   All {draft.totalFranchises} franchises have locked their mystery cards! Ready for simultaneous Grand Reveal.
+                </p>
+              )}
+              {draft?.status === 'REVEALED' && !draft.isFinalized && (
+                <p className="text-sm font-black text-[#8D1619] uppercase">
+                  All cards revealed! Click Finalize Allocations to assign players &amp; deduct franchise purses once.
                 </p>
               )}
             </div>
@@ -1210,7 +1228,15 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowResetOrderModal(true)}
+                  onClick={() => {
+                    if (draft?.cards?.some((c) => c.allocationMethod === 'AUTO_FILL')) {
+                      setResetBlindReason('');
+                      setResetBlindConfirmed(false);
+                      setShowResetBlindModal(true);
+                    } else {
+                      setShowResetOrderModal(true);
+                    }
+                  }}
                   icon={<RotateCcw className="w-3.5 h-3.5" />}
                 >
                   Reset Marquee Draft
@@ -1226,6 +1252,19 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   className="font-black uppercase tracking-wider shadow-xl"
                 >
                   Grand Reveal
+                </Button>
+              )}
+
+              {draft?.status === 'REVEALED' && !draft?.isFinalized && (
+                <Button
+                  variant="emerald"
+                  size="md"
+                  onClick={() => setShowFinalizeConfirmModal(true)}
+                  isLoading={busyAction === 'finalize'}
+                  icon={<CheckCircle2 className="w-4 h-4" />}
+                  className="font-black uppercase tracking-wider shadow-xl"
+                >
+                  Finalize Allocations
                 </Button>
               )}
 
@@ -1351,6 +1390,27 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                     </span>
                   )}
                 </div>
+
+                {directAllocations.length > 0 && (
+                  <div className="p-3 rounded-2xl bg-[#FFFDF7] border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-[9px] font-black uppercase tracking-wider text-[#8D1619] block">
+                        Confirmed Direct Marquee Allocation (Excluded from Hidden Cards)
+                      </span>
+                      {directAllocations.map((d) => (
+                        <p key={d.id} className="font-black text-[#452016]">
+                          {d.player?.fullName || 'Marquee Player'} →{' '}
+                          <span className="text-[#075C4C]">
+                            {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                          </span>{' '}
+                          <span className="font-mono text-[#8D1619]">
+                            (₹{d.allocationFee.toLocaleString()})
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
                   {draft.cards.map((card) => (
@@ -1544,59 +1604,54 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       {/* MODALS                                                            */}
       {/* ================================================================= */}
 
-      {/* Private Review Modal */}
+      {/* Blind Reset Confirmation Modal */}
       <Modal
-        isOpen={showPrivateReview}
-        onClose={() => setShowPrivateReview(false)}
-        title="Private Card-to-Player Mapping Review"
-        maxWidth="2xl"
+        isOpen={showResetBlindModal}
+        onClose={() => setShowResetBlindModal(false)}
+        title="Confirm Blind Allocation Reset"
       >
-        <div className="space-y-4">
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900">
-            Confidential Host Review: Never share this mapping with franchise owners or spectators before the Grand Reveal.
+        <form onSubmit={handleResetBlindSubmit} className="space-y-4 text-[#452016]">
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-950">
+            This clears all pre-reveal masked mystery card assignments (direct allocations such as GCC Legends stay intact) and logs the reset in the audit trail.
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto">
-            {Array.from({ length: cardCount }, (_, idx) => {
-              const num = idx + 1;
-              const p = players.find((pl) => pl.id === assignments[num]);
-              return (
-                <div
-                  key={num}
-                  className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 flex items-center gap-3"
-                >
-                  <span className="px-2 py-1 rounded bg-[#650F13] text-[#F0C56C] font-mono text-xs font-black">
-                    #{String(num).padStart(2, '0')}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-black text-[#452016] truncate">
-                      {p?.fullName || 'Unassigned'}
-                    </p>
-                    <span className="text-[10px] text-[#6E3B1F]">
-                      {p ? `${p.role.replace(/_/g, ' ')} • ${p.playerCategory}` : ''}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+          <div>
+            <label className="block text-xs font-black uppercase text-[#452016] mb-1">
+              Mandatory Audit Reason (min 5 characters)
+            </label>
+            <input
+              type="text"
+              required
+              minLength={5}
+              value={resetBlindReason}
+              onChange={(e) => setResetBlindReason(e.target.value)}
+              placeholder="e.g. Re-running blind shuffle prior to ceremony"
+              className="w-full px-3 py-2 rounded-xl border border-[#B77B28] text-xs"
+            />
           </div>
+          <label className="flex items-center gap-2 text-xs font-bold text-[#8D1619] cursor-pointer">
+            <input
+              type="checkbox"
+              required
+              checked={resetBlindConfirmed}
+              onChange={(e) => setResetBlindConfirmed(e.target.checked)}
+            />
+            <span>Confirm resetting pre-reveal blind allocations and recording audit entry.</span>
+          </label>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowPrivateReview(false)}>
-              Close
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowResetBlindModal(false)}>
+              Cancel
             </Button>
             <Button
+              type="submit"
               variant="primary"
               size="sm"
-              onClick={() => {
-                setShowPrivateReview(false);
-                handleSaveConfig(true);
-              }}
-              isLoading={busyAction === 'lock'}
-              icon={<Lock className="w-3.5 h-3.5" />}
+              isLoading={busyAction === 'reset-blind'}
+              icon={<RotateCcw className="w-3.5 h-3.5" />}
             >
-              Confirm &amp; Lock Configuration
+              Confirm Reset
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       {/* Random Order Ceremony Modal */}
@@ -1623,9 +1678,9 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             All franchises have selected their mystery marquee player. Are you ready to reveal all players simultaneously?
           </p>
           <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
-            <p>• All {draft?.totalCards || 0} mystery cards will flip simultaneously across Host &amp; Owner dashboards.</p>
-            <p>• Each revealed player will be atomically allocated to their selecting franchise&apos;s squad.</p>
-            <p>• Purse fee applied per franchise: ₹{(draft?.allocationFee || 0).toLocaleString()}.</p>
+            <p>• All {draft?.totalCards || 0} mystery cards will flip simultaneously across Host, Owner &amp; Spectator views.</p>
+            <p>• Stage A reveal exposes player identities, franchises, and individual marquee prices without deducting purses yet.</p>
+            <p>• Click Finalize Allocations afterwards to add marquee players to squads and deduct each marquee price once.</p>
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setShowRevealConfirmModal(false)}>
@@ -1642,6 +1697,83 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Finalize Allocations Confirmation Modal */}
+      <Modal
+        isOpen={showFinalizeConfirmModal}
+        onClose={() => setShowFinalizeConfirmModal(false)}
+        title="Finalize Marquee Allocations & Deduct Purses"
+      >
+        <div className="space-y-4 text-[#452016]">
+          <p className="text-sm font-bold">
+            Commit revealed marquee picks and confirmed direct allocations to franchise squads?
+          </p>
+          <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
+            <p>• Each franchise purse will be deducted once by its assigned player&apos;s individual marquee price (₹20,000 or ₹30,000).</p>
+            <p>• Allocated marquee players will be marked MARQUEE_ALLOCATED and withdrawn from the regular auction pool.</p>
+            <p>• This action is idempotent and prevents double purse deduction.</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowFinalizeConfirmModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="emerald"
+              size="sm"
+              onClick={handleFinalizeAllocations}
+              isLoading={busyAction === 'finalize'}
+              icon={<CheckCircle2 className="w-4 h-4" />}
+            >
+              Confirm &amp; Finalize Allocations
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Confirm Rules Modal (e.g. Legends Pending Confirmation) */}
+      <Modal
+        isOpen={showConfirmRulesModal}
+        onClose={() => setShowConfirmRulesModal(false)}
+        title={`Confirm ${draft?.categoryLabel || selectedCategory} Selection Rules`}
+      >
+        <form onSubmit={handleConfirmRulesSubmit} className="space-y-4 text-[#452016]">
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">
+              Selection Mode
+            </label>
+            <select
+              value={confirmRulesMode}
+              onChange={(e) => setConfirmRulesMode(e.target.value as 'HIDDEN_CARDS' | 'DIRECT_ONLY')}
+              className="w-full px-3 py-2 rounded-xl border border-[#B77B28] text-xs font-bold bg-[#FFFDF7]"
+            >
+              <option value="HIDDEN_CARDS">HIDDEN_CARDS (Turn-by-Turn Hidden Cards)</option>
+              <option value="DIRECT_ONLY">DIRECT_ONLY (Direct Franchise Allocations Only)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-black uppercase mb-1">
+              Administrator Confirmation Reason
+            </label>
+            <input
+              type="text"
+              required
+              minLength={5}
+              value={confirmRulesReason}
+              onChange={(e) => setConfirmRulesReason(e.target.value)}
+              placeholder="e.g. Legends 3-franchise selection rules approved by committee"
+              className="w-full px-3 py-2 rounded-xl border border-[#B77B28] text-xs"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowConfirmRulesModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" isLoading={busyAction === 'confirm-rules'}>
+              Confirm &amp; Unlock Draft
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Reset Order Modal */}
@@ -1787,14 +1919,12 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 className="w-full px-3 py-2 rounded-xl border border-[#B77B28] text-xs font-bold"
               >
                 <option value="">-- Select Replacement Player --</option>
-                {players
-                  .filter((p) => p.isEligibleForDraft)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.playerNumber ? `#${p.playerNumber} ` : ''}
-                      {p.fullName} ({p.role.replace(/_/g, ' ')})
-                    </option>
-                  ))}
+                {postRevealReplacementPlayers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.playerNumber ? `#${p.playerNumber} ` : ''}
+                    {p.fullName}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -1853,6 +1983,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           }}
           onHostResetDraft={() => setShowResetOrderModal(true)}
           onHostTriggerReveal={() => setShowRevealConfirmModal(true)}
+          onHostFinalizeDraft={() => setShowFinalizeConfirmModal(true)}
           onHostOpenManualAllocate={openManualAllocationModal}
           onExit={() => setShowFullscreenStage(false)}
         />

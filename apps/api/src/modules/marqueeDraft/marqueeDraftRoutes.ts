@@ -31,6 +31,7 @@ router.post('/owner/drafts/:draftId/select', authenticate, MarqueeDraftControlle
 // Host Control Routes (Strict RBAC + Tournament Access)
 router.get('/host/tournaments/:tournamentId', authenticate, hostRoles, MarqueeDraftController.hostGetWorkspace);
 router.post('/host/tournaments/:tournamentId/configure', authenticate, hostRoles, MarqueeDraftController.hostConfigure);
+router.post('/host/tournaments/:tournamentId/auto-fill', authenticate, hostRoles, MarqueeDraftController.hostAutoFill);
 router.post(
   '/host/tournaments/:tournamentId/assets/upload',
   authenticate,
@@ -43,11 +44,14 @@ router.post('/host/drafts/:draftId/lock', authenticate, hostRoles, MarqueeDraftC
 router.post('/host/drafts/:draftId/unlock', authenticate, hostRoles, MarqueeDraftController.hostUnlock);
 router.post('/host/drafts/:draftId/draw-order', authenticate, hostRoles, MarqueeDraftController.hostDrawOrder);
 router.post('/host/drafts/:draftId/start-selection', authenticate, hostRoles, MarqueeDraftController.hostStartSelection);
+router.post('/host/drafts/:draftId/reset', authenticate, hostRoles, MarqueeDraftController.hostResetBlind);
 router.post('/host/drafts/:draftId/reset-order', authenticate, hostRoles, MarqueeDraftController.hostResetOrder);
 router.post('/host/drafts/:draftId/override-turn', authenticate, hostRoles, MarqueeDraftController.hostOverrideTurn);
 router.post('/host/drafts/:draftId/manual-allocate', authenticate, hostRoles, MarqueeDraftController.hostManualAllocate);
 router.post('/host/drafts/:draftId/undo-selection', authenticate, hostRoles, MarqueeDraftController.hostUndoSelection);
 router.post('/host/drafts/:draftId/reveal', authenticate, hostRoles, MarqueeDraftController.hostTriggerReveal);
+router.post('/host/drafts/:draftId/finalize', authenticate, hostRoles, MarqueeDraftController.hostFinalizeDraft);
+router.post('/host/drafts/:draftId/confirm-rules', authenticate, hostRoles, MarqueeDraftController.hostConfirmRules);
 router.post(
   '/host/drafts/:draftId/allocations/:allocationId/correct',
   authenticate,

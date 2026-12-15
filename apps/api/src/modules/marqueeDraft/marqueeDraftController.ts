@@ -16,18 +16,43 @@ const ASSETS_DIR = path.resolve(process.cwd(), 'storage', 'marquee-assets');
 
 const configureSchema = z.object({
   categoryKey: z.string().min(2).max(30).default('MEN'),
-  participatingTeamIds: z.array(z.string().uuid()).min(2),
+  selectionMode: z.enum(['HIDDEN_CARDS', 'DIRECT_ONLY', 'PENDING_CONFIRMATION']).optional(),
+  requiredTotalFranchises: z.number().int().min(1).max(50).nullable().optional(),
+  participatingTeamIds: z.array(z.string().uuid()).default([]),
   assignments: z.array(
     z.object({
       cardNumber: z.number().int().min(1),
-      playerId: z.string().uuid().nullable()
+      playerId: z.string().uuid().nullable(),
+      marqueeFee: z.number().int().min(0).nullable().optional()
     })
   ),
+  directAllocations: z
+    .array(
+      z.object({
+        teamId: z.string().uuid().nullable().optional(),
+        targetTeamName: z.string().trim().min(2).max(120).nullable().optional(),
+        playerId: z.string().uuid(),
+        allocationFee: z.number().int().min(0).default(0),
+        reason: z.string().trim().max(300).nullable().optional()
+      })
+    )
+    .optional(),
   allocationFee: z.number().int().min(0).default(0),
   cardBackImageUrl: z.string().max(1000).nullable().optional(),
   cardFrontImageUrl: z.string().max(1000).nullable().optional(),
   ceremonyBgImageUrl: z.string().max(1000).nullable().optional(),
   isPublicVisible: z.boolean().optional()
+});
+
+const autoFillSchema = z.object({
+  categoryKey: z.string().min(2).max(30).default('MEN'),
+  allocationFee: z.number().int().min(0).default(0),
+  isPublicVisible: z.boolean().optional()
+});
+
+const confirmRulesSchema = z.object({
+  selectionMode: z.enum(['HIDDEN_CARDS', 'DIRECT_ONLY']),
+  reason: z.string().trim().min(5, 'Audit reason (min 5 characters) is required.')
 });
 
 const resetOrderSchema = z.object({
@@ -135,8 +160,11 @@ export class MarqueeDraftController {
         tournamentId,
         categoryKey: body.categoryKey,
         actorId: req.user!.id,
+        selectionMode: body.selectionMode,
+        requiredTotalFranchises: body.requiredTotalFranchises,
         participatingTeamIds: body.participatingTeamIds,
         assignments: body.assignments,
+        directAllocations: body.directAllocations,
         allocationFee: body.allocationFee,
         cardBackImageUrl: body.cardBackImageUrl ?? undefined,
         cardFrontImageUrl: body.cardFrontImageUrl ?? undefined,
@@ -145,6 +173,59 @@ export class MarqueeDraftController {
       });
 
       res.json({ success: true, message: 'Marquee draft configuration saved.', data });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostAutoFill(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId, 'canConfigure');
+      if (!access) return;
+
+      const body = autoFillSchema.parse(req.body || {});
+      const data = await MarqueeDraftService.blindAutoFillDraft({
+        tournamentId,
+        categoryKey: body.categoryKey,
+        actorId: req.user!.id,
+        allocationFee: body.allocationFee,
+        isPublicVisible: body.isPublicVisible
+      });
+
+      res.json({
+        success: true,
+        alreadyCompleted: data.alreadyCompleted,
+        reshuffled: data.reshuffled,
+        message: data.alreadyCompleted
+          ? 'Allocations are already complete and locked against silent reshuffling.'
+          : 'Blind mystery card allocations completed securely.',
+        data
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostResetBlind(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canRunAuction');
+      if (!draft) return;
+
+      const body = resetOrderSchema.parse(req.body || {});
+      const data = await MarqueeDraftService.resetBlindDraft({
+        draftId,
+        actorId: req.user!.id,
+        reason: body.reason,
+        confirmOverride: Boolean(body.confirmOverride)
+      });
+
+      res.json({
+        success: true,
+        message: 'Blind mystery marquee allocations reset cleanly with audit trail.',
+        data
+      });
     } catch (err) {
       handleError(err, res, next);
     }
@@ -313,10 +394,56 @@ export class MarqueeDraftController {
       res.json({
         success: true,
         message: result.alreadyRevealed
-          ? 'Grand Reveal was already completed.'
-          : 'Grand Reveal completed and all marquee players allocated to squads.',
+          ? 'Marquee players have already been revealed.'
+          : 'All marquee players revealed! Review assignments and click Finalize Allocations to update squads and purses.',
         data: result.draft,
         alreadyRevealed: result.alreadyRevealed
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostFinalizeDraft(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canRunAuction');
+      if (!draft) return;
+
+      const result = await MarqueeDraftService.finalizeAllocations({
+        draftId,
+        actorId: req.user!.id
+      });
+      res.json({
+        success: true,
+        message: result.alreadyFinalized
+          ? 'Marquee allocations were already finalized.'
+          : 'Marquee allocations finalized, purses deducted once, and players withdrawn from regular auction lots.',
+        data: result.draft,
+        alreadyFinalized: result.alreadyFinalized
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async hostConfirmRules(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canConfigure');
+      if (!draft) return;
+
+      const body = confirmRulesSchema.parse(req.body);
+      const data = await MarqueeDraftService.confirmSelectionMode({
+        draftId,
+        actorId: req.user!.id,
+        selectionMode: body.selectionMode,
+        reason: body.reason
+      });
+      res.json({
+        success: true,
+        message: 'Category marquee selection rules confirmed.',
+        data
       });
     } catch (err) {
       handleError(err, res, next);
@@ -479,12 +606,28 @@ export class MarqueeDraftController {
     }
   }
 
-  static async ownerSelectCard(_req: AuthenticatedRequest, res: Response, _next: NextFunction) {
-    res.status(403).json({
-      success: false,
-      message:
-        'Franchise owners have view-only access. Only the Tournament Host may manually select and assign Marquee Jersey Cards on behalf of franchises.'
-    });
+  static async ownerSelectCard(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId } = req.params;
+      const user = req.user;
+      if (!user) {
+        res.status(401).json({ success: false, message: 'Authentication required.' });
+        return;
+      }
+      const body = selectCardSchema.parse(req.body);
+      const data = await MarqueeDraftService.selectCard({
+        draftId,
+        cardId: body.cardId,
+        actorUserId: user.id
+      });
+      res.json({
+        success: true,
+        message: 'Mystery marquee card selected and locked.',
+        data
+      });
+    } catch (err) {
+      handleError(err, res, next);
+    }
   }
 
   // =========================================================================

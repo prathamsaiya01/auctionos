@@ -325,7 +325,12 @@ export interface ReactionReceivedPayload {
 // MYSTERY MARQUEE PLAYER DRAFT TYPES
 // -------------------------------------------------------------
 
-export type MarqueeCategoryKey = 'MEN' | 'WOMEN' | string;
+export type MarqueeCategoryKey = 'MEN' | 'WOMEN' | 'LEGENDS' | string;
+
+export type MarqueeSelectionMode =
+  | 'HIDDEN_CARDS'
+  | 'DIRECT_ONLY'
+  | 'PENDING_CONFIRMATION';
 
 export interface MarqueeTeamRef {
   id: string;
@@ -345,6 +350,7 @@ export interface MarqueeRevealedPlayerDto {
   playerCategory: string;
   city?: string | null;
   basePrice: number;
+  marqueePrice?: number | null;
   allocationStatus: string;
 }
 
@@ -352,21 +358,54 @@ export interface MarqueeDraftCardDto {
   id: string;
   cardNumber: number;
   status: 'AVAILABLE' | 'SELECTED' | 'REVEALED';
+  isAllocated?: boolean;
+  isMasked?: boolean;
+  marqueeFee?: number | null;
   selectedByTeamId?: string | null;
   selectedByTeam?: MarqueeTeamRef | null;
   selectionPosition?: number | null;
-  allocationMethod?: 'OWNER' | 'MANUAL' | string;
+  allocationMethod?: 'OWNER' | 'MANUAL' | 'AUTO_FILL' | string;
   allocatedByUserId?: string | null;
   allocationReason?: string | null;
   selectedAt?: string | null;
   revealedAt?: string | null;
   /**
    * STRICT PRIVACY INVARIANT:
-   * Always null for owners and spectators until draft status reaches REVEALED or COMPLETED.
-   * Only populated on private host configuration endpoints or post-reveal.
+   * Always null for host, owners, and spectators until authorized Grand Reveal (status REVEALED or COMPLETED).
    */
   playerId?: string | null;
   player?: MarqueeRevealedPlayerDto | null;
+}
+
+export type MarqueeAllocationStageLabel =
+  | 'Waiting for Allocation'
+  | 'Allocating Players'
+  | 'Allocation Complete'
+  | 'Ready for Grand Reveal'
+  | 'Revealed';
+
+export interface MarqueeBlindPoolSummaryDto {
+  categoryKey: MarqueeCategoryKey;
+  strictRosterEnforced: boolean;
+  eligiblePoolCount: number;
+  requiredHiddenCount: number;
+  allocatedHiddenCount: number;
+  unassignedHiddenCount: number;
+  directAllocationCount: number;
+  isAllocationComplete: boolean;
+  allocationStageLabel: MarqueeAllocationStageLabel;
+}
+
+export interface MarqueeDirectAllocationDto {
+  id: string;
+  teamId?: string | null;
+  team?: MarqueeTeamRef | null;
+  targetTeamName?: string | null;
+  playerId: string;
+  player?: MarqueeRevealedPlayerDto | null;
+  allocationFee: number;
+  reason?: string | null;
+  isLinkedTeam: boolean;
 }
 
 export interface MarqueeSelectionOrderDto {
@@ -381,15 +420,16 @@ export interface MarqueeSelectionOrderDto {
 
 export interface MarqueeAllocationDto {
   id: string;
-  cardId: string;
+  cardId?: string | null;
   cardNumber?: number | null;
+  isDirectAllocation?: boolean;
   teamId: string;
   team: MarqueeTeamRef;
   playerId: string;
   player: MarqueeRevealedPlayerDto;
   selectionPosition?: number | null;
   allocationFee: number;
-  allocationMethod?: 'OWNER' | 'MANUAL' | string;
+  allocationMethod?: 'OWNER' | 'MANUAL' | 'DIRECT' | string;
   allocatedByUserId?: string | null;
   allocationReason?: string | null;
   status: string;
@@ -417,8 +457,12 @@ export interface MarqueeDraftSnapshotDto {
     | 'REVEAL_IN_PROGRESS'
     | 'REVEALED'
     | 'COMPLETED';
+  selectionMode: MarqueeSelectionMode | string;
+  requiredTotalFranchises?: number | null;
   version: number;
+  viewerRole?: 'HOST' | 'OWNER' | 'SPECTATOR' | 'REVEAL';
   isRevealed: boolean;
+  isFinalized: boolean;
   isPublicVisible: boolean;
   allocationFee: number;
   cardBackImageUrl?: string | null;
@@ -428,8 +472,11 @@ export interface MarqueeDraftSnapshotDto {
   participatingTeams: MarqueeTeamRef[];
   totalFranchises: number;
   totalCards: number;
+  allocatedCount?: number;
+  requiredHiddenCount?: number;
   selectedCount: number;
   remainingCount: number;
+  blindPool?: MarqueeBlindPoolSummaryDto | null;
   currentTurnPosition: number | null;
   currentTurnTeamId: string | null;
   currentTurnTeam: MarqueeTeamRef | null;
@@ -437,8 +484,30 @@ export interface MarqueeDraftSnapshotDto {
   orderDrawnAt?: string | null;
   selectionStartedAt?: string | null;
   revealedAt?: string | null;
+  revealedById?: string | null;
+  finalizedAt?: string | null;
+  finalizedById?: string | null;
   completedAt?: string | null;
   cards: MarqueeDraftCardDto[];
+  directAllocations: MarqueeDirectAllocationDto[];
   selectionOrder: MarqueeSelectionOrderDto[];
   allocations: MarqueeAllocationDto[];
+}
+
+export interface MarqueeHostDraftDto extends MarqueeDraftSnapshotDto {
+  viewerRole: 'HOST';
+  blindPool: MarqueeBlindPoolSummaryDto;
+}
+
+export interface MarqueeOwnerDraftDto extends MarqueeDraftSnapshotDto {
+  viewerRole: 'OWNER';
+}
+
+export interface MarqueeSpectatorDraftDto extends MarqueeDraftSnapshotDto {
+  viewerRole: 'SPECTATOR';
+}
+
+export interface MarqueeRevealedDraftDto extends MarqueeDraftSnapshotDto {
+  viewerRole: 'REVEAL';
+  isRevealed: true;
 }

@@ -10,6 +10,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { formatPlayerNumber } from '@auctionos/shared';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { TeamShield } from '@/components/ui/TeamShield';
 
 export interface PoolPlayerItem {
   playerId: string;
@@ -26,7 +28,7 @@ export interface PoolPlayerItem {
   city?: string | null;
   auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED';
   soldPrice?: number | null;
-  winningTeam?: { id: string; name: string; abbreviation: string; color: string } | null;
+  winningTeam?: { id: string; name: string; abbreviation: string; color: string; logoUrl?: string | null } | null;
 }
 
 interface CompletePlayerPoolSectionProps {
@@ -364,10 +366,15 @@ export function CompletePlayerPoolSection({
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-12 h-12 rounded-xl bg-[#3B090D] border border-[#B77B28]/60 overflow-hidden shrink-0 flex items-center justify-center font-black text-[#F0C56C] text-base">
                             {p.photoUrl ? (
-                              <img
+                              <ResponsivePlayerImage
+                                imageId={p.playerId}
                                 src={p.photoUrl}
                                 alt={p.fullName}
-                                className="w-full h-full object-cover"
+                                fallbackText={p.fullName}
+                                subtitle={`${String(p.role).replace(/_/g, ' ')}${p.city ? ` • ${p.city}` : ''}`}
+                                className="h-full w-full"
+                                objectFit="cover"
+                                zoomable={true}
                               />
                             ) : (
                               p.fullName.charAt(0)
@@ -399,16 +406,20 @@ export function CompletePlayerPoolSection({
                       </div>
 
                       {isSold && p.winningTeam && (
-                        <div className="px-3 py-1.5 rounded-xl bg-[#075C4C]/10 border border-[#075C4C]/35 flex items-center justify-between text-xs">
-                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase">
+                        <div className="px-3 py-1.5 rounded-xl bg-[#075C4C]/10 border border-[#075C4C]/35 flex items-center justify-between text-xs gap-2">
+                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase shrink-0">
                             Winning Franchise
                           </span>
-                          <span className="font-black text-[#452016] flex items-center gap-1.5">
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: p.winningTeam.color }}
+                          <span className="font-black text-[#452016] flex items-center gap-1.5 min-w-0">
+                            <TeamShield
+                              abbreviation={p.winningTeam.abbreviation}
+                              name={p.winningTeam.name}
+                              color={p.winningTeam.color}
+                              logoUrl={p.winningTeam.logoUrl}
+                              size="sm"
+                              customSize={{ width: 20, height: 20 }}
                             />
-                            <span>
+                            <span className="truncate">
                               {p.winningTeam.name} ({p.winningTeam.abbreviation})
                             </span>
                           </span>

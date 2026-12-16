@@ -219,6 +219,7 @@ export function PlayerShowcaseModal({
             className={`${PHOTO_FRAME_CLASSES[photoOrientation]} rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center shadow-md`}
           >
             <ResponsivePlayerImage
+              imageId={player.id}
               src={player.photoUrl}
               alt={player.fullName}
               fallbackText={player.fullName}

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { RoyalStageBackdrop, RoyalDivider } from '@/components/ui/RoyalPrimitives';
 import { SoldPosterData } from '@/components/ui/SoldPoster';
@@ -261,10 +262,17 @@ export default function HomePage() {
       return {
         ...t,
         ownerName: t.ownerName ?? liveTeam.ownerName ?? null,
+        logoUrl: t.logoUrl ?? liveTeam.logoUrl ?? null,
         logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : (t.logoStatus || liveTeam.logoStatus || 'PENDING'),
         initialPurse,
         remainingPurse,
         spentPurse: initialPurse - remainingPurse,
+        onHold: liveTeam.onHold ?? t.onHold,
+        maximumBid: liveTeam.maximumBid ?? t.maximumBid,
+        remainingSlots: liveTeam.remainingSlots ?? t.remainingSlots,
+        minBasePrice: liveTeam.minBasePrice ?? t.minBasePrice,
+        isSquadFull: liveTeam.isSquadFull ?? t.isSquadFull,
+        canBid: liveTeam.canBid ?? t.canBid,
         squadCount: t.purchases?.length ?? liveTeam.squadCount ?? 0,
         maxSquadLimit: t.maxSquadLimit ?? liveTeam.maxSquadLimit ?? snapshot.maxSquadLimit,
         minSquadLimit: t.minSquadLimit ?? liveTeam.minSquadLimit ?? snapshot.minSquadLimit
@@ -784,10 +792,13 @@ export default function HomePage() {
                 <div className="md:col-span-5 flex items-center gap-4">
                   <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-royal-cream border-2 border-royal-gold overflow-hidden shrink-0 shadow-lg relative">
                     {currentLot.player?.photoUrl ? (
-                      <img
+                      <ResponsivePlayerImage
+                        imageId={currentLot.player.id}
                         src={currentLot.player.photoUrl}
                         alt={currentLot.player.fullName}
-                        className="w-full h-full object-cover"
+                        fallbackText={currentLot.player.fullName}
+                        className="h-full w-full"
+                        objectFit="cover"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center bg-royal-maroon text-royal-antique font-display font-black text-3xl">
@@ -963,18 +974,21 @@ export default function HomePage() {
 
               {soldRecords.length > 0 ? (
                 <div className="space-y-2">
-                  {soldRecords.slice(0, 5).map((item: any, idx: number) => (
+                  {soldRecords.slice(0, 5).map((item: any) => (
                     <div
-                      key={item.lotId || idx}
+                      key={item.purchaseId || item.lotId || item.playerId}
                       className="px-3.5 py-2.5 rounded-xl bg-royal-softCream border border-royal-borderGold/50 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-royal-maroon text-royal-antique border border-royal-gold/60 overflow-hidden shrink-0 flex items-center justify-center font-bold text-xs">
                           {item.photoUrl ? (
-                            <img
+                            <ResponsivePlayerImage
+                              imageId={item.playerId}
                               src={item.photoUrl}
                               alt={item.playerName}
-                              className="w-full h-full object-cover"
+                              fallbackText={item.playerName}
+                              className="h-full w-full"
+                              objectFit="cover"
                             />
                           ) : (
                             item.playerName?.charAt(0)
@@ -1178,10 +1192,13 @@ export default function HomePage() {
                         <div className="flex items-center gap-3">
                           <div className="w-12 h-12 rounded-xl bg-royal-maroon text-royal-antique border border-royal-gold/70 overflow-hidden shrink-0 flex items-center justify-center font-bold text-base">
                             {player.photoUrl ? (
-                              <img
+                              <ResponsivePlayerImage
+                                imageId={player.id}
                                 src={player.photoUrl}
                                 alt={player.fullName}
-                                className="w-full h-full object-cover"
+                                fallbackText={player.fullName}
+                                className="h-full w-full"
+                                objectFit="cover"
                               />
                             ) : (
                               player.fullName?.charAt(0) || '🏏'
@@ -1353,9 +1370,31 @@ export default function HomePage() {
                           Remaining Purse
                         </span>
                         <span className="font-black text-royal-emerald tabular-nums">
-                          ₹{remainingPurse.toLocaleString()}
+                          ₹{remainingPurse.toLocaleString('en-IN')}
                         </span>
                       </div>
+                      {team.onHold !== undefined && team.onHold !== null && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[10px] font-bold text-admin-muted uppercase">
+                            Hold Bid
+                          </span>
+                          <span className="font-bold text-[#8F5312] tabular-nums">
+                            ₹{Number(team.onHold).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      )}
+                      {team.maximumBid !== undefined && team.maximumBid !== null && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[10px] font-bold text-admin-muted uppercase">
+                            Max Bid
+                          </span>
+                          <span className="font-black text-royal-brown tabular-nums">
+                            {team.isSquadFull
+                              ? '₹0 (Full)'
+                              : `₹${Number(team.maximumBid).toLocaleString('en-IN')}`}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between text-xs pt-1.5 border-t border-royal-borderGold/40">
                         <span className="text-[10px] font-bold text-admin-muted uppercase">
                           Players Acquired
@@ -1413,11 +1452,13 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {soldRecords.map((lot: any, idx: number) => {
                 const posterPayload: SoldPosterData = {
+                  playerId: lot.playerId,
                   purchaseId: lot.purchaseId,
                   playerName: lot.playerName,
                   playerRole: lot.playerRole || 'ALL_ROUNDER',
                   playerPhotoUrl: lot.photoUrl,
                   playerCategory: lot.playerCategory,
+                  winningTeamId: lot.teamId,
                   winningTeamName: lot.teamName || 'Franchise',
                   winningTeamAbbr: lot.teamAbbr || 'FRN',
                   winningTeamColor: lot.teamColor || '#B51E22',
@@ -1429,7 +1470,7 @@ export default function HomePage() {
 
                 return (
                   <div
-                    key={lot.lotId || idx}
+                    key={lot.purchaseId || lot.lotId || lot.playerId}
                     className="parchment-surface rounded-3xl p-4 shadow-xl flex flex-col justify-between space-y-4 hover:border-royal-gold transition-all"
                   >
                     <div className="space-y-3">
@@ -1445,10 +1486,13 @@ export default function HomePage() {
                       <div className="flex items-center gap-3">
                         <div className="w-14 h-14 rounded-2xl bg-royal-maroon text-royal-antique border-2 border-royal-gold overflow-hidden shrink-0 flex items-center justify-center font-black">
                           {lot.photoUrl ? (
-                            <img
+                            <ResponsivePlayerImage
+                              imageId={lot.playerId}
                               src={lot.photoUrl}
                               alt={lot.playerName}
-                              className="w-full h-full object-cover"
+                              fallbackText={lot.playerName}
+                              className="h-full w-full"
+                              objectFit="cover"
                             />
                           ) : (
                             lot.playerName?.charAt(0)
@@ -1468,7 +1512,9 @@ export default function HomePage() {
                         <div className="flex items-center gap-2 min-w-0">
                           <TeamShield
                             abbreviation={lot.teamAbbr}
+                            name={lot.teamName}
                             color={lot.teamColor}
+                            logoUrl={lot.teamLogo}
                             size="sm"
                           />
                           <span className="text-xs font-bold text-royal-brown truncate">

@@ -25,7 +25,7 @@ export function TeamShield({
   className = ''
 }: TeamShieldProps) {
   const abbr = (abbreviation || 'WIN').toUpperCase();
-  const resolvedLogoSrc = buildProxiedImageUrl(logoUrl);
+  const resolvedLogoSrc = buildProxiedImageUrl(logoUrl, name || abbr);
   const [imgFailed, setImgFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
@@ -121,7 +121,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(139,92,246,0.6)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Deccan Kings'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -165,7 +165,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(2,132,199,0.7)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Mumbai Strikers'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -206,7 +206,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_12px_rgba(239,68,68,0.75)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Royal Blasters'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">

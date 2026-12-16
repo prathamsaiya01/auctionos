@@ -114,13 +114,19 @@ export function PublicBudgetComparison({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-4 sm:gap-6 text-left sm:text-right">
+                  <div
+                    className={`grid ${
+                      team.onHold !== undefined || team.maximumBid !== undefined
+                        ? 'grid-cols-2 sm:grid-cols-5'
+                        : 'grid-cols-3'
+                    } gap-3 sm:gap-5 text-left sm:text-right`}
+                  >
                     <div>
                       <span className="text-[10px] font-bold uppercase text-[#8F5312] block">
                         Spent
                       </span>
                       <span className="text-xs sm:text-sm font-black text-[#8D1619] tabular-nums">
-                        ₹{spentPurse.toLocaleString()}
+                        ₹{spentPurse.toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div>
@@ -128,9 +134,31 @@ export function PublicBudgetComparison({
                         Remaining
                       </span>
                       <span className="text-xs sm:text-sm font-black text-[#075C4C] tabular-nums">
-                        ₹{remainingPurse.toLocaleString()}
+                        ₹{remainingPurse.toLocaleString('en-IN')}
                       </span>
                     </div>
+                    {team.onHold !== undefined && team.onHold !== null && (
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-[#8F5312] block">
+                          Hold Bid
+                        </span>
+                        <span className="text-xs sm:text-sm font-black text-[#8F5312] tabular-nums">
+                          ₹{Number(team.onHold).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    )}
+                    {team.maximumBid !== undefined && team.maximumBid !== null && (
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-[#8F5312] block">
+                          Max Bid
+                        </span>
+                        <span className="text-xs sm:text-sm font-black text-[#075C4C] tabular-nums">
+                          {team.isSquadFull
+                            ? '₹0 (Full)'
+                            : `₹${Number(team.maximumBid).toLocaleString('en-IN')}`}
+                        </span>
+                      </div>
+                    )}
                     <div>
                       <span className="text-[10px] font-bold uppercase text-[#8F5312] block">
                         Used %

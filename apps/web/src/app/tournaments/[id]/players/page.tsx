@@ -570,6 +570,7 @@ export default function PlayersPage() {
                           <td className="py-3.5 px-5">
                             <div className="flex items-center gap-3">
                               <ResponsivePlayerImage
+                                imageId={p.id}
                                 src={p.photoUrl}
                                 alt={p.fullName}
                                 fallbackText={p.fullName}
@@ -732,6 +733,7 @@ export default function PlayersPage() {
             {/* Header Showcase */}
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 p-5 bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-admin-border">
               <ResponsivePlayerImage
+                imageId={selectedPlayer.id}
                 src={selectedPlayer.photoUrl}
                 alt={selectedPlayer.fullName}
                 fallbackText={selectedPlayer.fullName}

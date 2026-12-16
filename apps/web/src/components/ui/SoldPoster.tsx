@@ -7,6 +7,7 @@ import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
 
 export interface SoldPosterData {
+  playerId?: string;
   purchaseId?: string;
   playerName: string;
   playerRole: string;
@@ -92,6 +93,7 @@ export function SoldPoster({
           }}
         >
           <ResponsivePlayerImage
+            imageId={data.playerId}
             src={data.playerPhotoUrl}
             alt={data.playerName}
             fallbackText={data.playerName}

@@ -32,9 +32,10 @@ function decodeImageElement(src: string): Promise<HTMLImageElement> {
  */
 async function loadUntaintedImage(
   rawUrl: string,
+  imageId: string | undefined,
   options: { required?: boolean; label?: string } = {}
 ): Promise<{ image: HTMLImageElement; cleanup: () => void } | null> {
-  const candidates = getImageSourceCandidates(rawUrl, true);
+  const candidates = getImageSourceCandidates(rawUrl, true, imageId);
   let lastError: unknown = null;
 
   for (const candidate of candidates) {
@@ -105,7 +106,7 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     // 1. Load Player Photograph (strictly required if playerPhotoUrl is provided)
     let loadedPortrait: HTMLImageElement | null = null;
     if (data.playerPhotoUrl) {
-      const portraitRes = await loadUntaintedImage(data.playerPhotoUrl, {
+      const portraitRes = await loadUntaintedImage(data.playerPhotoUrl, data.playerId, {
         required: true,
         label: `player photograph for ${data.playerName}`
       });
@@ -117,12 +118,12 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
 
     // 2. Load Base Plate & Optional Team Logo in parallel
     const [baseRes, teamLogoRes] = await Promise.all([
-      loadUntaintedImage('/images/posters/canva-sold-master-base.png', {
+      loadUntaintedImage('/images/posters/canva-sold-master-base.png', undefined, {
         required: true,
         label: 'official SOLD poster template plate'
       }),
       data.winningTeamLogoUrl
-        ? loadUntaintedImage(data.winningTeamLogoUrl, { required: false })
+        ? loadUntaintedImage(data.winningTeamLogoUrl, undefined, { required: false })
         : Promise.resolve(null)
     ]);
     if (baseRes) cleanups.push(baseRes.cleanup);
@@ -201,11 +202,32 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     ctx.save();
     ctx.translate(682, 938);
     if (teamLogoRes?.image) {
-      const maxDim = 112;
+      const maxDim = 116;
       const s = Math.min(maxDim / teamLogoRes.image.width, maxDim / teamLogoRes.image.height);
       const w = teamLogoRes.image.width * s;
       const h = teamLogoRes.image.height * s;
+      const radius = Math.min(20, w * 0.18, h * 0.18);
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-w / 2, -h / 2, w, h, radius);
+      } else {
+        ctx.rect(-w / 2, -h / 2, w, h);
+      }
+      ctx.clip();
       ctx.drawImage(teamLogoRes.image, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = '#F9E9B8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-w / 2, -h / 2, w, h, radius);
+      } else {
+        ctx.rect(-w / 2, -h / 2, w, h);
+      }
+      ctx.stroke();
+      ctx.restore();
     } else {
       ctx.fillStyle = data.winningTeamColor || '#2563EB';
       ctx.strokeStyle = '#F9E9B8';

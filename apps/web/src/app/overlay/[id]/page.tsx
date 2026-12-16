@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { Trophy, Gavel, CheckCircle2, Sparkles, Flame } from 'lucide-react';
 import { LotStatus } from '@auctionos/shared';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 
 export default function OBSOverlayPage() {
   const params = useParams();
@@ -39,7 +40,7 @@ export default function OBSOverlayPage() {
             {/* Player Photo Visual Card */}
             <div className="w-40 h-48 rounded-3xl bg-[#3B090D]/95 backdrop-blur-md border-2 border-[#D99A27] p-2 shadow-2xl relative overflow-hidden flex flex-col items-center shrink-0">
               {player.photoUrl ? (
-                <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover rounded-2xl" />
+                <ResponsivePlayerImage imageId={player.id} src={player.photoUrl} alt={player.fullName} fallbackText={player.fullName} className="h-full w-full rounded-2xl" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center font-black text-5xl text-[#F0C56C] bg-gradient-to-tr from-[#650F13] to-[#2A0609] rounded-2xl">
                   {player.fullName.charAt(0)}

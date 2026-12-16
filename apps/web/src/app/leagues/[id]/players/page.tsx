@@ -18,6 +18,7 @@ import {
 import { api } from '@/lib/api';
 import { formatPlayerNumber } from '@auctionos/shared';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerShowcaseModal } from '@/components/players/PlayerShowcaseModal';
 
@@ -295,6 +296,7 @@ export default function PublicCompletePlayerPoolPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <ResponsivePlayerImage
+                        imageId={p.id}
                         src={p.photoUrl}
                         alt={p.fullName}
                         fallbackText={p.fullName}
@@ -350,15 +352,28 @@ export default function PublicCompletePlayerPoolPage() {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-[#B77B28]/30 text-xs">
-                    <div className="min-w-0 truncate">
-                      <span className="text-[#6E3B1F]">{isSold ? 'Sold: ' : 'Base: '}</span>
-                      <strong className="text-[#8D1619] tabular-nums">
-                        ₹{Number(isSold ? p.soldPrice ?? p.basePrice : p.basePrice).toLocaleString('en-IN')}
-                      </strong>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#B77B28]/30 text-xs">
+                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                      <div>
+                        <span className="text-[#6E3B1F]">{isSold ? 'Sold: ' : 'Base: '}</span>
+                        <strong className="text-[#8D1619] tabular-nums">
+                          ₹{Number(isSold ? p.soldPrice ?? p.basePrice : p.basePrice).toLocaleString('en-IN')}
+                        </strong>
+                      </div>
                       {p.soldToTeam && (
-                        <span className="text-[#075C4C] font-bold ml-1.5">
-                          ({p.soldToTeam.abbreviation || p.soldToTeam.name})
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#075C4C]/10 border border-[#075C4C]/30 text-[#075C4C] font-black text-[10px] max-w-full">
+                          <TeamShield
+                            abbreviation={p.soldToTeam.abbreviation || p.soldToTeam.name}
+                            name={p.soldToTeam.name}
+                            color={p.soldToTeam.color}
+                            logoUrl={p.soldToTeam.logoUrl}
+                            size="sm"
+                            customSize={{ width: 18, height: 18 }}
+                          />
+                          <span className="truncate">
+                            {p.soldToTeam.name}
+                            {p.soldToTeam.abbreviation ? ` (${p.soldToTeam.abbreviation})` : ''}
+                          </span>
                         </span>
                       )}
                     </div>

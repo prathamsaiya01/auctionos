@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { extractGoogleDriveFileId } from '@/lib/mediaUrl';
 
@@ -38,27 +39,32 @@ function isPrivateOrBlockedHost(hostname: string): boolean {
   return false;
 }
 
-function normalizeUpstreamUrl(rawUrl: string): URL | null {
+function buildUpstreamCandidates(rawUrl: string): URL[] {
   let target: URL;
   try {
     target = new URL(rawUrl);
   } catch {
-    return null;
+    return [];
   }
 
   if (target.protocol !== 'https:' && target.protocol !== 'http:') {
-    return null;
+    return [];
   }
   if (isPrivateOrBlockedHost(target.hostname)) {
-    return null;
+    return [];
   }
 
   const driveId = extractGoogleDriveFileId(target.toString());
   if (driveId) {
-    return new URL(`https://drive.google.com/thumbnail?id=${encodeURIComponent(driveId)}&sz=w1000`);
+    const encodedId = encodeURIComponent(driveId);
+    return [
+      new URL(`https://drive.google.com/thumbnail?id=${encodedId}&sz=w1000`),
+      new URL(`https://lh3.googleusercontent.com/d/${encodedId}=w1000`),
+      new URL(`https://drive.usercontent.google.com/download?id=${encodedId}&export=view`)
+    ];
   }
 
-  return target;
+  return [target];
 }
 
 export async function GET(request: NextRequest) {
@@ -66,67 +72,81 @@ export async function GET(request: NextRequest) {
   if (!raw) {
     return NextResponse.json({ error: 'Missing image url query parameter.' }, { status: 400 });
   }
+  const identity = request.nextUrl.searchParams.get('identity')?.trim() || '';
+  const etag = `"${crypto.createHash('sha256').update(`${identity}:${raw}`).digest('hex').slice(0, 16)}"`;
 
-  const targetUrl = normalizeUpstreamUrl(raw);
-  if (!targetUrl) {
+  const candidates = buildUpstreamCandidates(raw);
+  if (candidates.length === 0) {
     return NextResponse.json({ error: 'Disallowed or invalid image url.' }, { status: 400 });
   }
 
-  try {
-    const upstream = await fetch(targetUrl.toString(), {
-      redirect: 'follow',
-      headers: {
-        Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.9,*/*;q=0.5',
-        'User-Agent': 'AuctionOS-MediaProxy/1.0'
-      },
-      signal: AbortSignal.timeout(12000)
-    });
+  let lastStatus = 502;
+  let lastError = 'Unable to proxy remote image.';
 
-    if (!upstream.ok) {
-      return NextResponse.json(
-        { error: `Upstream image request failed (${upstream.status}).` },
-        { status: 502 }
-      );
-    }
+  for (const targetUrl of candidates) {
+    try {
+      const upstream = await fetch(targetUrl.toString(), {
+        redirect: 'follow',
+        headers: {
+          Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.9,*/*;q=0.5',
+          'User-Agent': 'AuctionOS-MediaProxy/1.0'
+        },
+        signal: AbortSignal.timeout(12000)
+      });
 
-    // Also guard final redirected URL against SSRF
-    if (upstream.url) {
-      try {
-        const finalHost = new URL(upstream.url).hostname;
-        if (isPrivateOrBlockedHost(finalHost)) {
-          return NextResponse.json({ error: 'Blocked redirect target.' }, { status: 403 });
+      if (!upstream.ok) {
+        lastStatus = 502;
+        lastError = `Upstream image request failed (${upstream.status}).`;
+        continue;
+      }
+
+      // Also guard final redirected URL against SSRF
+      if (upstream.url) {
+        try {
+          const finalHost = new URL(upstream.url).hostname;
+          if (isPrivateOrBlockedHost(finalHost)) {
+            return NextResponse.json({ error: 'Blocked redirect target.' }, { status: 403 });
+          }
+        } catch {
+          // Ignore unparseable synthetic URLs in mocks
         }
-      } catch {
-        // Ignore unparseable synthetic URLs in mocks
       }
-    }
 
-    const contentType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!contentType.startsWith('image/')) {
-      return NextResponse.json(
-        { error: `Upstream response is not an image (${contentType || 'unknown'}).` },
-        { status: 415 }
-      );
-    }
-
-    const arrayBuf = await upstream.arrayBuffer();
-    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_IMAGE_BYTES) {
-      return NextResponse.json({ error: 'Invalid or oversized image payload.' }, { status: 413 });
-    }
-
-    return new NextResponse(Buffer.from(arrayBuf), {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
-        'Access-Control-Allow-Origin': '*',
-        'X-Content-Type-Options': 'nosniff'
+      const contentType = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        lastStatus = 415;
+        lastError = `Upstream response is not an image (${contentType || 'unknown'}).`;
+        continue;
       }
-    });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || 'Unable to proxy remote image.' },
-      { status: 502 }
-    );
+
+      const arrayBuf = await upstream.arrayBuffer();
+      if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_IMAGE_BYTES) {
+        lastStatus = 413;
+        lastError = 'Invalid or oversized image payload.';
+        continue;
+      }
+
+      return new NextResponse(Buffer.from(arrayBuf), {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          // Never allow shared CDN/Netlify Edge caches to collapse different ?url=... queries into one object
+          'Cache-Control': 'private, max-age=3600, no-transform',
+          'CDN-Cache-Control': 'no-store',
+          'Netlify-CDN-Cache-Control': 'no-store',
+          'Netlify-Vary': 'query=url|identity',
+          Vary: 'Origin',
+          ETag: etag,
+          ...(identity ? { 'X-Media-Identity': identity.replace(/[^\w.:-]/g, '_') } : {}),
+          'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff'
+        }
+      });
+    } catch (err: any) {
+      lastStatus = 502;
+      lastError = err?.message || 'Unable to proxy remote image.';
+    }
   }
+
+  return NextResponse.json({ error: lastError }, { status: lastStatus });
 }

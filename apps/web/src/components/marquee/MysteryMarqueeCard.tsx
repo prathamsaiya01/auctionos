@@ -226,6 +226,7 @@ export function MysteryMarqueeCard({
                     }}
                   >
                     <ResponsivePlayerImage
+                      imageId={card.player?.id || card.playerId || card.id}
                       src={card.player?.photoUrl}
                       alt={playerName}
                       fallbackText={playerName}

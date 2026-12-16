@@ -652,7 +652,13 @@ export default function TournamentDetailPage() {
               {tournament.teams?.map((team: any) => (
                 <div key={team.id} className="p-4 rounded-2xl border border-[#B77B28]/50 bg-[#FFFDF7] space-y-3 shadow-xs">
                   <div className="flex items-center gap-3">
-                    <TeamShield abbreviation={team.abbreviation} color={team.color} size="sm" />
+                    <TeamShield
+                      abbreviation={team.abbreviation}
+                      name={team.name}
+                      color={team.color}
+                      logoUrl={team.logoUrl}
+                      size="sm"
+                    />
                     <div className="truncate">
                       <h4 className="font-black text-sm text-[#452016] truncate">{team.name}</h4>
                       <p className="text-[10px] text-[#6E3B1F] font-mono">

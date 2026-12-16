@@ -22,6 +22,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { formatPlayerNumber } from '@auctionos/shared';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 
 type EditorTab = 'BASIC' | 'STATS' | 'PROFILE' | 'AUCTION' | 'PREVIEW';
 
@@ -453,7 +454,7 @@ export default function PlayerDetailsEditorPage() {
                 <div className="flex items-center gap-4 min-w-0">
                   <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
                     {form.photoUrl ? (
-                      <img src={form.photoUrl} alt={form.fullName} className="w-full h-full object-cover" />
+                      <ResponsivePlayerImage imageId={playerId} src={form.photoUrl} alt={form.fullName} fallbackText={form.fullName} className="h-full w-full" />
                     ) : (
                       <span className="text-lg font-black text-slate-400">
                         {form.fullName.slice(0, 2).toUpperCase()}
@@ -1186,7 +1187,7 @@ export default function PlayerDetailsEditorPage() {
                         <div className="flex items-center gap-4">
                           <div className="w-16 h-16 rounded-2xl bg-[#2A0609] border border-[#F0C56C] overflow-hidden flex items-center justify-center shrink-0">
                             {form.photoUrl ? (
-                              <img src={form.photoUrl} alt={form.fullName} className="w-full h-full object-cover" />
+                              <ResponsivePlayerImage imageId={playerId} src={form.photoUrl} alt={form.fullName} fallbackText={form.fullName} className="h-full w-full" />
                             ) : (
                               <span className="text-lg font-black text-[#F0C56C]">{form.fullName.slice(0, 2)}</span>
                             )}

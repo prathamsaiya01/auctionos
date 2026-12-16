@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { History, Gavel, RotateCcw, XCircle, Clock } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import type { LeagueTeamPublic } from './LeagueFinancialsSection';
 
 interface LeagueActivityItem {
@@ -170,10 +171,13 @@ export function LeagueActivitySection({
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-xl bg-[#3B090D] border border-[#B77B28]/60 overflow-hidden shrink-0 flex items-center justify-center font-black text-[#FFF7E6] text-sm">
                       {item.playerPhoto ? (
-                        <img
+                        <ResponsivePlayerImage
+                          imageId={item.playerId || item.id}
                           src={item.playerPhoto}
                           alt={item.playerName}
-                          className="w-full h-full object-cover"
+                          fallbackText={item.playerName}
+                          className="h-full w-full"
+                          objectFit="cover"
                         />
                       ) : isSold ? (
                         <Gavel className="w-5 h-5 text-emerald-300" />

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ZoomIn } from 'lucide-react';
-import { getImageSourceCandidates } from '@/lib/mediaUrl';
+import { buildPlayerImageIdentity, getImageSourceCandidates } from '@/lib/mediaUrl';
 import { ImageZoomViewerModal } from './ImageZoomViewerModal';
 
 export interface ResponsivePlayerImageProps {
+  imageId?: string;
   src?: string | null;
   alt: string;
   fallbackText?: string;
@@ -20,6 +21,7 @@ export interface ResponsivePlayerImageProps {
 }
 
 export function ResponsivePlayerImage({
+  imageId,
   src,
   alt,
   fallbackText,
@@ -32,18 +34,47 @@ export function ResponsivePlayerImage({
   zoomable = false,
   onNaturalDimensions
 }: ResponsivePlayerImageProps) {
-  const candidates = getImageSourceCandidates(src, true);
-  const candidatesKey = candidates.join('|');
+  const effectiveImageId = imageId || src || alt;
+  const identity = buildPlayerImageIdentity(effectiveImageId, src);
+  return (
+    <ResponsivePlayerImageInstance
+      key={identity}
+      imageId={effectiveImageId}
+      src={src}
+      alt={alt}
+      fallbackText={fallbackText}
+      subtitle={subtitle}
+      className={className}
+      imgClassName={imgClassName}
+      priority={priority}
+      objectFit={objectFit}
+      objectPosition={objectPosition}
+      zoomable={zoomable}
+      onNaturalDimensions={onNaturalDimensions}
+    />
+  );
+}
+
+function ResponsivePlayerImageInstance({
+  imageId,
+  src,
+  alt,
+  fallbackText,
+  subtitle,
+  className = '',
+  imgClassName = '',
+  priority = false,
+  objectFit = 'cover',
+  objectPosition = 'top',
+  zoomable = false,
+  onNaturalDimensions
+}: ResponsivePlayerImageProps) {
+  const candidates = getImageSourceCandidates(src, true, imageId);
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
-
-  useEffect(() => {
-    setCandidateIndex(0);
-    setLoaded(false);
-    setFailed(false);
-  }, [candidatesKey]);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const activeSrc = candidates[candidateIndex] || null;
   const initials =
@@ -63,6 +94,22 @@ export function ResponsivePlayerImage({
       setFailed(true);
     }
   };
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el || !activeSrc || failed) return;
+    if (el.complete) {
+      if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+        setLoaded(true);
+        onNaturalDimensions?.(el.naturalWidth, el.naturalHeight);
+      } else if (candidateIndex + 1 < candidates.length) {
+        setCandidateIndex((idx) => idx + 1);
+        setLoaded(false);
+      } else {
+        setFailed(true);
+      }
+    }
+  }, [activeSrc, candidateIndex, candidates.length, failed, onNaturalDimensions]);
 
   const fitClass = objectFit === 'contain' ? 'object-contain' : 'object-cover';
   const posClass = objectPosition === 'center' ? 'object-center' : 'object-top';
@@ -99,8 +146,12 @@ export function ResponsivePlayerImage({
               />
             )}
             <img
+              ref={imgRef}
+              key={`${imageId}:${activeSrc}`}
+              data-image-id={imageId}
               src={activeSrc}
               alt={alt}
+              referrerPolicy={activeSrc.startsWith('http') ? 'no-referrer' : undefined}
               loading={priority ? 'eager' : 'lazy'}
               decoding="async"
               onLoad={(e) => {
@@ -136,6 +187,7 @@ export function ResponsivePlayerImage({
           isOpen={zoomOpen}
           onClose={() => setZoomOpen(false)}
           src={src}
+          imageId={imageId}
           alt={alt}
           title={alt}
           subtitle={subtitle}

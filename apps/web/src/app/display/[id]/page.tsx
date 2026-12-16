@@ -483,6 +483,7 @@ export default function PublicAuctionDisplayPage() {
                       <TeamShield
                         abbreviation={highestBidderTeam?.abbreviation || 'WIN'}
                         color={highestBidderTeam?.color}
+                        logoUrl={highestBidderTeam?.logoUrl || currentLot.highestBidderTeamLogo}
                         size="md"
                         className="shrink-0"
                       />
@@ -571,6 +572,7 @@ export default function PublicAuctionDisplayPage() {
                     abbreviation={t.abbreviation}
                     name={t.name}
                     color={t.color}
+                    logoUrl={t.logoUrl}
                     size="sm"
                     className="shrink-0"
                   />
@@ -671,5 +673,3 @@ export default function PublicAuctionDisplayPage() {
     </div>
   );
 }
-                        logoUrl={highestBidderTeam?.logoUrl || currentLot.highestBidderTeamLogo}
-                    logoUrl={t.logoUrl}

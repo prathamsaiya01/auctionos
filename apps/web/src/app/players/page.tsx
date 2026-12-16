@@ -303,6 +303,7 @@ export default function PreAuctionPlayerManagementPage() {
                           <tr key={player.id} className="hover:bg-slate-50/80 transition-colors">
                             <td className="py-3 px-4">
                               <ResponsivePlayerImage
+                                imageId={player.id}
                                 src={player.photoUrl}
                                 alt={player.fullName}
                                 fallbackText={player.fullName}

@@ -7,6 +7,7 @@ import { getImageSourceCandidates } from '@/lib/mediaUrl';
 export interface ImageZoomViewerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  imageId?: string;
   src?: string | null;
   alt: string;
   title?: string;
@@ -19,12 +20,14 @@ const MAX_SCALE = 4;
 export function ImageZoomViewerModal({
   isOpen,
   onClose,
+  imageId,
   src,
   alt,
   title,
   subtitle
 }: ImageZoomViewerModalProps) {
-  const candidates = getImageSourceCandidates(src, true);
+  const effectiveImageId = imageId || src || alt;
+  const candidates = getImageSourceCandidates(src, true, effectiveImageId);
   const [candidateIdx, setCandidateIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
@@ -241,6 +244,8 @@ export function ImageZoomViewerModal({
               <div className="w-64 h-80 sm:w-80 sm:h-96 rounded-2xl bg-[#3B090D] border border-[#B77B28]/40 animate-pulse" />
             )}
             <img
+              key={`${effectiveImageId}:${currentSrc}`}
+              data-image-id={effectiveImageId}
               src={currentSrc}
               alt={alt}
               draggable={false}

@@ -50,6 +50,7 @@ export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProp
       {/* Top Banner Ribbon */}
       <div className="relative aspect-[4/3] bg-gradient-to-b from-royal-cream to-royal-parchment overflow-hidden border-b border-royal-borderGold/50">
         <ResponsivePlayerImage
+          imageId={player.id}
           src={player.photoUrl}
           alt={player.fullName}
           fallbackText={player.fullName}

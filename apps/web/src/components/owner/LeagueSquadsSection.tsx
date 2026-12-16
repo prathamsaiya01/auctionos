@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Users, Eye, X, ShieldCheck, Wallet } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import type { LeagueTeamPublic } from './LeagueFinancialsSection';
 
 interface LeagueSquadsSectionProps {
@@ -323,10 +324,15 @@ export function LeagueSquadsSection({
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
                           {pur.player?.photoUrl ? (
-                            <img
+                            <ResponsivePlayerImage
+                              imageId={pur.player.id}
                               src={pur.player.photoUrl}
                               alt={pur.player.fullName}
-                              className="w-full h-full object-cover"
+                              fallbackText={pur.player.fullName}
+                              subtitle={String(pur.player?.role || '').replace(/_/g, ' ')}
+                              className="h-full w-full"
+                              objectFit="cover"
+                              zoomable={true}
                             />
                           ) : (
                             pur.player?.fullName?.charAt(0) || '🏏'

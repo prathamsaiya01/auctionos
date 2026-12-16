@@ -7,7 +7,7 @@ export function extractGoogleDriveFileId(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
     const host = parsed.hostname.toLowerCase();
-    if (!host.includes('drive.google.com') && !host.includes('docs.google.com')) {
+    if (!['drive.google.com', 'docs.google.com', 'drive.usercontent.google.com'].includes(host)) {
       return null;
     }
     const idParam = parsed.searchParams.get('id');
@@ -66,13 +66,24 @@ export function isRemoteHttpUrl(url?: string | null): boolean {
  * Returns a same-origin proxied image URL for remote HTTP(S) images so desktop,
  * iOS Safari, Android Chrome, and <canvas> downloads avoid CORS/referer/redirect failures.
  */
-export function buildProxiedImageUrl(rawUrl?: string | null): string | null {
+export function buildProxiedImageUrl(rawUrl?: string | null, imageId?: string | null): string | null {
   const normalized = normalizeRemoteImageUrl(rawUrl);
   if (!normalized) return null;
   if (!isRemoteHttpUrl(normalized)) {
     return normalized;
   }
-  return `/api/media-proxy?url=${encodeURIComponent(normalized)}`;
+  return buildPlayerImageProxyPath(normalized, imageId);
+}
+
+/** Builds a stable React/cache identity from the immutable player ID and source URL. */
+export function buildPlayerImageIdentity(imageId: string, rawUrl?: string | null): string {
+  return `${String(imageId).trim()}:${normalizeRemoteImageUrl(rawUrl) || 'missing'}`;
+}
+
+function buildPlayerImageProxyPath(normalizedUrl: string, imageId?: string | null): string {
+  const query = new URLSearchParams({ url: normalizedUrl });
+  if (imageId?.trim()) query.set('identity', imageId.trim());
+  return `/api/media-proxy?${query.toString()}`;
 }
 
 /**
@@ -80,13 +91,14 @@ export function buildProxiedImageUrl(rawUrl?: string | null): string | null {
  */
 export function getImageSourceCandidates(
   rawUrl?: string | null,
-  preferProxy = true
+  preferProxy = true,
+  imageId?: string | null
 ): string[] {
   const normalized = normalizeRemoteImageUrl(rawUrl);
   if (!normalized) return [];
   if (!isRemoteHttpUrl(normalized)) {
     return [normalized];
   }
-  const proxied = `/api/media-proxy?url=${encodeURIComponent(normalized)}`;
+  const proxied = buildPlayerImageProxyPath(normalized, imageId);
   return preferProxy ? [proxied, normalized] : [normalized, proxied];
 }

@@ -58,11 +58,13 @@ export default function PublicSoldPostersPage() {
       (team.purchases || []).forEach((pur: any) => {
         if (!pur.player) return;
         items.push({
+          playerId: pur.player.id,
           purchaseId: pur.id,
           playerName: pur.player.fullName,
           playerRole: pur.player.role,
           playerPhotoUrl: pur.player.photoUrl,
           playerCategory: pur.player.playerCategory,
+          winningTeamId: team.id,
           winningTeamName: team.name,
           winningTeamAbbr: team.abbreviation,
           winningTeamColor: team.color,

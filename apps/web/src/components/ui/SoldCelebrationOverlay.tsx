@@ -4,10 +4,12 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Trophy, Sparkles, X, CheckCircle2, Info } from 'lucide-react';
 import { TeamShield } from './TeamShield';
+import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 
 export interface SoldCelebrationData {
   purchaseId: string;
   lotId: string;
+  playerId?: string;
   lotNumber?: number | null;
   playerName: string;
   playerRole?: string | null;
@@ -69,7 +71,6 @@ function SoldCelebrationContent({
 }: SoldCelebrationOverlayProps) {
   const prefersReducedMotion = useReducedMotion();
   const [emblemError, setEmblemError] = useState(false);
-  const [photoError, setPhotoError] = useState(false);
 
   if (!sale) return null;
 
@@ -297,18 +298,15 @@ function SoldCelebrationContent({
           {/* Player Profile Row */}
           <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-[#B77B28]/30">
             <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 border-[#D99A27]/80 bg-[#560D12] shrink-0 shadow-[0_0_24px_rgba(240,197,108,0.22)] flex items-center justify-center">
-              {sale.playerPhotoUrl && !photoError ? (
-                <img
-                  src={sale.playerPhotoUrl}
-                  alt={sale.playerName}
-                  onError={() => setPhotoError(true)}
-                  className="w-full h-full object-cover object-top"
-                />
-              ) : (
-                <span className="text-2xl font-black text-[#F0C56C]">
-                  {sale.playerName?.slice(0, 2).toUpperCase() || 'PL'}
-                </span>
-              )}
+              <ResponsivePlayerImage
+                imageId={sale.playerId}
+                src={sale.playerPhotoUrl}
+                alt={sale.playerName}
+                fallbackText={sale.playerName}
+                className="w-full h-full"
+                objectFit="cover"
+                objectPosition="top"
+              />
             </div>
 
             <div className="text-center sm:text-left min-w-0 flex-1">

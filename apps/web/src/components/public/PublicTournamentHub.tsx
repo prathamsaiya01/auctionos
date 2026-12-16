@@ -475,6 +475,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#FFFDF7] border-2 border-[#B77B28] flex items-center justify-center shrink-0 overflow-hidden shadow">
               {tournament.logoUrl ? (
                 <ResponsivePlayerImage
+                  imageId={tournament.id}
                   src={tournament.logoUrl}
                   alt={tournament.name}
                   fallbackText={tournament.name}
@@ -777,6 +778,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50">
                       <div className="flex items-center gap-4 min-w-0">
                         <ResponsivePlayerImage
+                          imageId={activeLot.player.id}
                           src={activeLot.player.photoUrl}
                           alt={activeLot.player.fullName}
                           fallbackText={activeLot.player.fullName}
@@ -817,15 +819,16 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                   {/* 1. Current Player & Photograph */}
                   <div className="md:col-span-6 flex items-center gap-4 min-w-0">
                     <ResponsivePlayerImage
+                      imageId={activeLot.player.id}
                       src={activeLot.player.photoUrl}
                       alt={activeLot.player.fullName}
                       fallbackText={activeLot.player.fullName}
                       subtitle={`${activeLot.player.category || 'Player'} • ${String(activeLot.player.role || '').replace(/_/g, ' ')}`}
                       priority={true}
                       zoomable={true}
-                      objectFit="cover"
-                      objectPosition="top"
-                      className="w-24 h-28 sm:w-32 sm:h-36 rounded-2xl border-2 border-[#B77B28] shrink-0 shadow-md"
+                      objectFit="contain"
+                      objectPosition="center"
+                      className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl border-2 border-[#B77B28] bg-[#2A0609] p-1 shrink-0 shadow-md"
                     />
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -934,14 +937,33 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                     const teamMaxSquad =
                       t.maxSquadLimit ?? t.maxSquadSize ?? tournament?.settings?.maxSquadLimit ?? null;
                     const isLogoPending = !t.logoUrl || t.logoStatus === 'PENDING';
+                    const purseBalance = Number(t.availableBalance ?? t.remainingPurse ?? 0);
+                    const hasOnHold = t.onHold !== undefined && t.onHold !== null;
+                    const hasMaxBid = t.maximumBid !== undefined && t.maximumBid !== null;
+                    const remainingSlots =
+                      t.remainingSlots !== undefined && t.remainingSlots !== null
+                        ? Number(t.remainingSlots)
+                        : teamMaxSquad !== null
+                          ? Math.max(0, Number(teamMaxSquad) - Number(squadCount))
+                          : null;
+                    const isSquadFull =
+                      Boolean(t.isSquadFull) || (remainingSlots !== null && remainingSlots <= 0);
 
                     return (
                       <div
                         key={t.id}
-                        className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 space-y-2.5 shadow-lg"
+                        className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 space-y-2.5 shadow-lg flex flex-col justify-between"
                       >
                         <div className="flex items-center gap-3">
-                          <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} logoUrl={t.logoUrl} size="sm" customSize={{ width: 36, height: 36 }} />
+                          <TeamShield
+                            key={t.id}
+                            abbreviation={t.abbreviation}
+                            name={t.name}
+                            color={t.color}
+                            logoUrl={t.logoUrl}
+                            size="sm"
+                            customSize={{ width: 40, height: 40 }}
+                          />
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-1.5">
@@ -955,9 +977,20 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                               )}
                             </div>
 
-                            <p className="text-[11px] text-[#6E3B1F] font-bold tabular-nums">
-                              Squad: {teamMaxSquad ? `${squadCount}/${teamMaxSquad}` : squadCount}
-                            </p>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="text-[11px] text-[#6E3B1F] font-bold tabular-nums">
+                                Squad: {teamMaxSquad ? `${squadCount}/${teamMaxSquad}` : squadCount}
+                              </p>
+                              {isSquadFull ? (
+                                <span className="px-1.5 py-0.2 rounded bg-[#8D1619] text-[#FFF7E6] text-[8px] font-black uppercase">
+                                  Squad Full
+                                </span>
+                              ) : remainingSlots !== null ? (
+                                <span className="text-[9px] text-[#075C4C] font-bold tabular-nums">
+                                  ({remainingSlots} left)
+                                </span>
+                              ) : null}
+                            </div>
                             {t.ownerName && (
                               <p className="text-[10px] text-[#8F5312] font-bold truncate">
                                 Owner: {t.ownerName}
@@ -966,12 +999,67 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-xs pt-2 border-t border-[#B77B28]/30">
-                          <span className="text-[#6E3B1F] tabular-nums">
-                            Purse:{' '}
-                            <strong className="text-[#075C4C]">
-                              ₹{Number(t.remainingPurse).toLocaleString('en-IN')}
+                        {/* Authoritative Purse, Hold Bid & Max Bid Metrics from Backend */}
+                        <div
+                          className={`grid ${hasOnHold || hasMaxBid ? 'grid-cols-3' : 'grid-cols-1'} gap-1.5 pt-2 border-t border-[#B77B28]/30 text-[10px] tabular-nums`}
+                        >
+                          <div className="px-2 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 min-w-0">
+                            <span className="block text-[8px] font-black uppercase tracking-wider text-[#6E3B1F] truncate">
+                              Purse
+                            </span>
+                            <strong className="text-[11px] font-black text-[#075C4C] block truncate">
+                              ₹{purseBalance.toLocaleString('en-IN')}
                             </strong>
+                          </div>
+                          {hasOnHold && (
+                            <div
+                              className="px-2 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 min-w-0"
+                              title="Reserve locked for remaining open squad slots"
+                            >
+                              <span className="block text-[8px] font-black uppercase tracking-wider text-[#6E3B1F] truncate">
+                                Hold Bid
+                              </span>
+                              <strong className="text-[11px] font-black text-[#8F5312] block truncate">
+                                ₹{Number(t.onHold).toLocaleString('en-IN')}
+                              </strong>
+                            </div>
+                          )}
+                          {hasMaxBid && (
+                            <div
+                              className={`px-2 py-1.5 rounded-xl border min-w-0 ${
+                                isSquadFull
+                                  ? 'bg-[#8D1619]/10 border-[#8D1619]/35'
+                                  : 'bg-[#3B090D] border-[#B77B28]/70 text-[#FFF7E6]'
+                              }`}
+                              title="Authoritative maximum permissible single-player bid"
+                            >
+                              <span
+                                className={`block text-[8px] font-black uppercase tracking-wider truncate ${
+                                  isSquadFull ? 'text-[#8D1619]' : 'text-[#F0C56C]'
+                                }`}
+                              >
+                                Max Bid
+                              </span>
+                              <strong
+                                className={`text-[11px] font-black block truncate ${
+                                  isSquadFull ? 'text-[#8D1619]' : 'text-[#FFF7E6]'
+                                }`}
+                              >
+                                {isSquadFull
+                                  ? '₹0 (Full)'
+                                  : `₹${Number(t.maximumBid).toLocaleString('en-IN')}`}
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs pt-1">
+                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase">
+                            {isSquadFull
+                              ? 'Bidding Locked'
+                              : t.canBid === false
+                                ? 'Standby'
+                                : 'Eligible to Bid'}
                           </span>
                           <button
                             type="button"

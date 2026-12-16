@@ -306,6 +306,7 @@ export default function TeamOwnerLivePage() {
         winningTeamName: latestSold.teamName,
         winningTeamAbbr: latestSold.teamAbbr || winningTeam?.abbreviation || 'WIN',
         winningTeamColor: latestSold.teamColor || winningTeam?.color || null,
+        winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,
         soldAt: latestSold.soldAt
       }
     });
@@ -548,6 +549,7 @@ export default function TeamOwnerLivePage() {
               abbreviation={userTeam?.abbreviation || 'MY'}
               name={userTeam?.teamName || 'My Franchise'}
               color={userTeam?.color}
+              logoUrl={commandCenterData?.team?.logoUrl || userTeam?.logoUrl || null}
               size="lg"
               className="shrink-0"
             />
@@ -1292,4 +1294,3 @@ export default function TeamOwnerLivePage() {
     </div>
   );
 }
-        winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,

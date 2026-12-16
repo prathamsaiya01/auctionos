@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { X, Users, Wallet, Trophy, ShieldCheck } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 
 interface PublicTeamSquadModalProps {
   team: any;
@@ -20,14 +21,37 @@ export function PublicTeamSquadModal({
   onClose
 }: PublicTeamSquadModalProps) {
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
+    if (!team) return;
+    const body = document.body;
+    const previous = {
+      overflow: body.style.overflow,
+      position: body.style.position,
+      top: body.style.top,
+      width: body.style.width
+    };
+    const scrollY = window.scrollY;
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.width = '100%';
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      body.style.overflow = previous.overflow;
+      body.style.position = previous.position;
+      body.style.top = previous.top;
+      body.style.width = previous.width;
+      window.scrollTo(0, scrollY);
+    };
+  }, [team?.id]);
 
   const purchases: any[] = team?.purchases || [];
 
@@ -45,28 +69,47 @@ export function PublicTeamSquadModal({
   const spentPercent = initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
   const squadCount = team.squadCount ?? purchases.length;
   const resolvedMaxSquad = team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
+  const remainingSlots =
+    team.remainingSlots !== undefined && team.remainingSlots !== null
+      ? Number(team.remainingSlots)
+      : resolvedMaxSquad !== null
+        ? Math.max(0, Number(resolvedMaxSquad) - Number(squadCount))
+        : null;
+  const isSquadFull = Boolean(team.isSquadFull) || (remainingSlots !== null && remainingSlots <= 0);
+  const hasOnHold = team.onHold !== undefined && team.onHold !== null;
+  const hasMaxBid = team.maximumBid !== undefined && team.maximumBid !== null;
   const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C0407]/85 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex h-[100dvh] w-screen min-h-0 items-stretch justify-center overflow-hidden bg-[#1C0407]/85 backdrop-blur-sm animate-in fade-in duration-200 sm:items-center"
+      style={{
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))'
+      }}
       onClick={onClose}
     >
       <div
-        className="bg-[#3B090D] border-2 border-[#B77B28] rounded-3xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl text-left space-y-5 relative max-h-[90vh] flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="public-squad-modal-title"
+        className="relative flex h-full max-h-full min-h-0 w-full max-w-3xl flex-col overflow-hidden rounded-2xl border-2 border-[#B77B28] bg-[#3B090D] text-left shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
           aria-label="Close squad modal"
-          className="absolute right-5 top-5 text-[#E8C58E] hover:text-white transition-colors p-1.5 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 cursor-pointer"
+          className="absolute right-3 top-3 z-30 flex h-11 w-11 items-center justify-center rounded-xl border border-[#B77B28]/60 bg-[#2A0609] p-1.5 text-[#E8C58E] transition-colors hover:text-white cursor-pointer sm:right-5 sm:top-5"
         >
           <X className="w-5 h-5" />
         </button>
 
+        <header className="sticky top-0 z-20 shrink-0 border-b border-[#B77B28]/35 bg-[#3B090D] px-3 pb-3 pt-3 sm:px-7 sm:pb-4 sm:pt-5">
         {/* Franchise Quick Switcher for Easy Comparison */}
         {allTeams.length > 1 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 pr-10">
+          <div aria-label="Franchise teams" className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 pr-14 [scrollbar-width:thin]">
             {allTeams.map((t) => {
               const isSelected = t.id === team.id;
               return (
@@ -82,9 +125,13 @@ export function PublicTeamSquadModal({
                       : 'bg-[#2A0609] text-[#E8C58E] hover:text-white border-[#B77B28]/40'
                   }`}
                 >
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: t.color || '#D99A27' }}
+                  <TeamShield
+                    abbreviation={t.abbreviation || t.name}
+                    name={t.name}
+                    color={t.color}
+                    logoUrl={t.logoUrl}
+                    size="sm"
+                    customSize={{ width: 18, height: 18 }}
                   />
                   <span>{t.abbreviation || t.name}</span>
                 </button>
@@ -94,20 +141,20 @@ export function PublicTeamSquadModal({
         )}
 
         {/* Team Branding Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/35">
+        <div className="flex min-w-0 items-start gap-3 pt-2 pr-12 sm:items-center sm:gap-4 sm:pr-14">
           <div className="flex items-center gap-3.5">
-            {team.logoUrl ? (
-              <img
-                src={team.logoUrl}
-                alt={`${team.name} logo`}
-                className="w-12 h-12 rounded-2xl object-contain bg-[#2A0609] p-1 border border-[#B77B28]/60 shrink-0"
-              />
-            ) : (
-              <TeamShield abbreviation={team.abbreviation} color={team.color} size="lg" />
-            )}
-            <div>
+            <TeamShield
+              key={team.id}
+              abbreviation={team.abbreviation}
+              name={team.name}
+              color={team.color}
+              logoUrl={team.logoUrl}
+              size="md"
+              customSize={{ width: 48, height: 48 }}
+            />
+            <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-xl font-black text-[#FFF7E6] font-display uppercase">{team.name}</h3>
+                <h3 id="public-squad-modal-title" className="max-w-full break-words text-base font-black uppercase leading-tight text-[#FFF7E6] font-display sm:text-xl">{team.name}</h3>
                 <span className="px-2 py-0.5 rounded-md bg-[#075C4C] border border-[#F0C56C]/45 text-[10px] font-black text-[#FFF7E6] uppercase">
                   {team.abbreviation}
                 </span>
@@ -131,42 +178,66 @@ export function PublicTeamSquadModal({
             </div>
           </div>
 
-          <div className="bg-[#2A0609] px-4 py-2.5 rounded-2xl border border-[#B77B28]/45 text-right shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
-              Squad Capacity
-            </span>
-            <span className="text-lg font-black text-[#F0C56C]">
+        </div>
+        </header>
+
+        <main className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-y-contain px-3 py-4 sm:space-y-5 sm:px-7 sm:py-5">
+        {/* Authoritative Purse Metrics */}
+        <div
+          className={`grid grid-cols-2 ${
+            hasOnHold || hasMaxBid ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-4'
+          } gap-2 sm:gap-3`}
+        >
+          <div className="rounded-2xl border border-[#B77B28]/45 bg-[#2A0609] p-3">
+            <span className="block text-[9px] font-bold uppercase tracking-wide text-[#E8C58E] sm:text-[10px]">Squad Capacity</span>
+            <span className="text-sm font-black text-[#F0C56C] sm:text-base">
               {resolvedMaxSquad ? `${squadCount} / ${resolvedMaxSquad}` : squadCount} Players
             </span>
           </div>
-        </div>
-
-        {/* Authoritative Purse Metrics */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-[#560D12]/90 p-3.5 rounded-2xl border border-[#B77B28]/45">
+          <div className="rounded-2xl border border-[#B77B28]/45 bg-[#560D12]/90 p-3">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
               Initial Purse
             </span>
-            <span className="text-sm sm:text-base font-black text-[#FFF7E6] tabular-nums">
-              ₹{initialPurse.toLocaleString()}
+            <span className="break-words text-sm font-black text-[#FFF7E6] tabular-nums sm:text-base">
+              ₹{initialPurse.toLocaleString('en-IN')}
             </span>
           </div>
-          <div className="bg-[#560D12]/90 p-3.5 rounded-2xl border border-[#B77B28]/45">
+          <div className="rounded-2xl border border-[#B77B28]/45 bg-[#560D12]/90 p-3">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
               Total Spent ({spentPercent}%)
             </span>
-            <span className="text-sm sm:text-base font-black text-[#F0C56C] tabular-nums">
-              ₹{spentPurse.toLocaleString()}
+            <span className="break-words text-sm font-black text-[#F0C56C] tabular-nums sm:text-base">
+              ₹{spentPurse.toLocaleString('en-IN')}
             </span>
           </div>
-          <div className="bg-[#560D12]/90 p-3.5 rounded-2xl border border-[#B77B28]/45">
+          <div className="rounded-2xl border border-[#B77B28]/45 bg-[#560D12]/90 p-3">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
               Remaining Purse
             </span>
-            <span className="text-sm sm:text-base font-black text-emerald-300 tabular-nums">
-              ₹{remainingPurse.toLocaleString()}
+            <span className="break-words text-sm font-black text-emerald-300 tabular-nums sm:text-base">
+              ₹{remainingPurse.toLocaleString('en-IN')}
             </span>
           </div>
+          {hasOnHold && (
+            <div className="rounded-2xl border border-[#B77B28]/45 bg-[#560D12]/90 p-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
+                Hold Bid{remainingSlots !== null ? ` (${remainingSlots})` : ''}
+              </span>
+              <span className="break-words text-sm font-black text-[#F4D79D] tabular-nums sm:text-base">
+                ₹{Number(team.onHold).toLocaleString('en-IN')}
+              </span>
+            </div>
+          )}
+          {hasMaxBid && (
+            <div className="rounded-2xl border border-[#F0C56C]/60 bg-[#2A0609] p-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#F0C56C] block">
+                Max Bid
+              </span>
+              <span className="break-words text-sm font-black text-[#FFF7E6] tabular-nums sm:text-base">
+                {isSquadFull ? '₹0 (Full)' : `₹${Number(team.maximumBid).toLocaleString('en-IN')}`}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Role Filter Pills */}
@@ -181,7 +252,7 @@ export function PublicTeamSquadModal({
             <button
               key={tab.id}
               onClick={() => setRoleFilter(tab.id)}
-              className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+              className={`max-w-full whitespace-normal rounded-xl px-2.5 py-1.5 text-[10px] font-bold leading-tight transition-all cursor-pointer sm:px-3 sm:py-1 sm:text-[11px] ${
                 roleFilter === tab.id
                   ? 'bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/60'
                   : 'bg-[#2A0609] text-[#E8C58E] hover:text-white border border-[#B77B28]/40'
@@ -193,7 +264,7 @@ export function PublicTeamSquadModal({
         </div>
 
         {/* Acquired Players List */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-[180px]">
+        <div className="space-y-2.5">
           {filteredPurchases.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {filteredPurchases.map((purchase: any) => (
@@ -204,10 +275,15 @@ export function PublicTeamSquadModal({
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
                       {purchase.player?.photoUrl ? (
-                        <img
+                        <ResponsivePlayerImage
+                          imageId={purchase.player.id || purchase.playerId}
                           src={purchase.player.photoUrl}
                           alt={purchase.player.fullName}
-                          className="w-full h-full object-cover"
+                          fallbackText={purchase.player.fullName}
+                          subtitle={`${String(purchase.player?.role || '').replace(/_/g, ' ')}${purchase.player?.playerCategory ? ` • ${purchase.player.playerCategory}` : ''}`}
+                          className="h-full w-full"
+                          objectFit="cover"
+                          zoomable={true}
                         />
                       ) : (
                         purchase.player?.fullName?.charAt(0) || '🏏'
@@ -250,7 +326,9 @@ export function PublicTeamSquadModal({
           )}
         </div>
 
-        <div className="pt-2 border-t border-[#B77B28]/30 flex items-center justify-between gap-3">
+        </main>
+
+        <footer className="z-20 flex shrink-0 items-center justify-between gap-3 border-t border-[#B77B28]/30 bg-[#3B090D] px-3 py-3 sm:px-7">
           <span className="text-[11px] text-[#E8C58E] flex items-center gap-1.5">
             <Wallet className="w-3.5 h-3.5 text-[#F0C56C]" />
             <span>Authoritative purse balances synced live</span>
@@ -261,7 +339,7 @@ export function PublicTeamSquadModal({
           >
             Close
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );

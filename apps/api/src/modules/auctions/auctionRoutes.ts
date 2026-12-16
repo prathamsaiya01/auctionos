@@ -26,6 +26,7 @@ router.post('/:id/start', authenticate, hostControls, AuctionController.start);
 router.post('/:id/pause', authenticate, hostControls, AuctionController.pause);
 router.post('/:id/resume', authenticate, hostControls, AuctionController.resume);
 router.post('/:id/next-player', authenticate, hostControls, AuctionController.nextPlayer);
+router.post('/:id/start-unsold-round', authenticate, hostControls, AuctionController.startUnsoldRound);
 router.post('/:id/bids', authenticate, hostControls, AuctionController.placeBid);
 router.post('/:id/sold', authenticate, hostControls, AuctionController.markSold);
 router.post('/:id/unsold', authenticate, hostControls, AuctionController.markUnsold);

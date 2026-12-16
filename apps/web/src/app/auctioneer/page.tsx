@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState, SkeletonCard } from '@/components/ui/EmptyState';
 import { PreAuctionPlayerManagementCard } from '@/components/players/PreAuctionPlayerManagementCard';
 import { formatSeasonLabel } from '@auctionos/shared';
+import { HOST_DISPLAY_NAME } from '@/lib/hostIdentity';
 import {
   Gavel,
   Play,
@@ -211,7 +212,7 @@ export default function AuctioneerSelectionDashboardPage() {
                   <span>Auctioneer Command Center</span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black tracking-tight font-display uppercase text-[#FFF7E6]">
-                  Welcome to AuctionOS{user?.fullName ? `, ${user.fullName}` : ''}
+                  Welcome to AuctionOS, {HOST_DISPLAY_NAME}
                 </h2>
                 <p className="text-xs sm:text-sm text-[#F4D79D] mt-1">
                   Select an independent tournament or category auction below (Legends, Men&apos;s, Women&apos;s). Switching categories preserves each room&apos;s players, purses, chat, and reactions independently.

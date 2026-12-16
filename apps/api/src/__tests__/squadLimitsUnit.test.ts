@@ -19,15 +19,53 @@ function makePurchases(count: number, price = 2000) {
   }));
 }
 
-test('Men squad limit (11): 11th player allowed, 12th player rejected', () => {
+test('Men squad limit (10): 10th player allowed, 11th player rejected', () => {
   const limits = resolveTeamSquadLimits({
-    tournamentMinSquadLimit: 11,
-    tournamentMaxSquadLimit: 11,
-    auctionMinSquadLimit: 11,
-    auctionMaxSquadLimit: 11
+    tournamentMinSquadLimit: 10,
+    tournamentMaxSquadLimit: 10,
+    auctionMinSquadLimit: 10,
+    auctionMaxSquadLimit: 10
   });
-  assert.equal(limits.maxSquadSize, 11);
-  assert.equal(limits.minSquadSize, 11);
+  assert.equal(limits.maxSquadSize, 10);
+  assert.equal(limits.minSquadSize, 10);
+
+  const at9 = computeTeamPurseSummary({
+    team: {
+      id: 'men-team',
+      name: 'GCC Legends',
+      abbreviation: 'GCCL',
+      initialPurse: BigInt(200000),
+      purchases: makePurchases(9, 2000)
+    },
+    auctionStatus: AuctionStatus.LIVE,
+    isPaused: false,
+    tournamentMinSquadLimit: 10,
+    tournamentMaxSquadLimit: 10,
+    minBasePrice: 2000
+  });
+  assert.equal(at9.playersPurchased, 9);
+  assert.equal(at9.maxSquadSize, 10);
+  assert.equal(at9.remainingSlots, 1);
+  assert.equal(at9.isSquadFull, false);
+  assert.equal(at9.canBid, true);
+
+  const bid10 = validateBid({
+    auctionStatus: AuctionStatus.LIVE,
+    isPaused: false,
+    lotStatus: LotStatus.ACTIVE,
+    currentBid: 0,
+    basePrice: 2000,
+    bidAmount: 2000,
+    teamId: 'men-team',
+    teamRemainingPurse: 182000,
+    totalKitty: 200000,
+    amountSpent: 18000,
+    teamSquadCount: 9,
+    maxSquadLimit: 10,
+    minSquadLimit: 10,
+    minBasePrice: 2000
+  });
+  assert.equal(bid10.isValid, true);
 
   const at10 = computeTeamPurseSummary({
     team: {
@@ -39,15 +77,14 @@ test('Men squad limit (11): 11th player allowed, 12th player rejected', () => {
     },
     auctionStatus: AuctionStatus.LIVE,
     isPaused: false,
-    tournamentMinSquadLimit: 11,
-    tournamentMaxSquadLimit: 11,
+    tournamentMinSquadLimit: 10,
+    tournamentMaxSquadLimit: 10,
     minBasePrice: 2000
   });
   assert.equal(at10.playersPurchased, 10);
-  assert.equal(at10.maxSquadSize, 11);
-  assert.equal(at10.remainingSlots, 1);
-  assert.equal(at10.isSquadFull, false);
-  assert.equal(at10.canBid, true);
+  assert.equal(at10.remainingSlots, 0);
+  assert.equal(at10.isSquadFull, true);
+  assert.equal(at10.canBid, false);
 
   const bid11 = validateBid({
     auctionStatus: AuctionStatus.LIVE,
@@ -61,89 +98,55 @@ test('Men squad limit (11): 11th player allowed, 12th player rejected', () => {
     totalKitty: 200000,
     amountSpent: 20000,
     teamSquadCount: 10,
-    maxSquadLimit: 11,
-    minSquadLimit: 11,
+    maxSquadLimit: 10,
+    minSquadLimit: 10,
     minBasePrice: 2000
   });
-  assert.equal(bid11.isValid, true);
-
-  const at11 = computeTeamPurseSummary({
-    team: {
-      id: 'men-team',
-      name: 'GCC Legends',
-      abbreviation: 'GCCL',
-      initialPurse: BigInt(200000),
-      purchases: makePurchases(11, 2000)
-    },
-    auctionStatus: AuctionStatus.LIVE,
-    isPaused: false,
-    tournamentMinSquadLimit: 11,
-    tournamentMaxSquadLimit: 11,
-    minBasePrice: 2000
-  });
-  assert.equal(at11.playersPurchased, 11);
-  assert.equal(at11.remainingSlots, 0);
-  assert.equal(at11.isSquadFull, true);
-  assert.equal(at11.canBid, false);
-
-  const bid12 = validateBid({
-    auctionStatus: AuctionStatus.LIVE,
-    isPaused: false,
-    lotStatus: LotStatus.ACTIVE,
-    currentBid: 0,
-    basePrice: 2000,
-    bidAmount: 2000,
-    teamId: 'men-team',
-    teamRemainingPurse: 178000,
-    totalKitty: 200000,
-    amountSpent: 22000,
-    teamSquadCount: 11,
-    maxSquadLimit: 11,
-    minSquadLimit: 11,
-    minBasePrice: 2000
-  });
-  assert.equal(bid12.isValid, false);
-  assert.equal(bid12.errorCode, 'MAX_SQUAD_REACHED');
+  assert.equal(bid11.isValid, false);
+  assert.equal(bid11.errorCode, 'MAX_SQUAD_REACHED');
 });
 
-test('Women and Legends squad limit (10): 10th player allowed, 11th player rejected', () => {
-  for (const label of ['WOMEN', 'LEGENDS']) {
-    const at9 = validateBid({
+test('Women (9) and Legends (10) squad limits enforce exact category boundaries', () => {
+  for (const spec of [
+    { label: 'WOMEN', maxLimit: 9 },
+    { label: 'LEGENDS', maxLimit: 10 }
+  ]) {
+    const allowedLast = validateBid({
       auctionStatus: AuctionStatus.LIVE,
       isPaused: false,
       lotStatus: LotStatus.ACTIVE,
       currentBid: 0,
       basePrice: 2000,
       bidAmount: 2000,
-      teamId: `${label}-team`,
-      teamRemainingPurse: 182000,
+      teamId: `${spec.label}-team`,
+      teamRemainingPurse: 200000 - (spec.maxLimit - 1) * 2000,
       totalKitty: 200000,
-      amountSpent: 18000,
-      teamSquadCount: 9,
-      maxSquadLimit: 10,
-      minSquadLimit: 10,
+      amountSpent: (spec.maxLimit - 1) * 2000,
+      teamSquadCount: spec.maxLimit - 1,
+      maxSquadLimit: spec.maxLimit,
+      minSquadLimit: spec.maxLimit,
       minBasePrice: 2000
     });
-    assert.equal(at9.isValid, true, `${label} 10th player must be allowed`);
+    assert.equal(allowedLast.isValid, true, `${spec.label} ${spec.maxLimit}th player must be allowed`);
 
-    const at10 = validateBid({
+    const blockedOverflow = validateBid({
       auctionStatus: AuctionStatus.LIVE,
       isPaused: false,
       lotStatus: LotStatus.ACTIVE,
       currentBid: 0,
       basePrice: 2000,
       bidAmount: 2000,
-      teamId: `${label}-team`,
-      teamRemainingPurse: 180000,
+      teamId: `${spec.label}-team`,
+      teamRemainingPurse: 200000 - spec.maxLimit * 2000,
       totalKitty: 200000,
-      amountSpent: 20000,
-      teamSquadCount: 10,
-      maxSquadLimit: 10,
-      minSquadLimit: 10,
+      amountSpent: spec.maxLimit * 2000,
+      teamSquadCount: spec.maxLimit,
+      maxSquadLimit: spec.maxLimit,
+      minSquadLimit: spec.maxLimit,
       minBasePrice: 2000
     });
-    assert.equal(at10.isValid, false, `${label} 11th player must be rejected`);
-    assert.equal(at10.errorCode, 'MAX_SQUAD_REACHED');
+    assert.equal(blockedOverflow.isValid, false, `${spec.label} ${spec.maxLimit + 1}th player must be rejected`);
+    assert.equal(blockedOverflow.errorCode, 'MAX_SQUAD_REACHED');
   }
 });
 
@@ -157,10 +160,10 @@ test('Tournament squad limits remain independent across Men (11), Women (10), Le
       logoUrl: null,
       logoStatus: 'PENDING',
       initialPurse: BigInt(200000),
-      purchases: makePurchases(10, 2000)
+      purchases: makePurchases(9, 2000)
     },
-    tournamentMinSquadLimit: 11,
-    tournamentMaxSquadLimit: 11,
+    tournamentMinSquadLimit: 10,
+    tournamentMaxSquadLimit: 10,
     minBasePrice: 2000
   });
 
@@ -173,10 +176,10 @@ test('Tournament squad limits remain independent across Men (11), Women (10), Le
       logoUrl: null,
       logoStatus: 'PENDING',
       initialPurse: BigInt(200000),
-      purchases: makePurchases(10, 2000)
+      purchases: makePurchases(9, 2000)
     },
-    tournamentMinSquadLimit: 10,
-    tournamentMaxSquadLimit: 10,
+    tournamentMinSquadLimit: 9,
+    tournamentMaxSquadLimit: 9,
     minBasePrice: 2000
   });
 
@@ -196,13 +199,13 @@ test('Tournament squad limits remain independent across Men (11), Women (10), Le
     minBasePrice: 2000
   });
 
-  assert.equal(menSnap.maxSquadLimit, 11);
+  assert.equal(menSnap.maxSquadLimit, 10);
   assert.equal(menSnap.isSquadFull, false);
   assert.equal(menSnap.remainingSlots, 1);
   assert.equal(menSnap.ownerName, 'Ankur');
   assert.equal(menSnap.logoStatus, 'PENDING');
 
-  assert.equal(womenSnap.maxSquadLimit, 10);
+  assert.equal(womenSnap.maxSquadLimit, 9);
   assert.equal(womenSnap.isSquadFull, true);
   assert.equal(womenSnap.remainingSlots, 0);
   assert.equal(womenSnap.ownerName, 'Ritesh Shah');
@@ -214,16 +217,16 @@ test('Tournament squad limits remain independent across Men (11), Women (10), Le
   assert.equal(legendsSnap.ownerName, 'Ashish');
   assert.equal(legendsSnap.logoStatus, 'UPLOADED');
 
-  // Re-evaluating Men after Women/Legends preserves 11
+  // Re-evaluating Men after Women/Legends preserves 10
   const menState = calculatePurseState({
     totalKitty: 200000,
-    amountSpent: 20000,
-    playersPurchased: 10,
+    amountSpent: 18000,
+    playersPurchased: 9,
     maxSquadSize: menSnap.maxSquadLimit,
     minBasePrice: 2000,
     minSquadSize: menSnap.minSquadLimit
   });
-  assert.equal(menState.maxSquadSize, 11);
+  assert.equal(menState.maxSquadSize, 10);
   assert.equal(menState.remainingSlots, 1);
 });
 
@@ -235,8 +238,8 @@ test('Concurrent AuctionService.markSold calls cannot exceed tournament maxSquad
   (ChatService as any).emitSystemEvent = async () => null;
 
   for (const scenario of [
-    { label: 'MEN', maxLimit: 11, initialPurchasesCount: 10 },
-    { label: 'WOMEN', maxLimit: 10, initialPurchasesCount: 9 },
+    { label: 'MEN', maxLimit: 10, initialPurchasesCount: 9 },
+    { label: 'WOMEN', maxLimit: 9, initialPurchasesCount: 8 },
     { label: 'LEGENDS', maxLimit: 10, initialPurchasesCount: 9 }
   ]) {
     const purchases = makePurchases(scenario.initialPurchasesCount, 2000);
@@ -324,7 +327,8 @@ test('Concurrent AuctionService.markSold calls cannot exceed tournament maxSquad
             update: async () => ({})
           },
           purseLedger: { create: async () => ({}) },
-          outboxEvent: { create: async () => ({}) }
+          outboxEvent: { create: async () => ({}) },
+          player: { update: async () => ({}) }
         };
         return fn(tx);
       };

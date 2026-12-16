@@ -8,6 +8,8 @@ export const SOCKET_EVENTS = {
   AUCTION_PAUSED: 'auction:paused',
   AUCTION_RESUMED: 'auction:resumed',
   AUCTION_COMPLETED: 'auction:completed',
+  AUCTION_RESET: 'auction:reset',
+  LIFECYCLE_PHASE_CHANGED: 'tournament:lifecycle:changed',
 
   // Player Lots
   PLAYER_ANNOUNCED: 'player:announced',

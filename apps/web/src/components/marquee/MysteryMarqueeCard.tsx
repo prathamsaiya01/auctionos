@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Lock, CheckCircle2, UserCheck } from 'lucide-react';
 import { MarqueeDraftCardDto } from '@auctionos/shared';
 import { TeamShield } from '../ui/TeamShield';
+import { ResponsivePlayerImage } from '../ui/ResponsivePlayerImage';
 import {
   MarqueeAssetConfig,
   OFFICIAL_MARQUEE_CARD_FRONT_URL,
@@ -77,11 +78,17 @@ export function MysteryMarqueeCard({
           isInteractive ? 'cursor-pointer' : 'cursor-default'
         }`}
       >
-        <motion.button
-          type="button"
-          disabled={!isInteractive}
+        <motion.div
+          role={isInteractive ? 'button' : undefined}
+          tabIndex={isInteractive ? 0 : undefined}
           onClick={() => {
             if (isInteractive && onSelectCard) {
+              onSelectCard(card);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (isInteractive && onSelectCard && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
               onSelectCard(card);
             }
           }}
@@ -100,7 +107,7 @@ export function MysteryMarqueeCard({
           style={{ transformStyle: 'preserve-3d' }}
           className={`block absolute inset-0 w-full h-full rounded-2xl text-left transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F0C56C] ${
             isInteractive
-              ? 'hover:-translate-y-1.5 hover:drop-shadow-[0_0_22px_rgba(240,197,108,0.5)] active:scale-[0.98]'
+              ? 'cursor-pointer hover:-translate-y-1.5 hover:drop-shadow-[0_0_22px_rgba(240,197,108,0.5)] active:scale-[0.98]'
               : ''
           }`}
         >
@@ -231,20 +238,17 @@ export function MysteryMarqueeCard({
                       transform: 'rotate(-5.4deg)'
                     }}
                   >
-                    {card.player?.photoUrl && !photoError ? (
-                      <img
-                        src={card.player.photoUrl}
-                        alt={playerName}
-                        loading="eager"
-                        decoding="async"
-                        onError={() => setPhotoError(true)}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    ) : (
-                      <span className="font-serif-royal font-black text-[#F8E6AE] text-[clamp(18px,8cqi,44px)]">
-                        {playerName.slice(0, 2).toUpperCase()}
-                      </span>
-                    )}
+                    <ResponsivePlayerImage
+                      src={card.player?.photoUrl}
+                      alt={playerName}
+                      fallbackText={playerName}
+                      subtitle={`${categoryLabel} Marquee • ${teamName}`}
+                      priority={true}
+                      zoomable={isRevealed}
+                      objectFit="cover"
+                      objectPosition="top"
+                      className="w-full h-full bg-[#1c263a]"
+                    />
                   </div>
 
                   {/* 2. Official Canva Reference Artwork Base Plate */}
@@ -378,7 +382,7 @@ export function MysteryMarqueeCard({
               </div>
             </div>
           )}
-        </motion.button>
+        </motion.div>
       </div>
 
       {/* ================================================================ */}

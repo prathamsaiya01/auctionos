@@ -11,7 +11,8 @@ import {
   TournamentStatus,
   AuctionMode,
   AuctionStatus,
-  UserRole
+  UserRole,
+  resolveUnifiedLifecyclePhase
 } from '@auctionos/shared';
 import {
   TournamentService,
@@ -31,6 +32,7 @@ const updateTournamentSchema = z.object({
   bannerUrl: z.string().url().optional().or(z.literal('')).nullable(),
   sport: z.string().optional(),
   season: z.string().optional(),
+  scheduledAt: z.string().optional().nullable(),
   startDate: z.string().optional().nullable(),
   endDate: z.string().optional().nullable(),
   location: z.string().optional().nullable(),
@@ -328,12 +330,38 @@ export class TournamentController {
 
       const t = access.tournament;
       const primaryAuc = t.auctions?.[0];
+      const allDraftTargetIds = Array.from(
+        new Set([
+          t.id,
+          ...(t.childAuctions || []).map((c: any) => c.id),
+          ...((t.parentTournament?.childAuctions || []).map((c: any) => c.id))
+        ])
+      );
+      const marqueeDraftRows = allDraftTargetIds.length
+        ? await prisma.marqueeDraft.findMany({
+            where: { tournamentId: { in: allDraftTargetIds } },
+            select: { tournamentId: true, status: true, isPublicVisible: true }
+          })
+        : [];
+      const draftByTournament = new Map<string, typeof marqueeDraftRows[number]>();
+      for (const d of marqueeDraftRows) {
+        if (!draftByTournament.has(d.tournamentId)) draftByTournament.set(d.tournamentId, d);
+      }
+
       const formattedChildren = (t.childAuctions || []).map((c: any) => {
         const cAuc = c.auctions?.[0];
+        const cDraft = draftByTournament.get(c.id);
         return {
           ...c,
           lifecycleStage: resolveEffectiveLifecycleStage(c.status, cAuc?.status, cAuc?.isPaused),
-          scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt)
+          scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt),
+          marqueeStatus: cDraft?.status || 'NOT_CONFIGURED',
+          lifecyclePhase: resolveUnifiedLifecyclePhase({
+            tournamentStatus: c.status,
+            auctionStatus: cAuc?.status,
+            isAuctionPaused: cAuc?.isPaused,
+            marqueeStatus: cDraft?.status
+          })
         };
       });
       const baseStage = resolveEffectiveLifecycleStage(t.status, primaryAuc?.status, (primaryAuc as any)?.isPaused);
@@ -346,6 +374,13 @@ export class TournamentController {
       const rolledUp = t.isEventSeries
         ? resolveEventSeriesRollup(baseStage, baseSchedule, formattedChildren)
         : { lifecycleStage: baseStage, scheduleStatus: baseSchedule };
+      const ownDraft = draftByTournament.get(t.id);
+      const ownLifecyclePhase = resolveUnifiedLifecyclePhase({
+        tournamentStatus: t.status,
+        auctionStatus: primaryAuc?.status,
+        isAuctionPaused: (primaryAuc as any)?.isPaused,
+        marqueeStatus: ownDraft?.status
+      });
 
       res.json({
         success: true,
@@ -353,6 +388,8 @@ export class TournamentController {
           ...t,
           lifecycleStage: rolledUp.lifecycleStage,
           scheduleStatus: rolledUp.scheduleStatus,
+          marqueeStatus: ownDraft?.status || 'NOT_CONFIGURED',
+          lifecyclePhase: ownLifecyclePhase,
           settings: formatSettings(t.settings),
           childAuctions: formattedChildren,
           parentTournament: t.parentTournament
@@ -360,10 +397,18 @@ export class TournamentController {
                 ...t.parentTournament,
                 childAuctions: (t.parentTournament.childAuctions || []).map((c: any) => {
                   const cAuc = c.auctions?.[0];
+                  const cDraft = draftByTournament.get(c.id);
                   return {
                     ...c,
                     lifecycleStage: resolveEffectiveLifecycleStage(c.status, cAuc?.status, cAuc?.isPaused),
-                    scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt)
+                    scheduleStatus: resolveScheduleStatus(c.status, cAuc?.status, cAuc?.isPaused, c.scheduledAt),
+                    marqueeStatus: cDraft?.status || 'NOT_CONFIGURED',
+                    lifecyclePhase: resolveUnifiedLifecyclePhase({
+                      tournamentStatus: c.status,
+                      auctionStatus: cAuc?.status,
+                      isAuctionPaused: cAuc?.isPaused,
+                      marqueeStatus: cDraft?.status
+                    })
                   };
                 })
               }
@@ -487,7 +532,7 @@ export class TournamentController {
           childAuctions: {
             include: {
               settings: true,
-              auctions: { select: { id: true, name: true, status: true, mode: true }, take: 1 },
+              auctions: { select: { id: true, name: true, status: true, mode: true, isPaused: true }, take: 1 },
               _count: { select: { teams: true, players: true } }
             },
             orderBy: { createdAt: 'asc' }
@@ -520,6 +565,19 @@ export class TournamentController {
       }
 
       const validation = await TournamentService.computeValidationSummary(id);
+      const hostDraftTargets = Array.from(
+        new Set([tournament.id, ...(tournament.childAuctions || []).map((c: any) => c.id)])
+      );
+      const hostDrafts = hostDraftTargets.length
+        ? await prisma.marqueeDraft.findMany({
+            where: { tournamentId: { in: hostDraftTargets } },
+            select: { tournamentId: true, status: true }
+          })
+        : [];
+      const hostDraftByTournament = new Map<string, string>();
+      for (const d of hostDrafts) {
+        if (!hostDraftByTournament.has(d.tournamentId)) hostDraftByTournament.set(d.tournamentId, d.status);
+      }
 
       const formattedTeams = tournament.teams.map((t) => ({
         ...t,
@@ -537,6 +595,12 @@ export class TournamentController {
             tournament.auctions?.[0]?.status,
             tournament.auctions?.[0]?.isPaused
           ),
+          lifecyclePhase: resolveUnifiedLifecyclePhase({
+            tournamentStatus: tournament.status,
+            auctionStatus: tournament.auctions?.[0]?.status,
+            isAuctionPaused: tournament.auctions?.[0]?.isPaused,
+            marqueeStatus: hostDraftByTournament.get(tournament.id)
+          }),
           isCreator: access.isCreator,
           memberRole: access.memberRole,
           teams: formattedTeams,
@@ -545,11 +609,20 @@ export class TournamentController {
             ...a,
             rules: a.rules ? { ...a.rules, fixedIncrement: Number(a.rules.fixedIncrement) } : null
           })),
-          childAuctions: (tournament.childAuctions || []).map((c: any) => ({
-            ...c,
-            lifecycleStage: normalizeLifecycleStage(c.status),
-            settings: formatSettings(c.settings)
-          })),
+          childAuctions: (tournament.childAuctions || []).map((c: any) => {
+            const cAuc = c.auctions?.[0];
+            return {
+              ...c,
+              lifecycleStage: resolveEffectiveLifecycleStage(c.status, cAuc?.status, cAuc?.isPaused),
+              lifecyclePhase: resolveUnifiedLifecyclePhase({
+                tournamentStatus: c.status,
+                auctionStatus: cAuc?.status,
+                isAuctionPaused: cAuc?.isPaused,
+                marqueeStatus: hostDraftByTournament.get(c.id)
+              }),
+              settings: formatSettings(c.settings)
+            };
+          }),
           validation
         }
       });
@@ -897,6 +970,7 @@ export class TournamentController {
             ...(data.bannerUrl !== undefined ? { bannerUrl: data.bannerUrl || null } : {}),
             ...(data.sport !== undefined ? { sport: data.sport } : {}),
             ...(data.season !== undefined ? { season: data.season } : {}),
+            ...(data.scheduledAt !== undefined ? { scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null } : {}),
             ...(data.startDate !== undefined ? { startDate: data.startDate ? new Date(data.startDate) : null } : {}),
             ...(data.endDate !== undefined ? { endDate: data.endDate ? new Date(data.endDate) : null } : {}),
             ...(data.location !== undefined ? { location: data.location } : {}),
@@ -1405,6 +1479,102 @@ export class TournamentController {
       });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message || 'Unable to start live auction.' });
+    }
+  }
+
+  /**
+   * POST /api/v1/tournaments/:id/reset-auction/preview
+   * Dry-run summary before executing a full auction reset (Admin-only).
+   */
+  static async previewAuctionReset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const target = await prisma.tournament.findUnique({ where: { id }, select: { id: true, parentTournamentId: true } });
+      if (!target) {
+        res.status(404).json({ success: false, message: 'Tournament not found.' });
+        return;
+      }
+      const accessScopeId = target.parentTournamentId || id;
+      const access = await requireHostTournamentAccess(req, res, accessScopeId, 'canConfigure');
+      if (!access) return;
+
+      const adminRoles: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.TOURNAMENT_ADMIN];
+      if (!adminRoles.includes(req.user!.role)) {
+        res.status(403).json({
+          success: false,
+          message: 'Only Admins (SUPER_ADMIN, ORG_ADMIN, TOURNAMENT_ADMIN) can preview an auction reset.'
+        });
+        return;
+      }
+
+      const preview = await TournamentService.previewAuctionReset(id);
+      res.json({ success: true, data: preview });
+    } catch (err: any) {
+      res.status(err?.statusCode || 400).json({
+        success: false,
+        message: err?.message || 'Failed to generate auction reset preview.'
+      });
+    }
+  }
+
+  /**
+   * POST /api/v1/tournaments/:id/reset-auction
+   * Secure, password-verified, rate-limited full auction reset for a specific category tournament.
+   */
+  static async executeAuctionReset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const target = await prisma.tournament.findUnique({ where: { id }, select: { id: true, parentTournamentId: true } });
+      if (!target) {
+        res.status(404).json({ success: false, message: 'Tournament not found.' });
+        return;
+      }
+      const accessScopeId = target.parentTournamentId || id;
+      const access = await requireHostTournamentAccess(req, res, accessScopeId, 'canConfigure');
+      if (!access) return;
+
+      const adminRoles: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.TOURNAMENT_ADMIN];
+      if (!adminRoles.includes(req.user!.role)) {
+        res.status(403).json({
+          success: false,
+          message: 'Only Admins (SUPER_ADMIN, ORG_ADMIN, TOURNAMENT_ADMIN) can reset an entire auction.'
+        });
+        return;
+      }
+
+      const bodySchema = z.object({
+        password: z.string().optional().default(''),
+        reason: z.string().min(5, 'Audit reason must be at least 5 characters.'),
+        confirmText: z.string().optional(),
+        dryRun: z.boolean().optional().default(false)
+      });
+      const parsed = bodySchema.parse(req.body);
+
+      const result = await TournamentService.executeAuctionReset({
+        tournamentId: id,
+        actorId: req.user!.id,
+        password: parsed.password,
+        reason: parsed.reason,
+        confirmText: parsed.confirmText,
+        dryRun: parsed.dryRun
+      });
+
+      res.json({
+        success: true,
+        message: result.dryRun
+          ? 'Auction reset dry-run preview generated.'
+          : 'Entire auction reset completed safely with ledger reconciliation.',
+        data: result
+      });
+    } catch (err: any) {
+      if (err instanceof z.ZodError) {
+        res.status(400).json({ success: false, message: err.errors[0]?.message || 'Invalid reset request.' });
+        return;
+      }
+      res.status(err?.statusCode || 400).json({
+        success: false,
+        message: err?.message || 'Failed to reset auction.'
+      });
     }
   }
 

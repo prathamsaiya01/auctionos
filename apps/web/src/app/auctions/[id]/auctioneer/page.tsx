@@ -64,7 +64,6 @@ import {
   VolumeX,
   Zap,
   ChevronDown,
-  BarChart3,
   History,
   Image as ImageIcon,
   Download,
@@ -108,7 +107,7 @@ const SPONSORS = [
   }
 ];
 
-type HostTab = 'LIVE' | 'OVERVIEW' | 'PLAYERS' | 'TEAMS' | 'OWNERS' | 'MARQUEE' | 'HISTORY' | 'POSTERS' | 'SETTINGS';
+type HostTab = 'LIVE' | 'PLAYERS' | 'TEAMS' | 'OWNERS' | 'MARQUEE' | 'HISTORY' | 'POSTERS' | 'SETTINGS';
 
 export default function AuctioneerConsolePage() {
   const params = useParams();
@@ -122,6 +121,7 @@ export default function AuctioneerConsolePage() {
 
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [customBidAmount, setCustomBidAmount] = useState<number | ''>('');
+  const [activeBidIncrement, setActiveBidIncrement] = useState(2000);
   const [showCustomInput, setShowCustomInput] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmittingSold, setIsSubmittingSold] = useState(false);
@@ -168,8 +168,18 @@ export default function AuctioneerConsolePage() {
   const [playerSearch, setPlayerSearch] = useState<string>('');
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('ALL');
-  const [playerStatusFilter, setPlayerStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'SOLD' | 'INACTIVE'>('ALL');
+  const [playerStatusFilter, setPlayerStatusFilter] = useState<
+    'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'INACTIVE'
+  >('ALL');
   const [playerSortBy, setPlayerSortBy] = useState<'NUMBER' | 'NAME' | 'PRICE_HIGH' | 'PRICE_LOW'>('NUMBER');
+  const [startingUnsoldRound, setStartingUnsoldRound] = useState(false);
+  const [resetPreviewData, setResetPreviewData] = useState<any | null>(null);
+  const [resetPreviewBusy, setResetPreviewBusy] = useState(false);
+  const [resetExecuteBusy, setResetExecuteBusy] = useState(false);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetReason, setResetReason] = useState('');
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetNotice, setResetNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showPlayerCrudModal, setShowPlayerCrudModal] = useState(false);
   const [editingConsolePlayer, setEditingConsolePlayer] = useState<any | null>(null);
   const [playerCrudError, setPlayerCrudError] = useState('');
@@ -530,6 +540,72 @@ export default function AuctioneerConsolePage() {
     }
   };
 
+  const handleStartUnsoldRound = async () => {
+    if (!auctionId || startingUnsoldRound) return;
+    setStartingUnsoldRound(true);
+    try {
+      const res: any = await api.post(`/auctions/${auctionId}/start-unsold-round`, {});
+      if (res?.data && useAuctionStore.getState().setSnapshot) {
+        useAuctionStore.getState().setSnapshot(res.data);
+      }
+      await Promise.all([refetchTeams(), refetchPlayers(), refetchSequence()]);
+      setActiveTab('LIVE');
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err.message || 'Unable to start Unsold Round');
+    } finally {
+      setStartingUnsoldRound(false);
+    }
+  };
+
+  const handlePreviewAuctionReset = async () => {
+    const tid = snapshot?.tournamentId;
+    if (!tid || resetPreviewBusy) return;
+    setResetPreviewBusy(true);
+    setResetNotice(null);
+    try {
+      const res: any = await api.post(`/tournaments/${tid}/reset-auction/preview`, {});
+      setResetPreviewData(res?.data || null);
+    } catch (err: any) {
+      setResetNotice({
+        type: 'error',
+        text: err?.response?.data?.message || err.message || 'Unable to generate reset preview'
+      });
+    } finally {
+      setResetPreviewBusy(false);
+    }
+  };
+
+  const handleExecuteAuctionReset = async () => {
+    const tid = snapshot?.tournamentId;
+    if (!tid || resetExecuteBusy) return;
+    setResetExecuteBusy(true);
+    setResetNotice(null);
+    try {
+      await api.post(`/tournaments/${tid}/reset-auction`, {
+        password: resetPassword,
+        reason: resetReason.trim(),
+        confirmText: resetConfirmText.trim(),
+        dryRun: false
+      });
+      setResetPassword('');
+      setResetReason('');
+      setResetConfirmText('');
+      setResetPreviewData(null);
+      setResetNotice({
+        type: 'success',
+        text: 'Entire auction reset completed safely with ledger reconciliation.'
+      });
+      await Promise.all([refetchTeams(), refetchPlayers(), refetchSequence()]);
+    } catch (err: any) {
+      setResetNotice({
+        type: 'error',
+        text: err?.response?.data?.message || err.message || 'Auction reset failed'
+      });
+    } finally {
+      setResetExecuteBusy(false);
+    }
+  };
+
   const handleToggleSound = (explicitMuted?: boolean) => {
     const nextMuted = typeof explicitMuted === 'boolean' ? explicitMuted : !isSoundMuted;
     setIsSoundMuted(nextMuted);
@@ -793,10 +869,13 @@ export default function AuctioneerConsolePage() {
     }
   };
 
-  // Keyboard Shortcuts listener (1-4 teams, Space pause, S sold, U undo, N next)
+  // Men team selection: 1-9 map to the first nine eligible teams and 0 to team ten.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable)) return;
+      if (showUndoModal || showSettingsModal || viewSquadTeam || showPlayersModal || showMobileRemote) return;
+      if (e.repeat) return;
 
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
@@ -833,17 +912,23 @@ export default function AuctioneerConsolePage() {
       } else if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         handleNextPlayer();
-      } else if (['1', '2', '3', '4', '5', '6', '7', '8'].includes(e.key)) {
-        const index = parseInt(e.key, 10) - 1;
-        if (snapshot?.teams[index]) {
-          setSelectedTeamId(snapshot.teams[index].teamId);
+      } else if ((e.key === 'p' || e.key === 'P') && snapshot?.categoryLabel?.toLowerCase() === 'men') {
+        const lot = snapshot?.currentLot;
+        const bidOpen = snapshot?.status === AuctionStatus.LIVE && !snapshot?.isPaused && !!lot && !isSubmitting;
+        if (bidOpen && selectedTeamId) {
+          e.preventDefault();
+          void handleRegisterPaddleBid(selectedTeamId, Math.max(Number(snapshot?.nextBidAmount || 0), Number(lot?.currentBid || lot?.basePrice || 0) + activeBidIncrement));
         }
+      } else if (/^[0-9]$/.test(e.key) && snapshot?.categoryLabel?.toLowerCase() === 'men') {
+        const index = e.key === '0' ? 9 : Number(e.key) - 1;
+        const team = snapshot?.teams[index];
+        if (team) setSelectedTeamId(team.teamId);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [snapshot, selectedTeamId, showSoldConfirmModal, showUnsoldConfirmModal, isSubmittingSold, isSubmittingUnsold]);
+  }, [snapshot, selectedTeamId, showSoldConfirmModal, showUnsoldConfirmModal, isSubmittingSold, isSubmittingUnsold, isSubmitting, showUndoModal, showSettingsModal, viewSquadTeam, showPlayersModal, showMobileRemote, activeBidIncrement]);
 
   const currentLot = snapshot?.currentLot;
   const player = currentLot?.player;
@@ -1024,11 +1109,16 @@ export default function AuctioneerConsolePage() {
         if (playerCategoryFilter !== 'ALL' && p.playerCategory !== playerCategoryFilter) return false;
         // Status filter
         const isSold = p.purchases && p.purchases.length > 0;
+        const lotStatus = p.lots?.[0]?.status;
+        const isUnsold = !isSold && (lotStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
+        const isMarquee = Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase() === 'marquee');
         const isActive = p.isActive !== false;
         if (playerStatusFilter === 'INACTIVE') return !isActive;
         if (!isActive) return false;
-        if (playerStatusFilter === 'AVAILABLE' && isSold) return false;
+        if (playerStatusFilter === 'AVAILABLE' && (isSold || isUnsold)) return false;
         if (playerStatusFilter === 'SOLD' && !isSold) return false;
+        if (playerStatusFilter === 'UNSOLD' && !isUnsold) return false;
+        if (playerStatusFilter === 'MARQUEE' && !isMarquee) return false;
         return true;
       })
       .sort((a, b) => {
@@ -1050,6 +1140,25 @@ export default function AuctioneerConsolePage() {
 
   const soldCount = snapshot?.recentSoldLots?.length || 0;
   const remainingLotsCount = snapshot?.nextLots?.length || 0;
+  const unsoldCount = useMemo(
+    () =>
+      allPlayersList.filter(
+        (p) =>
+          p.isActive !== false &&
+          !(p.purchases && p.purchases.length > 0) &&
+          (p.lots?.[0]?.status === 'UNSOLD' || p.allocationStatus === 'UNSOLD')
+      ).length,
+    [allPlayersList]
+  );
+  const marqueeCount = useMemo(
+    () =>
+      allPlayersList.filter(
+        (p) =>
+          p.isActive !== false &&
+          (Boolean(p.isMarquee) || String(p.playerCategory || '').toLowerCase() === 'marquee')
+      ).length,
+    [allPlayersList]
+  );
 
   return (
     <div className={`min-h-screen royal-stage-bg text-royal-softCream flex flex-col justify-between select-none overflow-x-hidden relative font-sans ${activeTab === 'LIVE' ? 'pb-40 lg:pb-8' : 'pb-8'}`}>
@@ -1233,18 +1342,6 @@ export default function AuctioneerConsolePage() {
             </button>
 
             <button
-              onClick={() => setActiveTab('OVERVIEW')}
-              className={`px-2.5 xl:px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wide flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                activeTab === 'OVERVIEW'
-                  ? 'bg-gradient-to-b from-royal-emerald to-royal-forest text-royal-softCream border border-royal-gold shadow-sm'
-                  : 'text-royal-brown hover:text-royal-maroon hover:bg-white/60'
-              }`}
-            >
-              <BarChart3 className={`w-3.5 h-3.5 ${activeTab === 'OVERVIEW' ? 'text-royal-antique' : 'text-royal-brown'}`} />
-              <span>OVERVIEW</span>
-            </button>
-
-            <button
               onClick={() => setActiveTab('PLAYERS')}
               className={`px-2.5 xl:px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wide flex items-center gap-1.5 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === 'PLAYERS'
@@ -1369,7 +1466,8 @@ export default function AuctioneerConsolePage() {
               <span className="text-[11px] font-black uppercase tracking-wider text-admin-muted">
                 TEAM :
               </span>
-              {teams.slice(0, 4).map((t, idx) => {
+              {(snapshot?.categoryLabel?.toLowerCase() === 'men' ? teams.slice(0, 10) : teams.slice(0, 4)).map((t, idx) => {
+                const keyLabel = snapshot?.categoryLabel?.toLowerCase() === 'men' && idx === 9 ? '0' : String(idx + 1);
                 const isSelected = selectedTeamId === t.teamId;
                 return (
                   <button
@@ -1380,9 +1478,9 @@ export default function AuctioneerConsolePage() {
                         ? 'btn-royal-crimson scale-105'
                         : 'bg-royal-softCream text-royal-brown border border-royal-borderGold/70 hover:border-royal-red hover:bg-white'
                     }`}
-                    title={`Select ${t.name} (Key: ${idx + 1})`}
+                    title={`Select ${t.name}${snapshot?.categoryLabel?.toLowerCase() === 'men' ? ` (Key: ${keyLabel})` : ''}`}
                   >
-                    {idx + 1}
+                    {keyLabel}
                   </button>
                 );
               })}
@@ -1921,15 +2019,17 @@ export default function AuctioneerConsolePage() {
                     >
                       Min (₹{snapshot.nextBidAmount.toLocaleString()})
                     </button>
-                    {[1000, 2000, 5000].map((jump) => {
-                      const base = currentLot.currentBid > 0 ? currentLot.currentBid : currentLot.basePrice;
-                      const jumpTotal = Math.max(snapshot.nextBidAmount, base + jump);
-                      const isActiveJump = customBidAmount === jumpTotal;
+                    {[1000, 2000, 4000].map((jump) => {
+                      const isActiveJump = activeBidIncrement === jump;
                       return (
                         <button
                           key={jump}
                           type="button"
-                          onClick={() => setCustomBidAmount(jumpTotal)}
+                          onClick={() => {
+                            setActiveBidIncrement(jump);
+                            const base = currentLot.currentBid > 0 ? currentLot.currentBid : currentLot.basePrice;
+                            setCustomBidAmount(Math.max(snapshot.nextBidAmount, base + jump));
+                          }}
                           className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] ${
                             isActiveJump
                               ? 'bg-[#8D1619] text-[#FFF7E6] border-[#F0C56C]/60'
@@ -2070,7 +2170,7 @@ export default function AuctioneerConsolePage() {
                     </span>
                   </div>
                   <span className="text-[10px] text-admin-muted font-bold">
-                    Press 1-4 to select
+                    {snapshot?.categoryLabel?.toLowerCase() === 'men' ? 'Keys 1-9, 0 select teams · P bids +₹2,000' : 'Select a franchise'}
                   </span>
                 </div>
 
@@ -2098,7 +2198,7 @@ export default function AuctioneerConsolePage() {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-xs font-mono font-bold text-admin-muted w-4 shrink-0">
-                              [{idx + 1}]
+                              [{snapshot?.categoryLabel?.toLowerCase() === 'men' && idx === 9 ? '0' : idx + 1}]
                             </span>
 
                             <TeamShield
@@ -2260,222 +2360,6 @@ export default function AuctioneerConsolePage() {
           </div>
         </section>
         </>
-        )}
-
-        {/* ======================================================== */}
-        {/* TAB 2: OVERVIEW DASHBOARD                               */}
-        {/* ======================================================== */}
-        {activeTab === 'OVERVIEW' && (
-          <div className="space-y-5 animate-fade-in my-3">
-            {/* 4 Metric Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="parchment-surface rounded-2xl p-4 shadow-xl border-2 border-[#B77B28]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F]">AUCTION STATUS</span>
-                  <div className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${snapshot?.isPaused ? 'bg-[#D99A27]/20 text-[#8F5312] border-[#B77B28]/50' : 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/50'}`}>
-                    {snapshot?.isPaused ? 'PAUSED' : 'LIVE'}
-                  </div>
-                </div>
-                <div className="text-2xl sm:text-3xl font-black text-[#452016] mt-1 font-display">
-                  {snapshot?.status || 'LIVE'}
-                </div>
-                <p className="text-[11px] text-[#6E3B1F] mt-1">
-                  Mode: <strong className="text-[#8D1619]">{snapshot?.mode || 'HYBRID'}</strong> • {snapshot?.currency || 'INR (₹)'}
-                </p>
-              </div>
-
-              <div className="parchment-surface rounded-2xl p-4 shadow-xl border-2 border-[#B77B28]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F]">CRICKETERS IN POOL</span>
-                  <User className="w-4 h-4 text-[#B51E22]" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-black text-[#452016] mt-1 tabular-nums font-display">
-                  {allPlayersList.length}
-                </div>
-                <div className="flex items-center gap-3 text-[11px] text-[#6E3B1F] mt-1">
-                  <span>Sold: <strong className="text-[#075C4C]">{soldCount}</strong></span>
-                  <span>•</span>
-                  <span>In Queue: <strong className="text-[#8D1619]">{remainingLotsCount}</strong></span>
-                </div>
-              </div>
-
-              <div className="parchment-surface rounded-2xl p-4 shadow-xl border-2 border-[#B77B28]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F]">TOTAL AUCTION EXPENDITURE</span>
-                  <Trophy className="w-4 h-4 text-[#B77B28]" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-black text-[#075C4C] mt-1 tabular-nums font-display">
-                  ₹{totalSpending.toLocaleString()}
-                </div>
-                <p className="text-[11px] text-[#6E3B1F] mt-1">
-                  Across {soldCount} completed hammer drop transactions
-                </p>
-              </div>
-
-              <div className="parchment-surface rounded-2xl p-4 shadow-xl border-2 border-[#B77B28]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F]">FRANCHISE PURSE REMAINING</span>
-                  <Wallet className="w-4 h-4 text-[#075C4C]" />
-                </div>
-                <div className="text-2xl sm:text-3xl font-black text-[#452016] mt-1 tabular-nums font-display">
-                  ₹{totalPurseRemaining.toLocaleString()}
-                </div>
-                <p className="text-[11px] text-[#6E3B1F] mt-1">
-                  Total available across {teams.length} franchise squads
-                </p>
-              </div>
-            </div>
-
-            {/* Split Row: Current Podium Lot + Recent Purchases */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Left (5 cols): Active Live Lot */}
-              <div className="lg:col-span-5 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/30">
-                    <span className="text-xs font-black uppercase tracking-wider text-[#452016] flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#B51E22] animate-pulse" />
-                      <span>CRICKETER ON THE PODIUM</span>
-                    </span>
-                    <button
-                      onClick={() => setActiveTab('LIVE')}
-                      className="px-3 py-1 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider rounded-lg transition-all hover:brightness-110 cursor-pointer shadow"
-                    >
-                      Open Live Arena &gt;&gt;
-                    </button>
-                  </div>
-
-                  {currentLot && player ? (
-                    <div className="my-4 space-y-4">
-                      <div className="flex items-center gap-4">
-                        <div className="w-20 h-24 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#3B090D] to-[#650F13] border-2 border-[#B77B28] shrink-0">
-                          {player.photoUrl ? (
-                            <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-3xl font-black text-[#F0C56C]">
-                              {player.fullName.charAt(0)}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="inline-block px-2.5 py-0.5 bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/40 text-[9px] font-black uppercase rounded-full">
-                            {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
-                          </div>
-                          <h3 className="text-xl sm:text-2xl font-black text-[#452016] mt-1 leading-tight uppercase font-display">
-                            {player.fullName}
-                          </h3>
-                          <p className="text-xs text-[#075C4C] font-black uppercase mt-0.5">
-                            {player.role.replace(/_/g, ' ')}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/50 flex items-center justify-between shadow-inner">
-                        <div>
-                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">CURRENT BID</span>
-                          <span className="text-2xl font-black text-[#452016] tabular-nums">
-                            ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
-                          </span>
-                        </div>
-                        {currentLot.highestBidderTeamName ? (
-                          <div className="text-right">
-                            <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">HELD BY</span>
-                            <span className="text-sm font-black text-[#075C4C]">
-                              {currentLot.highestBidderTeamName}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-[#8F5312] italic">Awaiting Opening Bid</span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="py-12 text-center text-[#6E3B1F]">
-                      <Gavel className="w-12 h-12 mx-auto text-[#B77B28] mb-2 opacity-70" />
-                      <p className="font-bold text-sm text-[#452016]">No active cricketer on stage</p>
-                      <button
-                        onClick={handleNextPlayer}
-                        className="mt-3 px-4 py-1.5 bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 text-[#FFF7E6] text-xs font-black uppercase rounded-xl shadow cursor-pointer"
-                      >
-                        Call Next Player
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-[#B77B28]/30 flex items-center justify-between text-xs font-bold text-[#6E3B1F]">
-                  <span>Tournament: {snapshot?.tournamentName || 'Tournament Auction'}</span>
-                  <span className="font-mono text-[#8D1619]">v5.2</span>
-                </div>
-              </div>
-
-              {/* Right (7 cols): Recent Purchases Stream */}
-              <div className="lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/30">
-                    <span className="text-xs font-black uppercase tracking-wider text-[#452016] flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#B77B28]" />
-                      <span>RECENT ACQUISITION FEED ({soldCount})</span>
-                    </span>
-                    <button
-                      onClick={() => setActiveTab('POSTERS')}
-                      className="text-[10px] text-[#8D1619] hover:text-[#452016] font-black uppercase tracking-wider cursor-pointer"
-                    >
-                      View All Posters &gt;&gt;
-                    </button>
-                  </div>
-
-                  <div className="space-y-2.5 my-3 max-h-[380px] overflow-y-auto pr-1">
-                    {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
-                      snapshot.recentSoldLots.map((s, idx) => {
-                        const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
-                        return (
-                          <div
-                            key={s.lotId || idx}
-                            className="p-3 bg-[#FFFDF7] border border-[#B77B28]/45 rounded-2xl flex items-center justify-between gap-3 hover:border-[#8D1619] transition-colors shadow-xs"
-                          >
-                            <div className="flex items-center gap-3">
-                              <TeamShield
-                                abbreviation={tMatch?.abbreviation || 'WIN'}
-                                name={s.teamName}
-                                color={tMatch?.color}
-                                size="sm"
-                                className="shrink-0"
-                              />
-                              <div>
-                                <h4 className="font-black text-sm text-[#452016] uppercase">{s.playerName}</h4>
-                                <p className="text-[10px] text-[#6E3B1F] font-medium">
-                                  {String(s.playerRole).replace(/_/g, ' ')} • Acquired by <strong className="text-[#452016]">{s.teamName}</strong>
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">HAMMER PRICE</span>
-                              <span className="text-base font-black text-[#075C4C] tabular-nums">
-                                ₹{Number(s.soldPrice).toLocaleString()}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="py-12 text-center text-[#6E3B1F] italic text-xs">
-                        No players sold yet in this session.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-[#B77B28]/30 flex items-center justify-between text-xs text-[#6E3B1F]">
-                  <span>Transactions recorded in immutable audit ledger</span>
-                  <button onClick={() => setActiveTab('HISTORY')} className="text-[#8D1619] hover:text-[#452016] font-bold cursor-pointer">
-                    View Full Audit Trail
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
         )}
 
         {/* ======================================================== */}
@@ -2703,6 +2587,24 @@ export default function AuctioneerConsolePage() {
                 >
                   Sold ({soldCount})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('UNSOLD')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'UNSOLD' ? 'bg-amber-600 text-[#FFF7E6] shadow-xs' : 'text-[#6E3B1F] hover:text-[#452016]'
+                  }`}
+                >
+                  Unsold ({unsoldCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('MARQUEE')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'MARQUEE' ? 'bg-[#D99A27] text-[#3B090D] shadow-xs' : 'text-[#6E3B1F] hover:text-[#452016]'
+                  }`}
+                >
+                  Marquee ({marqueeCount})
+                </button>
                 {consoleInactiveCount > 0 && (
                   <button
                     type="button"
@@ -2715,6 +2617,29 @@ export default function AuctioneerConsolePage() {
                   </button>
                 )}
               </div>
+
+              {unsoldCount > 0 && (
+                <button
+                  type="button"
+                  disabled={!snapshot?.canStartUnsoldRound || startingUnsoldRound}
+                  onClick={handleStartUnsoldRound}
+                  title={
+                    snapshot?.canStartUnsoldRound
+                      ? 'Re-queue all unsold players for the controlled Unsold Round'
+                      : `Complete remaining ${snapshot?.queuedCount || 0} queued players first before starting Unsold Round`
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-[#FFF7E6] border border-[#F0C56C]/60 font-black text-xs uppercase tracking-wider shadow-md cursor-pointer transition-all"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    {startingUnsoldRound
+                      ? 'Starting Unsold Round...'
+                      : snapshot?.canStartUnsoldRound
+                      ? `Start Unsold Round (${snapshot?.unsoldCount ?? unsoldCount})`
+                      : `Unsold Waiting (${snapshot?.queuedCount ?? 0} Left)`}
+                  </span>
+                </button>
+              )}
 
               <select
                 value={playerSortBy}
@@ -2814,6 +2739,11 @@ export default function AuctioneerConsolePage() {
                               ₹{Number(purchase.purchasePrice).toLocaleString()}
                             </span>
                           </div>
+                        ) : p.lots?.[0]?.status === 'UNSOLD' || p.allocationStatus === 'UNSOLD' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-amber-100 text-amber-950 border border-amber-500">
+                            <XCircle className="w-3 h-3 text-amber-700" />
+                            <span>UNSOLD</span>
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-[#FFFDF7] text-[#8D1619] border border-[#B77B28]">
                             <Layers className="w-3 h-3 text-[#B77B28]" />
@@ -3465,6 +3395,113 @@ export default function AuctioneerConsolePage() {
                     })}
                   </div>
                 </div>
+
+                {/* Danger Zone: Secure Entire Auction Reset */}
+                <div className="p-5 bg-[#FFF5F5] rounded-2xl border-2 border-[#B51E22]/60 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-black uppercase tracking-wider text-[#8D1619] block">
+                        DANGER ZONE • RESET ENTIRE AUCTION
+                      </span>
+                      <p className="text-xs text-[#6E3B1F] mt-0.5">
+                        Reconciles active purchases via ledger reversals, restores franchise purses, and resets lots &amp; bids while preserving players, franchises, owners, and approved marquee definitions.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={resetPreviewBusy || !snapshot?.tournamentId}
+                      onClick={handlePreviewAuctionReset}
+                      className="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-[#8D1619] hover:bg-[#B51E22] text-[#FFF7E6] border border-[#F0C56C]/50 cursor-pointer disabled:opacity-50"
+                    >
+                      {resetPreviewBusy ? 'Generating Preview...' : 'Dry-Run Reset Preview'}
+                    </button>
+                  </div>
+
+                  {resetNotice && (
+                    <div
+                      className={`p-3 rounded-xl border text-xs font-bold ${
+                        resetNotice.type === 'success'
+                          ? 'bg-[#075C4C]/12 border-[#075C4C]/40 text-[#075C4C]'
+                          : 'bg-[#B51E22]/12 border-[#B51E22]/40 text-[#8D1619]'
+                      }`}
+                    >
+                      {resetNotice.text}
+                    </div>
+                  )}
+
+                  {resetPreviewData && (
+                    <div className="p-4 rounded-xl bg-white border border-[#B51E22]/40 space-y-3 text-xs text-[#452016]">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div className="p-2.5 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/40">
+                          <span className="text-[10px] uppercase font-bold text-[#6E3B1F] block">Purchases Reversed</span>
+                          <strong className="text-sm font-black text-[#8D1619] tabular-nums">
+                            {resetPreviewData.counts?.activePurchasesToReverse ?? 0}
+                          </strong>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/40">
+                          <span className="text-[10px] uppercase font-bold text-[#6E3B1F] block">Refund Restored</span>
+                          <strong className="text-sm font-black text-[#075C4C] tabular-nums">
+                            ₹{Number(resetPreviewData.counts?.totalRefundAmount || 0).toLocaleString()}
+                          </strong>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/40">
+                          <span className="text-[10px] uppercase font-bold text-[#6E3B1F] block">Bids Reversed</span>
+                          <strong className="text-sm font-black text-[#452016] tabular-nums">
+                            {resetPreviewData.counts?.activeBidsToReverse ?? 0}
+                          </strong>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#FFF7E6] border border-[#B77B28]/40">
+                          <span className="text-[10px] uppercase font-bold text-[#6E3B1F] block">Franchises Intact</span>
+                          <strong className="text-sm font-black text-[#075C4C] tabular-nums">
+                            {resetPreviewData.counts?.franchisesPreserved ?? 0}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <input
+                          type="password"
+                          value={resetPassword}
+                          onChange={(e) => setResetPassword(e.target.value)}
+                          placeholder="Server reset authorization password"
+                          className="px-3 py-2 rounded-xl border border-[#B77B28]/60 bg-[#FFFDF7] text-xs font-semibold text-[#452016]"
+                        />
+                        <input
+                          type="text"
+                          value={resetReason}
+                          onChange={(e) => setResetReason(e.target.value)}
+                          placeholder="Audit reason (min 5 chars)"
+                          className="px-3 py-2 rounded-xl border border-[#B77B28]/60 bg-[#FFFDF7] text-xs font-semibold text-[#452016]"
+                        />
+                        <input
+                          type="text"
+                          value={resetConfirmText}
+                          onChange={(e) => setResetConfirmText(e.target.value)}
+                          placeholder='Type "RESET AUCTION" to confirm'
+                          className="px-3 py-2 rounded-xl border border-[#B51E22]/60 bg-[#FFFDF7] text-xs font-black uppercase text-[#8D1619]"
+                        />
+                      </div>
+
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setResetPreviewData(null)}
+                          className="px-3 py-1.5 rounded-xl border border-[#B77B28]/50 text-xs font-bold text-[#6E3B1F] cursor-pointer"
+                        >
+                          Cancel Preview
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resetExecuteBusy || !resetPassword || resetReason.trim().length < 5}
+                          onClick={handleExecuteAuctionReset}
+                          className="px-4 py-1.5 rounded-xl bg-[#B51E22] hover:bg-[#8D1619] disabled:opacity-45 text-[#FFF7E6] text-xs font-black uppercase tracking-wider cursor-pointer"
+                        >
+                          {resetExecuteBusy ? 'Resetting Auction...' : 'Execute Verified Reset'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -3813,6 +3850,24 @@ export default function AuctioneerConsolePage() {
                   }`}
                 >
                   Sold
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('UNSOLD')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'UNSOLD' ? 'bg-amber-600 text-[#FFF7E6] shadow-xs' : 'text-[#E8C58E] hover:text-white'
+                  }`}
+                >
+                  Unsold ({unsoldCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlayerStatusFilter('MARQUEE')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'MARQUEE' ? 'bg-[#D99A27] text-[#3B090D] shadow-xs' : 'text-[#E8C58E] hover:text-white'
+                  }`}
+                >
+                  Marquee ({marqueeCount})
                 </button>
               </div>
 

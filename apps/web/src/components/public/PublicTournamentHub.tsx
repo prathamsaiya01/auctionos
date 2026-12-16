@@ -4,15 +4,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { getSocket } from '@/lib/socket';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { TeamShield } from '@/components/ui/TeamShield';
-import { SoldPosterData } from '@/components/ui/SoldPoster';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
-import { PublicBudgetComparison } from '@/components/public/PublicBudgetComparison';
-import { PublicAuctionResults } from '@/components/public/PublicAuctionResults';
-import { PublicPosterPreviewModal } from '@/components/public/PublicPosterPreviewModal';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
@@ -22,19 +20,20 @@ import {
   loadStoredGuestSession,
   ensureGuestSessionForTournament
 } from '@/components/chat/GuestJoinModal';
-import { formatPlayerNumber, formatSeasonLabel } from '@auctionos/shared';
 import {
-  PlayerShowcaseModal,
-  getVisiblePlayerStats
-} from '@/components/players/PlayerShowcaseModal';
+  SOCKET_EVENTS,
+  UnifiedAuctionLifecyclePhase,
+  formatPlayerNumber,
+  formatSeasonLabel,
+  formatAuctionDateIst,
+  resolveUnifiedLifecyclePhase
+} from '@auctionos/shared';
 import { MarqueeSpectatorArena } from '@/components/marquee/MarqueeSpectatorArena';
 import {
   Trophy,
   Tv,
   Gavel,
-  Search,
   Download,
-  Eye,
   Radio,
   ArrowLeft,
   Lock,
@@ -52,21 +51,36 @@ interface PublicTournamentHubProps {
   tournamentId: string;
 }
 
+function resolveLifecycleLabel(phase: UnifiedAuctionLifecyclePhase): string {
+  switch (phase) {
+    case 'MARQUEE_SETUP':
+      return 'MARQUEE SETUP';
+    case 'MARQUEE_IN_PROGRESS':
+      return 'MARQUEE DRAFT LIVE';
+    case 'MARQUEE_REVEALED':
+      return 'MARQUEE REVEALED';
+    case 'LIVE_AUCTION':
+      return 'LIVE NOW';
+    case 'AUCTION_PAUSED':
+      return 'PAUSED';
+    case 'AUCTION_COMPLETED':
+      return 'COMPLETED';
+    default:
+      return 'UPCOMING';
+  }
+}
+
 export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) {
   const queryClient = useQueryClient();
   const token = useAuthStore((s) => s.token);
-  const { snapshot: socketSnapshot, connectionState, initSocket } = useAuctionStore();
+  const { snapshot: socketSnapshot, connectionState, initSocket, setSnapshot } = useAuctionStore();
 
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [roleFilter, setRoleFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedTeamForModal, setSelectedTeamForModal] = useState<any | null>(null);
-  const [selectedPosterData, setSelectedPosterData] = useState<SoldPosterData | null>(null);
-  const [selectedPlayerProfile, setSelectedPlayerProfile] = useState<any | null>(null);
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
   const [countdown, setCountdown] = useState<number>(15);
+  const [socketLifecyclePhase, setSocketLifecyclePhase] =
+    useState<UnifiedAuctionLifecyclePhase | null>(null);
 
   const { data: tournament, error: tournamentError, isLoading } = useQuery({
     queryKey: ['public-tournament-detail', tournamentId],
@@ -75,11 +89,30 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
       return res.data;
     },
     enabled: !!tournamentId,
-    retry: false
+    retry: false,
+    refetchInterval: 15000
   });
 
   const resolvedId = tournament?.id;
   const auctionId = tournament?.auctions?.[0]?.id;
+
+  const { data: lifecycleData } = useQuery({
+    queryKey: ['public-tournament-lifecycle', tournamentId],
+    queryFn: async () => {
+      const res: any = await api.get(`/public/tournaments/${tournamentId}/lifecycle`);
+      return res.data;
+    },
+    enabled: !!tournamentId,
+    staleTime: 0,
+    refetchInterval: 10000
+  });
+
+  // Clear temporary Socket lifecycle override whenever authoritative persisted HTTP state updates
+  useEffect(() => {
+    if (lifecycleData?.lifecyclePhase) {
+      setSocketLifecyclePhase(null);
+    }
+  }, [lifecycleData?.lifecyclePhase, lifecycleData?.marqueeStatus, lifecycleData?.auctionStatus]);
 
   useEffect(() => {
     if (auctionId) initSocket(auctionId, token || undefined);
@@ -106,8 +139,58 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   useEffect(() => {
     if (!socketSnapshot?.version || !resolvedId) return;
     queryClient.invalidateQueries({ queryKey: ['public-teams', resolvedId] });
-    queryClient.invalidateQueries({ queryKey: ['public-players', resolvedId] });
-  }, [socketSnapshot?.version, resolvedId, queryClient]);
+    queryClient.invalidateQueries({ queryKey: ['public-tournament-lifecycle', tournamentId] });
+  }, [socketSnapshot?.version, resolvedId, tournamentId, queryClient]);
+
+  // Listen cleanly to authoritative lifecycle transition & auction reset events
+  useEffect(() => {
+    if (!resolvedId) return;
+    const socket = getSocket(token || undefined);
+
+    const refreshAllSpectatorState = () => {
+      queryClient.invalidateQueries({ queryKey: ['public-tournament-lifecycle', tournamentId] });
+      queryClient.invalidateQueries({ queryKey: ['public-tournament-detail', tournamentId] });
+      queryClient.invalidateQueries({ queryKey: ['public-teams', resolvedId] });
+      if (auctionId) {
+        queryClient.invalidateQueries({ queryKey: ['public-auction-snapshot', auctionId] });
+      }
+      queryClient.invalidateQueries({ queryKey: ['marquee-spectator-availability'] });
+      queryClient.invalidateQueries({ queryKey: ['marquee-spectator-state'] });
+    };
+
+    const handleLifecycleChanged = (payload: any) => {
+      if (!payload || (payload.tournamentId && payload.tournamentId !== resolvedId)) return;
+      if (payload.lifecyclePhase) {
+        setSocketLifecyclePhase(payload.lifecyclePhase);
+      }
+      refreshAllSpectatorState();
+    };
+
+    const handleAuctionReset = (payload: any) => {
+      if (!payload || (payload.tournamentId && payload.tournamentId !== resolvedId)) return;
+      if (payload.lifecyclePhase) {
+        setSocketLifecyclePhase(payload.lifecyclePhase);
+      } else {
+        setSocketLifecyclePhase('MARQUEE_SETUP');
+      }
+      setSnapshot(null as any);
+      refreshAllSpectatorState();
+    };
+
+    const handleReconnect = () => {
+      refreshAllSpectatorState();
+    };
+
+    socket.on(SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED, handleLifecycleChanged);
+    socket.on(SOCKET_EVENTS.AUCTION_RESET, handleAuctionReset);
+    socket.on('connect', handleReconnect);
+
+    return () => {
+      socket.off(SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED, handleLifecycleChanged);
+      socket.off(SOCKET_EVENTS.AUCTION_RESET, handleAuctionReset);
+      socket.off('connect', handleReconnect);
+    };
+  }, [resolvedId, tournamentId, auctionId, token, queryClient, setSnapshot]);
 
   const { data: teams = [] } = useQuery({
     queryKey: ['public-teams', resolvedId],
@@ -119,25 +202,6 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
     refetchInterval: 15000
   });
 
-  const { data: players = [] } = useQuery({
-    queryKey: ['public-players', resolvedId],
-    queryFn: async () => {
-      const res: any = await api.get(`/players/tournament/${resolvedId}/public`);
-      return res.data || [];
-    },
-    enabled: !!resolvedId,
-    refetchInterval: 15000
-  });
-
-  const { data: customFields = [] } = useQuery({
-    queryKey: ['public-custom-fields', resolvedId],
-    queryFn: async () => {
-      const res: any = await api.get(`/tournaments/public/${resolvedId}/custom-fields`);
-      return res.data || [];
-    },
-    enabled: !!resolvedId
-  });
-
   const { data: publicSnapshotData } = useQuery({
     queryKey: ['public-auction-snapshot', auctionId],
     queryFn: async () => {
@@ -145,71 +209,17 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
       return res.data;
     },
     enabled: !!auctionId,
-    refetchInterval: 15000
+    refetchInterval: 10000
   });
 
   const snapshot = socketSnapshot || publicSnapshotData;
-  const showcaseConfig = tournament?.settings?.showcaseConfigJson || null;
 
-  const categories: string[] = useMemo(() => {
-    const cfg = tournament?.settings?.categoriesConfigJson;
-    if (Array.isArray(cfg) && cfg.length > 0) {
-      return cfg.filter((c: any) => c.enabled !== false).map((c: any) => c.label);
-    }
-    const found = new Set<string>();
-    players.forEach((p: any) => {
-      if (p.playerCategory) found.add(p.playerCategory);
-    });
-    return Array.from(found);
-  }, [tournament, players]);
-
-  const filteredPlayers = useMemo(() => {
-    return players.filter((p: any) => {
-      if (categoryFilter !== 'ALL' && String(p.playerCategory || '').toLowerCase() !== categoryFilter.toLowerCase()) {
-        return false;
-      }
-      if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
-      if (statusFilter !== 'ALL' && p.auctionStatus !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const numLabel = p.playerNumber ? formatPlayerNumber(p.playerNumber).toLowerCase() : '';
-        const matchesNum =
-          numLabel.includes(q) ||
-          (p.playerNumber ? String(p.playerNumber).includes(q.replace(/^#/, '')) : false);
-        if (
-          !String(p.fullName || '').toLowerCase().includes(q) &&
-          !String(p.city || '').toLowerCase().includes(q) &&
-          !matchesNum
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [players, categoryFilter, roleFilter, statusFilter, searchQuery]);
-
-  const soldRecords = useMemo(() => {
-    const items: SoldPosterData[] = [];
-    teams.forEach((team: any) => {
-      (team.purchases || []).forEach((pur: any) => {
-        if (!pur.player) return;
-        items.push({
-          purchaseId: pur.id,
-          playerName: pur.player.fullName,
-          playerRole: pur.player.role,
-          playerPhotoUrl: pur.player.photoUrl,
-          playerCategory: pur.player.playerCategory,
-          winningTeamName: team.name,
-          winningTeamAbbr: team.abbreviation,
-          winningTeamColor: team.color,
-          finalPrice: Number(pur.purchasePrice),
-          lotNumber: pur.lotId?.slice(-4) || '',
-          tournamentName: tournament?.name || 'AuctionOS'
-        });
-      });
-    });
-    return items;
-  }, [teams, tournament]);
+  const soldCountTotal = useMemo(() => {
+    return teams.reduce(
+      (sum: number, t: any) => sum + Number(t.squadCount ?? t.purchases?.length ?? 0),
+      0
+    );
+  }, [teams]);
 
   useEffect(() => {
     const defaultDuration = snapshot?.countdownSeconds || 15;
@@ -232,7 +242,14 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
     tick();
     const tmr = setInterval(tick, 250);
     return () => clearInterval(tmr);
-  }, [snapshot?.status, snapshot?.isPaused, snapshot?.countdownSeconds, snapshot?.countdownEndsAt, snapshot?.countdownRemainingSeconds, snapshot?.currentLot?.lotId]);
+  }, [
+    snapshot?.status,
+    snapshot?.isPaused,
+    snapshot?.countdownSeconds,
+    snapshot?.countdownEndsAt,
+    snapshot?.countdownRemainingSeconds,
+    snapshot?.currentLot?.lotId
+  ]);
 
   if (isLoading) {
     return (
@@ -248,16 +265,24 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         <div className="w-16 h-16 rounded-2xl bg-[#3B090D] border-2 border-[#D99A27] flex items-center justify-center">
           <Lock className="w-8 h-8 text-[#F0C56C]" />
         </div>
-        <h1 className="text-2xl font-black font-display uppercase text-[#F0C56C]">Private or Unavailable Tournament</h1>
+        <h1 className="text-2xl font-black font-display uppercase text-[#F0C56C]">
+          Private or Unavailable Tournament
+        </h1>
         <p className="text-sm text-[#F4D79D] max-w-md">
           This tournament is private, still in draft setup, or requires an authorized account. Browse public tournaments or sign in.
         </p>
         <div className="flex gap-3">
-          <Link href="/leagues" className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 text-xs font-black text-[#FFF7E6]">
+          <Link
+            href="/leagues"
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] border border-[#F0C56C]/60 hover:brightness-110 text-xs font-black text-[#FFF7E6]"
+          >
             Browse Public Directory
           </Link>
           {!token && (
-            <Link href="/owner/login" className="px-4 py-2.5 rounded-xl bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/45 text-xs font-black text-[#FFF7E6]">
+            <Link
+              href="/owner/login"
+              className="px-4 py-2.5 rounded-xl bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/45 text-xs font-black text-[#FFF7E6]"
+            >
               Sign In
             </Link>
           )}
@@ -270,26 +295,59 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   const parentSeries = tournament?.parentTournament;
   const siblingCategories: any[] = parentSeries?.childAuctions || [];
   const childAuctions: any[] = tournament?.childAuctions || [];
+  const lifecycleCategories: any[] = lifecycleData?.categories || [];
   const isSeriesLanding = Boolean(tournament?.isEventSeries && childAuctions.length > 0);
-  const effectiveStage = tournament?.lifecycleStage || tournament?.status || 'UPCOMING';
-  const scheduleBadge =
-    tournament?.scheduleStatus ||
-    (effectiveStage === 'LIVE'
-      ? 'LIVE NOW'
-      : effectiveStage === 'COMPLETED'
-      ? 'COMPLETED'
-      : 'UPCOMING');
+
+  const persistedPhase: UnifiedAuctionLifecyclePhase =
+    socketLifecyclePhase ||
+    snapshot?.lifecyclePhase ||
+    lifecycleData?.lifecyclePhase ||
+    tournament?.lifecyclePhase ||
+    resolveUnifiedLifecyclePhase({
+      tournamentStatus: tournament?.status,
+      auctionStatus: snapshot?.status || tournament?.auctions?.[0]?.status,
+      isAuctionPaused: snapshot?.isPaused ?? tournament?.auctions?.[0]?.isPaused,
+      marqueeStatus: lifecycleData?.marqueeStatus || tournament?.marqueeStatus
+    });
+
+  const isMarqueePhase =
+    persistedPhase === 'MARQUEE_SETUP' ||
+    persistedPhase === 'MARQUEE_IN_PROGRESS' ||
+    persistedPhase === 'MARQUEE_REVEALED';
+
+  const scheduleBadge = isSeriesLanding
+    ? tournament?.scheduleStatus || 'UPCOMING'
+    : resolveLifecycleLabel(persistedPhase);
+
+  const navTargetId = resolvedId || tournament.id;
+  const firstChildId = childAuctions[0]?.id;
+  const linkTargetId = isSeriesLanding ? firstChildId || navTargetId : navTargetId;
 
   const displayTeamsCount = isSeriesLanding
     ? childAuctions.reduce((acc, c) => acc + (c._count?.teams || 0), 0)
     : teams.length;
   const displayPlayersCount = isSeriesLanding
     ? childAuctions.reduce((acc, c) => acc + (c._count?.players || 0), 0)
-    : players.length;
+    : tournament?._count?.players ?? 0;
+
+  // On Series Landing, preview marquee cards only when the featured category is in a MARQUEE_* phase
+  const firstCategoryLifecycle =
+    lifecycleCategories[0]?.lifecyclePhase || childAuctions[0]?.lifecyclePhase;
+  const showSeriesMarqueePreview =
+    isSeriesLanding &&
+    (!firstCategoryLifecycle ||
+      firstCategoryLifecycle === 'MARQUEE_SETUP' ||
+      firstCategoryLifecycle === 'MARQUEE_IN_PROGRESS' ||
+      firstCategoryLifecycle === 'MARQUEE_REVEALED');
+
+  const leadingTeam =
+    activeLot?.highestBidderTeamId
+      ? teams.find((t: any) => t.id === activeLot.highestBidderTeamId)
+      : null;
 
   return (
-    <div className="min-h-screen royal-stage-bg text-[#FFF7E6]">
-      {/* Top Navbar */}
+    <div className="min-h-screen royal-stage-bg text-[#FFF7E6] overflow-x-hidden">
+      {/* Top Navbar with Direct Links to Separate Sold Posters & Complete Player Pool Pages */}
       <header className="sticky top-0 z-40 border-b border-[#B77B28]/45 bg-[#3B090D]/95 backdrop-blur-xl shadow-lg">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-[3.75rem] py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -297,18 +355,38 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
               <AuctionOSLogo variant="color" size="sm" />
             </Link>
             <span className="text-[#B77B28]/50 hidden sm:inline">|</span>
-            <Link href="/leagues" className="text-[11px] sm:text-xs font-bold text-[#F0C56C] hover:text-white flex items-center gap-1 shrink-0 whitespace-nowrap">
+            <Link
+              href="/leagues"
+              className="text-[11px] sm:text-xs font-bold text-[#F0C56C] hover:text-white flex items-center gap-1 shrink-0 whitespace-nowrap"
+            >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Explore Other Tournaments</span>
               <span className="sm:hidden">Directory</span>
             </Link>
           </div>
+
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+            <Link
+              href={`/leagues/${linkTargetId}/posters`}
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#560D12] hover:bg-[#650F13] border border-[#B77B28]/60 text-[#F0C56C] text-[11px] sm:text-xs font-black flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Sold Posters{soldCountTotal > 0 ? ` (${soldCountTotal})` : ''}</span>
+            </Link>
+
+            <Link
+              href={`/leagues/${linkTargetId}/players`}
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#560D12] hover:bg-[#650F13] border border-[#B77B28]/60 text-[#FFF7E6] text-[11px] sm:text-xs font-black flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Users className="w-3.5 h-3.5 text-[#F0C56C] shrink-0" />
+              <span>Complete Player Pool</span>
+            </Link>
+
             {resolvedId && !isSeriesLanding && (
               <button
                 type="button"
                 onClick={() => setShowGuestModal(true)}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#F0C56C] to-[#D99A27] hover:brightness-105 text-[#452016] border border-[#FFF7E6]/40 text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap cursor-pointer shadow"
+                className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#F0C56C] to-[#D99A27] hover:brightness-105 text-[#452016] border border-[#FFF7E6]/40 text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap cursor-pointer shadow"
               >
                 <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span className="max-w-[110px] sm:max-w-[160px] truncate">
@@ -316,18 +394,23 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                 </span>
               </button>
             )}
+
             {auctionId && !isSeriesLanding && (
               <Link
                 href={`/display/${auctionId}`}
                 target="_blank"
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#560D12] hover:bg-[#650F13] border border-[#B77B28]/50 text-[#FFF7E6] text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap"
+                className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#560D12] hover:bg-[#650F13] border border-[#B77B28]/50 text-[#FFF7E6] text-[11px] sm:text-xs font-black flex items-center gap-1 whitespace-nowrap"
               >
                 <Tv className="w-3.5 h-3.5 text-[#F0C56C] shrink-0" />
                 <span className="hidden sm:inline">4K Stream</span>
                 <span className="sm:hidden">TV</span>
               </Link>
             )}
-            <Link href="/owner/login" className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/45 text-[#FFF7E6] text-[11px] sm:text-xs font-black whitespace-nowrap">
+
+            <Link
+              href="/owner/login"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#075C4C] hover:bg-[#096E5B] border border-[#F0C56C]/45 text-[#FFF7E6] text-[11px] sm:text-xs font-black flex items-center whitespace-nowrap"
+            >
               Owner
             </Link>
           </div>
@@ -363,7 +446,9 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                       }`}
                     >
                       {isLive && (
-                        <span className={`w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-[#B51E22]' : 'bg-red-400'} animate-pulse`} />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${isCurrent ? 'bg-[#B51E22]' : 'bg-red-400'} animate-pulse`}
+                        />
                       )}
                       <span>{sib.categoryLabel || sib.name}</span>
                     </Link>
@@ -383,18 +468,27 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
         )}
       </header>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8 space-y-10 overflow-x-hidden">
-        {/* Hero with Tournament-Specific Identity */}
-        <section className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-4 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 sm:gap-8 overflow-hidden shadow-2xl">
-          <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-5 min-w-0 flex-1 w-full">
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#FFFDF7] border-2 border-[#B77B28] flex items-center justify-center shrink-0 overflow-hidden shadow">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
+        {/* Compact Tournament Identity Strip */}
+        <section className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 shadow-2xl">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 min-w-0 flex-1">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#FFFDF7] border-2 border-[#B77B28] flex items-center justify-center shrink-0 overflow-hidden shadow">
               {tournament.logoUrl ? (
-                <img src={tournament.logoUrl} alt={tournament.name} className="w-full h-full object-cover" />
+                <ResponsivePlayerImage
+                  src={tournament.logoUrl}
+                  alt={tournament.name}
+                  fallbackText={tournament.name}
+                  objectFit="cover"
+                  objectPosition="center"
+                  priority={true}
+                  className="w-full h-full bg-[#FFFDF7]"
+                />
               ) : (
-                <Trophy className="w-8 h-8 sm:w-9 sm:h-9 text-[#B51E22]" />
+                <Trophy className="w-7 h-7 sm:w-8 sm:h-8 text-[#B51E22]" />
               )}
             </div>
-            <div className="space-y-2 min-w-0 flex-1 w-full">
+
+            <div className="space-y-1.5 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {tournament.categoryLabel && (
                   <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase border border-[#8F5312]/40">
@@ -408,96 +502,112 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase inline-flex items-center gap-1 ${
                     scheduleBadge === 'LIVE NOW'
                       ? 'bg-[#B51E22] text-[#FFF7E6]'
-                      : scheduleBadge === 'STARTING SOON'
-                      ? 'bg-[#D99A27] text-[#452016]'
-                      : scheduleBadge === 'COMPLETED'
-                      ? 'bg-[#075C4C] text-[#FFF7E6]'
-                      : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
+                      : scheduleBadge === 'PAUSED'
+                        ? 'bg-amber-600 text-[#FFF7E6]'
+                        : scheduleBadge === 'COMPLETED' || scheduleBadge === 'MARQUEE REVEALED'
+                          ? 'bg-[#075C4C] text-[#FFF7E6]'
+                          : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
                   }`}
                 >
                   {scheduleBadge === 'LIVE NOW' && <Radio className="w-3 h-3 animate-pulse" />}
                   {scheduleBadge}
                 </span>
-                {tournament.organizerName && (
-                  <span className="text-xs text-[#6E3B1F] font-semibold break-words">Organized by {tournament.organizerName}</span>
+                {tournament.scheduledAt && (
+                  <span className="text-[11px] font-bold text-[#6E3B1F] inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-[#8D1619]" />
+                    <span>{formatAuctionDateIst(tournament.scheduledAt, { includeTime: true })} IST</span>
+                  </span>
                 )}
               </div>
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight break-words text-[#452016] font-display uppercase">{tournament.name}</h1>
-              <p className="text-xs sm:text-sm text-[#6E3B1F] max-w-2xl break-words">
-                {tournament.description ||
-                  (isSeriesLanding
-                    ? 'Three categories. One championship. One unforgettable auction.'
-                    : 'Official tournament public hub — inspect franchise purses, complete player pool, live auction stage, results & acquisition posters.')}
-              </p>
+
+              <h1 className="text-xl sm:text-3xl font-black tracking-tight break-words text-[#452016] font-display uppercase">
+                {tournament.name}
+              </h1>
+              {tournament.description && (
+                <p className="text-xs sm:text-sm text-[#6E3B1F] max-w-2xl break-words">
+                  {tournament.description}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className={`grid ${isSeriesLanding ? 'grid-cols-2' : 'grid-cols-3'} gap-2 sm:gap-3 w-full lg:w-auto shrink-0`}>
-            <div className="p-2.5 sm:p-4 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">Franchises</span>
-              <span className="text-xl sm:text-2xl font-black tabular-nums text-[#452016]">{displayTeamsCount}</span>
+          <div
+            className={`grid ${isSeriesLanding ? 'grid-cols-2' : 'grid-cols-3'} gap-2 sm:gap-3 w-full lg:w-auto shrink-0`}
+          >
+            <div className="p-2.5 sm:p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">
+                Franchises
+              </span>
+              <span className="text-lg sm:text-2xl font-black tabular-nums text-[#452016]">
+                {displayTeamsCount}
+              </span>
             </div>
-            <div className="p-2.5 sm:p-4 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">Players</span>
-              <span className="text-xl sm:text-2xl font-black tabular-nums text-[#452016]">{displayPlayersCount}</span>
+            <div className="p-2.5 sm:p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">
+                Players
+              </span>
+              <span className="text-lg sm:text-2xl font-black tabular-nums text-[#452016]">
+                {displayPlayersCount}
+              </span>
             </div>
             {!isSeriesLanding && (
-              <div className="p-2.5 sm:p-4 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">Sold</span>
-                <span className="text-xl sm:text-2xl font-black text-[#075C4C] tabular-nums">{soldRecords.length}</span>
+              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/60 text-center min-w-0 shadow-inner">
+                <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#6E3B1F] block truncate">
+                  Sold
+                </span>
+                <span className="text-lg sm:text-2xl font-black text-[#075C4C] tabular-nums">
+                  {soldCountTotal}
+                </span>
               </div>
             )}
           </div>
         </section>
 
-        {/* Multi-Category Event Landing Cards when viewing a Parent Series */}
+        {/* SERIES LANDING: Category Rooms Switcher Cards */}
         {isSeriesLanding && (
-          <section className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-4 sm:p-6 md:p-8 space-y-6 shadow-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619] block">
-                  Choose Your Auction Room
-                </span>
-                <h2 className="text-xl sm:text-2xl font-black tracking-tight mt-0.5 text-[#452016] font-display uppercase">
-                  Choose the auction you want to watch
-                </h2>
-              </div>
-              <span className="px-3 py-1 rounded-full bg-[#FFFDF7] border border-[#B77B28]/60 text-xs font-bold text-[#452016]">
-                {childAuctions.length} Category Auctions
+          <section className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-4 sm:p-6 md:p-8 space-y-5 shadow-2xl">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619] block">
+                Choose Your Auction Room
               </span>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight mt-0.5 text-[#452016] font-display uppercase">
+                Tournament Categories ({childAuctions.length})
+              </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
               {childAuctions.map((child: any) => {
-                const cStage = child.lifecycleStage || child.auctions?.[0]?.status || child.status || 'UPCOMING';
-                const cBadge =
-                  child.scheduleStatus ||
-                  (cStage === 'LIVE' ? 'LIVE NOW' : cStage === 'COMPLETED' ? 'COMPLETED' : 'UPCOMING');
-                const isLive = cStage === 'LIVE' || cBadge === 'LIVE NOW';
+                const cLife = lifecycleCategories.find((row) => row.tournamentId === child.id);
+                const cPhase: UnifiedAuctionLifecyclePhase =
+                  cLife?.lifecyclePhase ||
+                  child.lifecyclePhase ||
+                  resolveUnifiedLifecyclePhase({
+                    tournamentStatus: child.status,
+                    auctionStatus: child.auctions?.[0]?.status,
+                    marqueeStatus: child.marqueeStatus
+                  });
+                const isLive = cPhase === 'LIVE_AUCTION';
+                const cBadge = resolveLifecycleLabel(cPhase);
+
                 return (
-                  <Link
+                  <div
                     key={child.id}
-                    href={`/leagues/${child.id}`}
-                    className={`p-5 sm:p-6 rounded-2xl border-2 transition-all flex flex-col justify-between gap-5 shadow-md ${
-                      isLive
-                        ? 'bg-[#FFFDF7] border-[#B51E22] hover:border-[#8D1619]'
-                        : 'bg-[#FFFDF7] border-[#B77B28]/70 hover:border-[#8D1619]'
-                    }`}
+                    className="parchment-card rounded-2xl border-2 border-[#B77B28]/80 p-5 space-y-4 flex flex-col justify-between shadow-lg"
                   >
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] border border-[#8F5312]/40 text-[10px] font-black uppercase">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase">
                           {child.categoryLabel || 'Category'}
                         </span>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase inline-flex items-center gap-1 ${
                             isLive
                               ? 'bg-[#B51E22] text-[#FFF7E6]'
-                              : cBadge === 'STARTING SOON'
-                              ? 'bg-[#D99A27] text-[#452016]'
-                              : cBadge === 'COMPLETED'
-                              ? 'bg-[#075C4C] text-[#FFF7E6]'
-                              : 'bg-[#560D12] text-[#FFF7E6]'
+                              : cPhase === 'AUCTION_COMPLETED'
+                                ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                : cPhase === 'AUCTION_PAUSED'
+                                  ? 'bg-amber-600 text-[#FFF7E6]'
+                                  : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
                           }`}
                         >
                           {isLive && <Radio className="w-3 h-3 animate-pulse" />}
@@ -505,410 +615,407 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                         </span>
                       </div>
 
-                      <h3 className="text-xl font-black text-[#452016] uppercase tracking-tight font-display">{child.name}</h3>
+                      <div>
+                        <h3 className="text-lg font-black text-[#452016] font-display uppercase">
+                          {child.name}
+                        </h3>
+                        <p className="text-xs text-[#6E3B1F] line-clamp-2 mt-1">
+                          {child.description || `${child.categoryLabel} player auction pool`}
+                        </p>
+                      </div>
 
-                      <div className="grid grid-cols-2 gap-2.5 text-xs">
-                        <div className="p-2.5 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
-                          <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">Players</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{child._count?.players ?? 0}</span>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="p-2.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/45 text-center">
+                          <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">
+                            Players
+                          </span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">
+                            {child._count?.players ?? 0}
+                          </span>
                         </div>
-                        <div className="p-2.5 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45">
-                          <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">Franchises</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{child._count?.teams ?? 0}</span>
+                        <div className="p-2.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/45 text-center">
+                          <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">
+                            Franchises
+                          </span>
+                          <span className="text-base font-black text-[#452016] tabular-nums">
+                            {child._count?.teams ?? 0}
+                          </span>
                         </div>
                       </div>
 
-                      {child.scheduledAt && !isLive && cBadge !== 'COMPLETED' && (
+                      {child.scheduledAt && !isLive && cPhase !== 'AUCTION_COMPLETED' && (
                         <p className="text-[11px] text-[#6E3B1F] flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-[#8D1619] shrink-0" />
-                          <span>Scheduled: {new Date(child.scheduledAt).toLocaleString()}</span>
+                          <span>
+                            Scheduled: {formatAuctionDateIst(child.scheduledAt, { includeTime: true })} IST
+                          </span>
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-3 border-t border-[#B77B28]/30 text-xs font-black text-[#8D1619]">
-                      <span>{isLive ? 'Watch Live Auction' : 'View Auction'}</span>
-                      <span>→</span>
+                    <div className="pt-3 border-t border-[#B77B28]/30 flex flex-wrap items-center justify-between gap-2 text-xs font-black">
+                      <Link
+                        href={`/leagues/${child.id}`}
+                        className="px-3 py-1.5 rounded-xl bg-[#8D1619] hover:bg-[#B51E22] text-[#FFF7E6] inline-flex items-center gap-1"
+                      >
+                        <span>{isLive ? 'Watch Live Auction' : 'Open Room'}</span>
+                        <span>→</span>
+                      </Link>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <Link href={`/leagues/${child.id}/players`} className="text-[#8D1619] hover:underline">
+                          Pool
+                        </Link>
+                        <span className="text-[#B77B28]">•</span>
+                        <Link href={`/leagues/${child.id}/posters`} className="text-[#075C4C] hover:underline">
+                          Posters
+                        </Link>
+                      </div>
                     </div>
-                  </Link>
+                  </div>
                 );
               })}
             </div>
           </section>
         )}
 
-        {/* Public Live Marquee Player Draft (Series Landing & Category Rooms: Sealed Cards -> Selection -> Grand Reveal) */}
-        {resolvedId && (
+        {/* SERIES LANDING MARQUEE PREVIEW (only when in MARQUEE_* state — never simultaneous with Live Auction) */}
+        {showSeriesMarqueePreview && resolvedId && (
+          <MarqueeSpectatorArena tournamentId={resolvedId} defaultCategoryKey="MEN" />
+        )}
+
+        {/* CATEGORY VIEW: STRICTLY STATE-DRIVEN PRIMARY VIEWING AREA */}
+        {!isSeriesLanding && isMarqueePhase && resolvedId && (
           <MarqueeSpectatorArena
             tournamentId={resolvedId}
-            defaultCategoryKey={isSeriesLanding ? 'MEN' : undefined}
+            defaultCategoryKey={tournament.categoryLabel || 'MEN'}
           />
         )}
 
-        {/* Category-Specific Stage / Upcoming Preview / Completed Summary */}
-        {!isSeriesLanding && snapshot && (
-          <section id="live-stage" className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-5 sm:p-8 space-y-5 shadow-2xl">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                {effectiveStage === 'LIVE' ? (
-                  <Radio className="w-5 h-5 text-[#B51E22] animate-pulse" />
-                ) : effectiveStage === 'PAUSED' ? (
-                  <Pause className="w-5 h-5 text-[#D99A27]" />
-                ) : effectiveStage === 'COMPLETED' ? (
-                  <CheckCircle2 className="w-5 h-5 text-[#075C4C]" />
-                ) : (
-                  <Clock className="w-5 h-5 text-[#8D1619]" />
-                )}
-                <h2 className="text-lg font-black text-[#452016] font-display uppercase">
-                  {effectiveStage === 'LIVE'
-                    ? 'Live Auction Stage (LIVE NOW)'
-                    : effectiveStage === 'PAUSED'
-                    ? 'Auction Paused'
-                    : effectiveStage === 'COMPLETED'
-                    ? 'Auction Completed — Final Summary'
-                    : `Category Preview (${scheduleBadge})`}
-                </h2>
-              </div>
-              <div className="flex items-center gap-2.5">
-                {effectiveStage === 'LIVE' && activeLot && (
-                  <span className="px-3 py-1 rounded-full bg-[#B51E22] border border-[#F0C56C]/60 text-[#FFF7E6] text-xs font-black tabular-nums">
-                    Timer: {countdown}s
-                  </span>
-                )}
-                <span className="text-xs text-[#6E3B1F] font-mono">{connectionState}</span>
-              </div>
-            </div>
-
-            {effectiveStage === 'LIVE' && activeLot ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50 shadow-inner">
-                <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 rounded-2xl bg-[#3B090D] border-2 border-[#B77B28] overflow-hidden flex items-center justify-center shrink-0">
-                    {activeLot.player.photoUrl ? (
-                      <img src={activeLot.player.photoUrl} alt={activeLot.player.fullName} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-2xl font-black text-[#F0C56C]">{activeLot.player.fullName?.slice(0, 2)}</span>
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                      {activeLot.player.playerNumber && activeLot.player.playerNumber > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase">
-                          PLAYER {formatPlayerNumber(activeLot.player.playerNumber)}
-                        </span>
-                      ) : null}
-                      <span className="text-[10px] font-black uppercase text-[#8D1619]">{activeLot.player.category}</span>
-                    </div>
-                    <h3 className="text-xl font-black text-[#452016] font-display uppercase">{activeLot.player.fullName}</h3>
-                    <p className="text-xs text-[#6E3B1F] font-semibold">{activeLot.player.role}</p>
-                  </div>
-                </div>
-                <div className="text-center">
-                  <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">Current Highest Bid</span>
-                  <span className="text-3xl font-black text-[#075C4C] tabular-nums">
-                    ₹{Number(activeLot.currentBid || activeLot.basePrice).toLocaleString()}
-                  </span>
-                </div>
-                <div className="text-right">
-                  {activeLot.highestBidderTeamName ? (
-                    <span className="px-4 py-2 rounded-xl bg-[#075C4C] border border-[#F0C56C]/50 text-[#FFF7E6] text-sm font-black inline-block">
-                      Leading: {activeLot.highestBidderTeamName}
-                    </span>
+        {!isSeriesLanding && !isMarqueePhase && (
+          <>
+            {/* 1 & 2: Primary Live / Paused / Completed Auction Stage */}
+            <section
+              id="live-stage"
+              data-lifecycle-phase={persistedPhase}
+              className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-4 sm:p-6 md:p-8 space-y-5 shadow-2xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  {persistedPhase === 'LIVE_AUCTION' ? (
+                    <Radio className="w-5 h-5 text-[#B51E22] animate-pulse" />
+                  ) : persistedPhase === 'AUCTION_PAUSED' ? (
+                    <Pause className="w-5 h-5 text-amber-600" />
                   ) : (
-                    <span className="text-xs text-[#6E3B1F]">Opening at base price ₹{Number(activeLot.basePrice).toLocaleString()}</span>
+                    <CheckCircle2 className="w-5 h-5 text-[#075C4C]" />
                   )}
+                  <h2 className="text-lg sm:text-xl font-black text-[#452016] font-display uppercase">
+                    {persistedPhase === 'LIVE_AUCTION'
+                      ? 'Live Auction Stage (LIVE NOW)'
+                      : persistedPhase === 'AUCTION_PAUSED'
+                        ? 'Auction Paused by Host'
+                        : 'Auction Completed — Final Summary'}
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  {persistedPhase === 'LIVE_AUCTION' && activeLot && (
+                    <span className="px-3 py-1 rounded-full bg-[#B51E22] border border-[#F0C56C]/60 text-[#FFF7E6] text-xs font-black tabular-nums">
+                      Timer: {countdown}s
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono text-[#6E3B1F]">{connectionState}</span>
                 </div>
               </div>
-            ) : effectiveStage === 'COMPLETED' ? (
-              <div className="p-4 rounded-2xl bg-[#075C4C]/12 border border-[#075C4C]/35 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-black uppercase text-[#075C4C] block">Final Hammer Concluded</span>
-                  <p className="text-sm text-[#452016] mt-0.5">
-                    {soldRecords.length} players acquired across {teams.length} franchises. Explore finalized squads, purse spending, and SOLD posters below.
-                  </p>
+
+              {persistedPhase === 'AUCTION_COMPLETED' ? (
+                <div className="p-5 rounded-2xl bg-[#075C4C]/12 border border-[#075C4C]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="text-xs font-black uppercase text-[#075C4C] block">
+                      Final Hammer Concluded
+                    </span>
+                    <p className="text-sm text-[#452016]">
+                      {soldCountTotal} players acquired across {teams.length} franchises. Explore finalized squads below or view all players and SOLD posters.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      href={`/leagues/${navTargetId}/posters`}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#075C4C] hover:bg-[#096E5B] text-[#FFF7E6] text-xs font-black uppercase inline-flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Sold Posters</span>
+                    </Link>
+                    <Link
+                      href={`/leagues/${navTargetId}/players`}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#8D1619] hover:bg-[#B51E22] text-[#FFF7E6] text-xs font-black uppercase inline-flex items-center gap-1.5"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>Player Pool</span>
+                    </Link>
+                  </div>
                 </div>
-                <span className="px-3 py-1 rounded-xl bg-[#075C4C] text-[#FFF7E6] text-xs font-black">
-                  COMPLETED
-                </span>
-              </div>
-            ) : effectiveStage === 'UPCOMING' ? (
-              <div className="p-4 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 flex flex-wrap items-center justify-between gap-3 shadow-inner">
-                <div>
-                  <span className="text-xs font-black uppercase text-[#8D1619] block">
-                    {scheduleBadge} · Bidding Not Started Yet
-                  </span>
-                  <p className="text-sm text-[#452016] mt-0.5">
-                    {tournament.scheduledAt
-                      ? `Scheduled to start on ${new Date(tournament.scheduledAt).toLocaleString()}. `
-                      : ''}
-                    Explore the {teams.length} participating franchises and {players.length} registered players below before bidding opens.
-                  </p>
-                </div>
-                <span className="px-3 py-1 rounded-xl bg-[#560D12] text-[#F0C56C] text-xs font-black">
-                  {scheduleBadge}
-                </span>
-              </div>
-            ) : (
-              <p className="text-sm text-[#6E3B1F]">No active player currently on stage. Review squads, purse standings, and results below.</p>
-            )}
+              ) : persistedPhase === 'AUCTION_PAUSED' ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <Pause className="w-5 h-5 text-amber-700 shrink-0" />
+                      <div>
+                        <span className="text-xs font-black uppercase block">
+                          Bidding Temporarily Paused
+                        </span>
+                        <p className="text-xs text-amber-900">
+                          The Host has paused the auction stage. This screen will synchronize automatically when bidding resumes.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-xl bg-amber-600 text-white text-xs font-black uppercase">
+                      PAUSED
+                    </span>
+                  </div>
 
-            {resolvedId && (
-              <div className="space-y-2.5">
-                <ReactionLeaderboardBar tournamentId={resolvedId} />
-                <SharedLiveChat
-                  tournamentId={resolvedId}
-                  tournamentName={tournament.name}
-                  auctionId={auctionId}
-                  mode="AUDIENCE"
-                  collapsible={true}
-                  defaultExpanded={true}
-                  guestSessionOverride={guestSession}
-                  onGuestSessionUpdated={(s) => setGuestSession(s)}
-                />
-                <FloatingReactionsOverlay tournamentId={resolvedId} />
-              </div>
-            )}
-          </section>
-        )}
-
-        {!isSeriesLanding && !snapshot && resolvedId && (
-          <section id="live-chat" className="parchment-surface rounded-3xl border-2 border-[#B77B28] p-6 sm:p-8 space-y-4 shadow-2xl">
-            <ReactionLeaderboardBar tournamentId={resolvedId} />
-            <SharedLiveChat
-              tournamentId={resolvedId}
-              tournamentName={tournament.name}
-              auctionId={auctionId}
-              mode="AUDIENCE"
-              collapsible={true}
-              defaultExpanded={true}
-              guestSessionOverride={guestSession}
-              onGuestSessionUpdated={(s) => setGuestSession(s)}
-            />
-            <FloatingReactionsOverlay tournamentId={resolvedId} />
-          </section>
-        )}
-
-        {/* Franchises & Purse Comparison */}
-        {!isSeriesLanding && (
-          <section className="space-y-4">
-          <h2 className="text-xl font-black flex items-center gap-2 text-[#FFF7E6] font-display uppercase">
-            <Users className="w-5 h-5 text-[#F0C56C]" />
-            <span>Franchise Teams &amp; Squads ({teams.length})</span>
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {teams.map((t: any) => {
-              const squadCount = t.squadCount ?? t.purchases?.length ?? 0;
-              const teamMaxSquad = t.maxSquadLimit ?? t.maxSquadSize ?? tournament?.settings?.maxSquadLimit ?? null;
-              const isLogoPending = !t.logoUrl || t.logoStatus === 'PENDING';
-              return (
-                <div key={t.id} className="parchment-card p-5 rounded-2xl border-2 border-[#B77B28]/80 space-y-3 shadow-lg">
-                  <div className="flex items-center gap-3">
-                    {t.logoUrl ? (
-                      <img
-                        src={t.logoUrl}
-                        alt={`${t.name} logo`}
-                        className="w-9 h-9 rounded-xl object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/60 shrink-0"
-                      />
-                    ) : (
-                      <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} size="sm" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <h3 className="font-black text-sm truncate text-[#452016] uppercase">{t.name}</h3>
-                        {isLogoPending && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-[#8F5312] border border-[#B77B28]/40 text-[8px] font-black uppercase shrink-0">
-                            Logo: Pending
+                  {activeLot && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <ResponsivePlayerImage
+                          src={activeLot.player.photoUrl}
+                          alt={activeLot.player.fullName}
+                          fallbackText={activeLot.player.fullName}
+                          subtitle={`${activeLot.player.category || 'Player'} • ${activeLot.player.role}`}
+                          priority={true}
+                          zoomable={true}
+                          objectFit="cover"
+                          objectPosition="top"
+                          className="w-20 h-24 rounded-2xl border-2 border-[#B77B28] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="text-lg font-black text-[#452016] font-display uppercase truncate">
+                            {activeLot.player.fullName}
+                          </h3>
+                          <p className="text-xs text-[#6E3B1F] font-semibold">
+                            {activeLot.player.role} • Lot #{activeLot.sequenceOrder}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="md:text-right">
+                        <span className="text-[10px] uppercase text-[#6E3B1F] font-bold block">
+                          Paused At Bid
+                        </span>
+                        <span className="text-2xl font-black text-[#075C4C] tabular-nums">
+                          ₹{Number(activeLot.currentBid || activeLot.basePrice).toLocaleString('en-IN')}
+                        </span>
+                        {activeLot.highestBidderTeamName && (
+                          <span className="block text-xs font-black text-[#8D1619] mt-0.5">
+                            Leading: {activeLot.highestBidderTeamName}
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-[#6E3B1F] font-semibold">
-                        {teamMaxSquad ? `${squadCount} / ${teamMaxSquad}` : squadCount} Players Acquired
+                    </div>
+                  )}
+                </div>
+              ) : activeLot ? (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center bg-[#FFFDF7] p-4 sm:p-6 rounded-2xl border-2 border-[#B77B28]/65 shadow-inner">
+                  {/* 1. Current Player & Photograph */}
+                  <div className="md:col-span-6 flex items-center gap-4 min-w-0">
+                    <ResponsivePlayerImage
+                      src={activeLot.player.photoUrl}
+                      alt={activeLot.player.fullName}
+                      fallbackText={activeLot.player.fullName}
+                      subtitle={`${activeLot.player.category || 'Player'} • ${String(activeLot.player.role || '').replace(/_/g, ' ')}`}
+                      priority={true}
+                      zoomable={true}
+                      objectFit="cover"
+                      objectPosition="top"
+                      className="w-24 h-28 sm:w-32 sm:h-36 rounded-2xl border-2 border-[#B77B28] shrink-0 shadow-md"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {activeLot.player.playerNumber && activeLot.player.playerNumber > 0 ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase">
+                            PLAYER {formatPlayerNumber(activeLot.player.playerNumber)}
+                          </span>
+                        ) : null}
+                        <span className="text-[10px] font-black uppercase text-[#8D1619]">
+                          {activeLot.player.category}
+                        </span>
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-black text-[#452016] font-display uppercase break-words">
+                        {activeLot.player.fullName}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#6E3B1F] font-semibold">
+                        {String(activeLot.player.role || '').replace(/_/g, ' ')}
+                        {activeLot.player.city ? ` • ${activeLot.player.city}` : ''}
                       </p>
-                      {t.ownerName && (
-                        <p className="text-[10px] text-[#8F5312] font-bold truncate">
-                          Owner: {t.ownerName}
-                        </p>
+                      <p className="text-xs font-bold text-[#8F5312] tabular-nums">
+                        Base Price: ₹{Number(activeLot.basePrice).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 2. Current Bid & Highest Bidder */}
+                  <div className="md:col-span-6 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-end lg:items-center justify-between gap-4 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[#B77B28]/35 md:pl-5">
+                    <div>
+                      <span className="text-[10px] uppercase tracking-wider text-[#6E3B1F] font-black block">
+                        {Number(activeLot.currentBid) > 0 ? 'Current Highest Bid' : 'Opening Base Bid'}
+                      </span>
+                      <span className="text-3xl sm:text-4xl font-black text-[#075C4C] tabular-nums block mt-0.5">
+                        ₹{Number(activeLot.currentBid || activeLot.basePrice).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    <div className="shrink-0">
+                      {activeLot.highestBidderTeamName ? (
+                        <div className="px-4 py-2.5 rounded-2xl bg-[#075C4C] border border-[#F0C56C]/60 text-[#FFF7E6] flex items-center gap-2.5 shadow-md">
+                          {leadingTeam?.logoUrl ? (
+                            <ResponsivePlayerImage
+                              src={leadingTeam.logoUrl}
+                              alt={activeLot.highestBidderTeamName}
+                              fallbackText={activeLot.highestBidderTeamName}
+                              objectFit="contain"
+                              objectPosition="center"
+                              className="w-8 h-8 rounded-lg bg-[#2A0609] p-0.5 shrink-0"
+                            />
+                          ) : (
+                            <TeamShield
+                              abbreviation={
+                                leadingTeam?.abbreviation ||
+                                activeLot.highestBidderTeamName.slice(0, 3).toUpperCase()
+                              }
+                              name={activeLot.highestBidderTeamName}
+                              color={leadingTeam?.color || '#D99A27'}
+                              size="sm"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <span className="text-[9px] uppercase tracking-widest text-[#F0C56C] font-black block">
+                              Highest Bidder
+                            </span>
+                            <span className="text-sm font-black uppercase truncate block">
+                              {activeLot.highestBidderTeamName}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-[#F4D79D]/55 border border-[#B77B28]/50 text-xs font-black text-[#6E3B1F]">
+                          Awaiting Opening Bid
+                        </div>
                       )}
                     </div>
                   </div>
-                  <div className="flex justify-between text-xs pt-2 border-t border-[#B77B28]/30">
-                    <span className="text-[#6E3B1F]">Remaining: <strong className="text-[#075C4C]">₹{Number(t.remainingPurse).toLocaleString()}</strong></span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTeamForModal(t)}
-                      className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
-                    >
-                      Squad →
-                    </button>
-                  </div>
                 </div>
-              );
-            })}
-          </div>
-          {teams.length > 0 && (
-            <PublicBudgetComparison
-              teams={teams}
-              maxSquadLimit={tournament?.settings?.maxSquadLimit}
-              onSelectTeam={(t) => setSelectedTeamForModal(t)}
-            />
-          )}
-          </section>
-        )}
+              ) : (
+                <div className="p-5 rounded-2xl bg-[#FFFDF7] border border-[#B77B28]/50 flex items-center gap-3 text-sm font-bold text-[#6E3B1F]">
+                  <Gavel className="w-5 h-5 text-[#8D1619] shrink-0" />
+                  <span>No player currently on the podium. Waiting for the Host to call the next lot.</span>
+                </div>
+              )}
+            </section>
 
-        {/* Complete Searchable Player Pool (Dynamic Categories + Optional Stats Hidden When Blank) */}
-        {!isSeriesLanding && (
-          <section className="space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <h2 className="text-xl font-black text-[#FFF7E6] font-display uppercase">Complete Player Pool ({filteredPlayers.length})</h2>
-            <div className="flex flex-wrap gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#F0C56C] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search players..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-2 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs text-[#FFF7E6] placeholder-[#E8C58E]/60"
-                />
-              </div>
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs text-[#FFF7E6]"
-              >
-                <option value="ALL">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs text-[#FFF7E6]"
-              >
-                <option value="ALL">All Roles</option>
-                <option value="BATSMAN">Batsman</option>
-                <option value="BOWLER">Bowler</option>
-                <option value="ALL_ROUNDER">All-Rounder</option>
-                <option value="WICKET_KEEPER">Wicket-Keeper</option>
-              </select>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-[#2A0609] border border-[#B77B28]/60 text-xs text-[#FFF7E6]"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="AVAILABLE">Available</option>
-                <option value="SOLD">Sold</option>
-                <option value="UNSOLD">Unsold</option>
-              </select>
-            </div>
-          </div>
+            {/* 3. Live Chat Directly Below Live Stage */}
+            {resolvedId && (
+              <section id="live-chat" className="space-y-3">
+                <ReactionLeaderboardBar tournamentId={resolvedId} />
+                <div className="pb-1">
+                  <SharedLiveChat
+                    tournamentId={resolvedId}
+                    tournamentName={tournament.name}
+                    auctionId={auctionId}
+                    mode="AUDIENCE"
+                    collapsible={true}
+                    defaultExpanded={true}
+                    guestSessionOverride={guestSession}
+                    onGuestSessionUpdated={(s) => setGuestSession(s)}
+                  />
+                </div>
+                <FloatingReactionsOverlay tournamentId={resolvedId} />
+              </section>
+            )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredPlayers.map((p: any) => {
-              const roleStats = getVisiblePlayerStats(p, showcaseConfig).slice(0, 3);
-              return (
-                <div
-                  key={p.id}
-                  className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 flex flex-col justify-between gap-3 shadow-md"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-12 h-12 rounded-xl bg-[#3B090D] border border-[#B77B28]/60 overflow-hidden flex items-center justify-center shrink-0">
-                        {p.photoUrl ? (
-                          <img src={p.photoUrl} alt={p.fullName} className="w-full h-full object-cover" />
-                        ) : (
-                          <span className="text-sm font-black text-[#F0C56C]">{p.fullName?.slice(0, 2)}</span>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                          {p.playerNumber && p.playerNumber > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[9px] font-black uppercase">
-                              {formatPlayerNumber(p.playerNumber)}
-                            </span>
-                          ) : null}
-                          <span className="text-[10px] font-black uppercase text-[#8D1619]">{p.playerCategory}</span>
+            {/* 4. Compact Franchise Squads & Purse Below Chat */}
+            {teams.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-[#FFF7E6] font-display uppercase">
+                    <Wallet className="w-5 h-5 text-[#F0C56C]" />
+                    <span>Franchise Squads &amp; Purse ({teams.length})</span>
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {teams.map((t: any) => {
+                    const squadCount = t.squadCount ?? t.purchases?.length ?? 0;
+                    const teamMaxSquad =
+                      t.maxSquadLimit ?? t.maxSquadSize ?? tournament?.settings?.maxSquadLimit ?? null;
+                    const isLogoPending = !t.logoUrl || t.logoStatus === 'PENDING';
+
+                    return (
+                      <div
+                        key={t.id}
+                        className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 space-y-2.5 shadow-lg"
+                      >
+                        <div className="flex items-center gap-3">
+                          {t.logoUrl ? (
+                            <ResponsivePlayerImage
+                              src={t.logoUrl}
+                              alt={`${t.name} logo`}
+                              fallbackText={t.abbreviation || t.name}
+                              objectFit="contain"
+                              objectPosition="center"
+                              className="w-9 h-9 rounded-xl bg-[#3B090D] p-0.5 border border-[#B77B28]/60 shrink-0"
+                            />
+                          ) : (
+                            <TeamShield
+                              abbreviation={t.abbreviation}
+                              name={t.name}
+                              color={t.color}
+                              size="sm"
+                            />
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <h3 className="font-black text-xs sm:text-sm truncate text-[#452016] uppercase">
+                                {t.name}
+                              </h3>
+                              {isLogoPending && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-[#8F5312] border border-[#B77B28]/40 text-[8px] font-black uppercase shrink-0">
+                                  Logo: Pending
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-[11px] text-[#6E3B1F] font-bold tabular-nums">
+                              Squad: {teamMaxSquad ? `${squadCount}/${teamMaxSquad}` : squadCount}
+                            </p>
+                            {t.ownerName && (
+                              <p className="text-[10px] text-[#8F5312] font-bold truncate">
+                                Owner: {t.ownerName}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <h3 className="text-sm font-black truncate text-[#452016] uppercase">{p.fullName}</h3>
-                        <p className="text-[11px] text-[#6E3B1F] font-semibold">{String(p.role).replace('_', ' ')}</p>
-                      </div>
-                    </div>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                      p.auctionStatus === 'SOLD' ? 'bg-[#075C4C] text-[#FFF7E6]' : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
-                    }`}>
-                      {p.auctionStatus}
-                    </span>
-                  </div>
 
-                  {roleStats.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2 p-2 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 text-center text-[11px]">
-                      {roleStats.map((rs) => (
-                        <div key={rs.key}>
-                          <span className="text-[9px] uppercase text-[#8F5312] font-bold block truncate">{rs.label}</span>
-                          <span className="font-black text-[#452016]">{String(rs.value)}</span>
+                        <div className="flex items-center justify-between text-xs pt-2 border-t border-[#B77B28]/30">
+                          <span className="text-[#6E3B1F] tabular-nums">
+                            Purse:{' '}
+                            <strong className="text-[#075C4C]">
+                              ₹{Number(t.remainingPurse).toLocaleString('en-IN')}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTeamForModal(t)}
+                            className="text-[#8D1619] hover:text-[#452016] font-black cursor-pointer"
+                          >
+                            Squad →
+                          </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between pt-2 border-t border-[#B77B28]/30 text-xs">
-                    <div>
-                      <span className="text-[#6E3B1F]">
-                        {p.auctionStatus === 'SOLD' ? 'Sold: ' : 'Base: '}
-                      </span>
-                      <strong className="text-[#8D1619]">
-                        ₹{Number(p.auctionStatus === 'SOLD' ? p.soldPrice : p.basePrice).toLocaleString()}
-                      </strong>
-                      {p.soldToTeam && <span className="text-[#075C4C] font-bold ml-1.5">({p.soldToTeam.abbreviation})</span>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPlayerProfile(p)}
-                      className="text-[#8D1619] hover:text-[#452016] font-black flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" /> Showcase
-                    </button>
-                  </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-          </section>
-        )}
-
-        {/* Auction Results */}
-        {!isSeriesLanding && players.length > 0 && (
-          <PublicAuctionResults
-            players={players}
-            teams={teams}
-            maxSquadLimit={tournament?.settings?.maxSquadLimit}
-            onSelectTeam={(t) => setSelectedTeamForModal(t)}
-          />
-        )}
-
-        {/* Official SOLD Posters */}
-        {soldRecords.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="text-xl font-black text-[#FFF7E6] font-display uppercase">Official SOLD Posters ({soldRecords.length})</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {soldRecords.map((rec, i) => (
-                <div key={rec.purchaseId || i} className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 flex items-center justify-between shadow-md">
-                  <div>
-                    <h4 className="font-black text-sm text-[#452016] uppercase">{rec.playerName}</h4>
-                    <p className="text-xs text-[#6E3B1F]">{rec.winningTeamName} • ₹{rec.finalPrice.toLocaleString()}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPosterData(rec)}
-                    className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#075C4C] to-[#073D35] border border-[#F0C56C]/50 hover:brightness-110 text-[#FFF7E6] text-xs font-black flex items-center gap-1 cursor-pointer shadow"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Poster
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
+              </section>
+            )}
+          </>
         )}
       </main>
 
@@ -921,16 +1028,6 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
           onClose={() => setSelectedTeamForModal(null)}
         />
       )}
-      {selectedPosterData && (
-        <PublicPosterPreviewModal posterData={selectedPosterData} onClose={() => setSelectedPosterData(null)} />
-      )}
-      <PlayerShowcaseModal
-        isOpen={!!selectedPlayerProfile}
-        onClose={() => setSelectedPlayerProfile(null)}
-        player={selectedPlayerProfile}
-        showcaseConfig={showcaseConfig}
-        customFields={customFields}
-      />
 
       {resolvedId && (
         <GuestJoinModal

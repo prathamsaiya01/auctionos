@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { Trophy, MapPin, ShieldCheck, Briefcase, Quote } from 'lucide-react';
 
 export type PhotoOrientation = 'portrait' | 'square' | 'landscape';
@@ -102,6 +103,7 @@ export function getVisiblePlayerStats(
   }
 
   return allowedKeys
+    .filter((k) => !['runs', 'wickets'].includes(k.toLowerCase()))
     .filter((k) => hasPresentValue(stats[k]))
     .map((k) => ({
       key: k,
@@ -216,22 +218,18 @@ export function PlayerShowcaseModal({
           <div
             className={`${PHOTO_FRAME_CLASSES[photoOrientation]} rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center shadow-md`}
           >
-            {player.photoUrl ? (
-              <img
-                ref={imgRef}
-                src={player.photoUrl}
-                alt={player.fullName}
-                onLoad={(e) => {
-                  const target = e.currentTarget;
-                  setPhotoOrientation(resolvePhotoOrientation(target.naturalWidth, target.naturalHeight));
-                }}
-                className="w-full h-full object-contain object-center"
-              />
-            ) : (
-              <span className="font-display text-3xl font-black text-[#F0C56C]">
-                {player.fullName?.slice(0, 2).toUpperCase()}
-              </span>
-            )}
+            <ResponsivePlayerImage
+              src={player.photoUrl}
+              alt={player.fullName}
+              fallbackText={player.fullName}
+              subtitle={`${player.playerCategory || 'Player'} • ${String(player.role || '').replace('_', ' ')}`}
+              priority={true}
+              zoomable={true}
+              objectFit="contain"
+              objectPosition="center"
+              className="w-full h-full"
+              onNaturalDimensions={(w, h) => setPhotoOrientation(resolvePhotoOrientation(w, h))}
+            />
           </div>
 
           <div className="flex-1 min-w-0 w-full space-y-1.5 text-center sm:text-left">

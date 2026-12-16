@@ -4,6 +4,7 @@ import React from 'react';
 import { Badge } from './Badge';
 import { ShieldCheck, UserCheck, Eye, Trophy } from 'lucide-react';
 import { CricketRole, formatPlayerNumber } from '@auctionos/shared';
+import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 
 import { getVisiblePlayerStats } from '@/components/players/PlayerShowcaseModal';
 
@@ -48,17 +49,17 @@ export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProp
     <div className="group relative parchment-card rounded-3xl hover:shadow-premium hover:border-royal-gold hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between overflow-hidden">
       {/* Top Banner Ribbon */}
       <div className="relative aspect-[4/3] bg-gradient-to-b from-royal-cream to-royal-parchment overflow-hidden border-b border-royal-borderGold/50">
-        {player.photoUrl ? (
-          <img
-            src={player.photoUrl}
-            alt={player.fullName}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-tr from-royal-maroon to-royal-burgundy text-royal-antique font-display font-black text-5xl">
-            {player.fullName.charAt(0)}
-          </div>
-        )}
+        <ResponsivePlayerImage
+          src={player.photoUrl}
+          alt={player.fullName}
+          fallbackText={player.fullName}
+          subtitle={`${player.playerCategory || 'Player'} • ${roleName}`}
+          zoomable={true}
+          className="w-full h-full"
+          imgClassName="group-hover:scale-105 transition-transform duration-500"
+          objectFit="cover"
+          objectPosition="top"
+        />
 
         {/* Category & Player Number Pill Ribbon */}
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5">

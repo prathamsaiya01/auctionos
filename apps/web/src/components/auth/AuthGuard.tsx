@@ -20,7 +20,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/leagues/') ||
     pathname.startsWith('/invite/') ||
     pathname.startsWith('/display/') ||
-    pathname.startsWith('/overlay/');
+    pathname.startsWith('/overlay/') ||
+    (pathname.startsWith('/marquee-draft/') && pathname.endsWith('/stage'));
 
   useEffect(() => {
     if (!isLoading && !token && !isPublicRoute) {

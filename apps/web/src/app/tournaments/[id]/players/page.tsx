@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { TradingCard } from '@/components/ui/TradingCard';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import {
   getVisiblePlayerStats,
   getVisibleCustomStatements
@@ -56,7 +57,7 @@ export default function PlayersPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [roleFilter, setRoleFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold' | 'unsold' | 'marquee' | 'inactive'>('all');
   const [search, setSearch] = useState('');
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -124,11 +125,15 @@ export default function PlayersPage() {
   const players = useMemo(() => {
     return rawPlayers.filter((p) => {
       const isSold = p.purchases && p.purchases.length > 0;
+      const isUnsold = !isSold && (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD');
+      const isMarquee = Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase() === 'marquee');
       const isActive = p.isActive !== false;
       if (statusFilter === 'inactive') return !isActive;
       if (!isActive) return false;
       if (statusFilter === 'sold') return isSold;
-      if (statusFilter === 'pool') return !isSold;
+      if (statusFilter === 'unsold') return isUnsold;
+      if (statusFilter === 'marquee') return isMarquee;
+      if (statusFilter === 'pool') return !isSold && !isUnsold;
       return true;
     });
   }, [rawPlayers, statusFilter]);
@@ -138,11 +143,16 @@ export default function PlayersPage() {
     const activePlayers = rawPlayers.filter((p) => p.isActive !== false);
     const total = activePlayers.length;
     const inactive = rawPlayers.length - total;
-    const marquee = activePlayers.filter((p) => p.playerCategory === 'Marquee').length;
+    const marquee = activePlayers.filter(
+      (p) => Boolean(p.isMarquee) || String(p.playerCategory || '').toLowerCase() === 'marquee'
+    ).length;
     const sold = activePlayers.filter((p) => p.purchases && p.purchases.length > 0).length;
-    const inPool = total - sold;
+    const unsold = activePlayers.filter(
+      (p) => !(p.purchases && p.purchases.length > 0) && (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD')
+    ).length;
+    const inPool = total - sold - unsold;
     const totalBaseVal = activePlayers.reduce((acc, p) => acc + (Number(p.basePrice) || 0), 0);
-    return { total, inactive, marquee, sold, inPool, totalBaseVal };
+    return { total, inactive, marquee, sold, unsold, inPool, totalBaseVal };
   }, [rawPlayers]);
 
   const openAddModal = () => {
@@ -443,6 +453,26 @@ export default function PlayersPage() {
                 >
                   Sold ({metrics.sold})
                 </button>
+                <button
+                  onClick={() => setStatusFilter('unsold')}
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                    statusFilter === 'unsold'
+                      ? 'bg-amber-600 text-[#FFF7E6] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
+                  }`}
+                >
+                  Unsold ({metrics.unsold})
+                </button>
+                <button
+                  onClick={() => setStatusFilter('marquee')}
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                    statusFilter === 'marquee'
+                      ? 'bg-[#D99A27] text-[#3B090D] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
+                  }`}
+                >
+                  Marquee ({metrics.marquee})
+                </button>
                 {metrics.inactive > 0 && (
                   <button
                     onClick={() => setStatusFilter('inactive')}
@@ -539,17 +569,16 @@ export default function PlayersPage() {
                         >
                           <td className="py-3.5 px-5">
                             <div className="flex items-center gap-3">
-                              {p.photoUrl ? (
-                                <img
-                                  src={p.photoUrl}
-                                  alt={p.fullName}
-                                  className="w-10 h-10 rounded-2xl object-cover border border-[#B77B28] shadow-2xs"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#650F13] to-[#8D1619] text-[#F0C56C] font-black flex items-center justify-center text-sm shadow-2xs">
-                                  {p.fullName.charAt(0)}
-                                </div>
-                              )}
+                              <ResponsivePlayerImage
+                                src={p.photoUrl}
+                                alt={p.fullName}
+                                fallbackText={p.fullName}
+                                subtitle={`${p.playerCategory || 'Player'} • ${String(p.role || '').replace(/_/g, ' ')}`}
+                                zoomable={true}
+                                className="w-10 h-10 rounded-2xl border border-[#B77B28] shadow-2xs shrink-0"
+                                objectFit="cover"
+                                objectPosition="top"
+                              />
                               <div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   {p.playerNumber && p.playerNumber > 0 ? (
@@ -616,6 +645,10 @@ export default function PlayersPage() {
                               <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#075C4C] text-[#FFF7E6] inline-flex items-center gap-1">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-[#F0C56C]" />
                                 SOLD: {purchase.team?.abbreviation || purchase.team?.name}
+                              </span>
+                            ) : p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD' ? (
+                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-400 inline-flex items-center gap-1">
+                                UNSOLD
                               </span>
                             ) : (
                               <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#FFFDF7] text-[#8D1619] border border-[#B77B28]/55 inline-flex items-center gap-1">
@@ -698,17 +731,17 @@ export default function PlayersPage() {
           <div className="space-y-6">
             {/* Header Showcase */}
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 p-5 bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-admin-border">
-              {selectedPlayer.photoUrl ? (
-                <img
-                  src={selectedPlayer.photoUrl}
-                  alt={selectedPlayer.fullName}
-                  className="w-24 h-24 rounded-2xl object-cover border-2 border-white shadow-md"
-                />
-              ) : (
-                <div className="w-24 h-24 rounded-2xl bg-gradient-to-tr from-brand-600 to-indigo-600 text-white font-black text-3xl flex items-center justify-center shadow-md">
-                  {selectedPlayer.fullName.charAt(0)}
-                </div>
-              )}
+              <ResponsivePlayerImage
+                src={selectedPlayer.photoUrl}
+                alt={selectedPlayer.fullName}
+                fallbackText={selectedPlayer.fullName}
+                subtitle={`${selectedPlayer.playerCategory || 'Player'} • ${String(selectedPlayer.role || '').replace(/_/g, ' ')}`}
+                priority={true}
+                zoomable={true}
+                objectFit="cover"
+                objectPosition="top"
+                className="w-24 h-24 rounded-2xl border-2 border-white shadow-md shrink-0"
+              />
 
               <div className="flex-1 text-center sm:text-left">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">

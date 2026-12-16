@@ -578,7 +578,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
           categoryLabel: null,
           isPublic: true,
           status: 'UPCOMING',
-          settings: { minSquadLimit: 10, maxSquadLimit: 11, minBasePrice: BigInt(2000) }
+          settings: { minSquadLimit: 9, maxSquadLimit: 10, minBasePrice: BigInt(2000) }
         }
       ],
       [
@@ -594,7 +594,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
           categoryLabel: 'MEN',
           isPublic: true,
           status: 'UPCOMING',
-          settings: { minSquadLimit: 11, maxSquadLimit: 11, minBasePrice: BigInt(2000) }
+          settings: { minSquadLimit: 10, maxSquadLimit: 10, minBasePrice: BigInt(2000) }
         }
       ],
       [
@@ -610,7 +610,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
           categoryLabel: 'WOMEN',
           isPublic: true,
           status: 'UPCOMING',
-          settings: { minSquadLimit: 10, maxSquadLimit: 10, minBasePrice: BigInt(2000) }
+          settings: { minSquadLimit: 9, maxSquadLimit: 9, minBasePrice: BigInt(2000) }
         }
       ],
       [

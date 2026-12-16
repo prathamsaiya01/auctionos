@@ -16,5 +16,6 @@ const hostNetworkInfoRoles = authorizeRoles(
 router.get('/network-info', authenticate, hostNetworkInfoRoles, PublicController.getNetworkInfo);
 router.get('/auctions/:id/snapshot', PublicController.getAuctionSnapshot);
 router.get('/tournaments/:tournamentId/teams', PublicController.getTournamentTeams);
+router.get('/tournaments/:tournamentId/lifecycle', PublicController.getTournamentLifecycle);
 
 export default router;

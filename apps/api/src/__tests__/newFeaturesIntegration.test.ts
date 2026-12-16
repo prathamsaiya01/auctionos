@@ -402,7 +402,19 @@ test('End-to-End Integration: Marquee Excel Import, Manual Card Allocation, Regu
     assert.equal(revealRes.status, 200);
     const revealedDraft = revealRes.json.data.draft || revealRes.json.data;
     assert.equal(revealedDraft.allocations.length, 2);
-    const publicManualAlloc = revealedDraft.allocations.find((a: any) => a.cardId === card01.id);
+    assert.equal(revealedDraft.isFinalized, false);
+
+    // Stage B: Finalize marquee allocations to deduct ₹20k purses and mark players MARQUEE_ALLOCATED
+    const finalizeRes = await apiFetch(
+      `/marquee-draft/host/drafts/${draftId}/finalize`,
+      'POST',
+      hostToken,
+      {}
+    );
+    assert.equal(finalizeRes.status, 200);
+    const finalizedDraft = finalizeRes.json.data.draft || finalizeRes.json.data;
+    assert.equal(finalizedDraft.isFinalized, true);
+    const publicManualAlloc = finalizedDraft.allocations.find((a: any) => a.cardId === card01.id);
     assert.equal(publicManualAlloc.allocationMethod, 'MANUAL');
 
     // Host workspace retains private reason & actor audit fields + TeamPurchase created for squads

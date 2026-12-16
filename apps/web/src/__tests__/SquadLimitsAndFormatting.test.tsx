@@ -8,7 +8,7 @@ import { PublicTeamSquadModal } from '../components/public/PublicTeamSquadModal'
 import { TeamShield } from '../components/ui/TeamShield';
 import { formatSeasonLabel } from '@auctionos/shared';
 
-test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal display tournament-specific limits (0/11 Men, 0/10 Women & Legends), ownerName, and Logo: Pending', () => {
+test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal display tournament-specific limits (0/10 Men, 0/9 Women, 0/10 Legends), ownerName, and Logo: Pending', () => {
   const menTeam = {
     id: 'm1',
     name: 'GCC Legends',
@@ -21,7 +21,7 @@ test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal dis
     remainingPurse: 200000,
     spentPurse: 0,
     squadCount: 0,
-    maxSquadLimit: 11,
+    maxSquadLimit: 10,
     purchases: []
   };
 
@@ -37,7 +37,7 @@ test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal dis
     remainingPurse: 200000,
     spentPurse: 0,
     squadCount: 0,
-    maxSquadLimit: 10,
+    maxSquadLimit: 9,
     purchases: []
   };
 
@@ -60,12 +60,12 @@ test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal dis
   const menBudgetHtml = renderToStaticMarkup(
     React.createElement(PublicBudgetComparison, {
       teams: [menTeam],
-      maxSquadLimit: 11,
+      maxSquadLimit: 10,
       onSelectTeam: () => {}
     })
   );
-  assert.match(menBudgetHtml, /0 \/ 11 Players/);
-  assert.match(menBudgetHtml, /11 Slots Open/);
+  assert.match(menBudgetHtml, /0 \/ 10 Players/);
+  assert.match(menBudgetHtml, /10 Slots Open/);
   assert.match(menBudgetHtml, /Owner: Ankur/);
   assert.match(menBudgetHtml, /Logo: Pending/);
   assert.doesNotMatch(menBudgetHtml, /0 \/ 15/);
@@ -74,11 +74,11 @@ test('PublicBudgetComparison, PublicAuctionResults, and PublicTeamSquadModal dis
     React.createElement(PublicAuctionResults, {
       teams: [womenTeam],
       players: [],
-      maxSquadLimit: 10,
+      maxSquadLimit: 9,
       onSelectTeam: () => {}
     })
   );
-  assert.match(womenResultsHtml, /0 \/ 10/);
+  assert.match(womenResultsHtml, /0 \/ 9/);
   assert.match(womenResultsHtml, /Ritesh Shah/);
   assert.doesNotMatch(womenResultsHtml, /0 \/ 15/);
 

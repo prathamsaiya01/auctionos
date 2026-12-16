@@ -552,7 +552,7 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     assert.equal(drawWomensRes.json.data.selectionOrder.length, 5);
 
     // =========================================================================
-    // TEST 4: Host-Only Card Selection, Owner 403 Block, Spectator Privacy & Undo
+    // TEST 4: Active-Turn Owner Selection, RBAC, Spectator Privacy, Race & Undo
     // =========================================================================
     const startSelRes = await apiJson(
       baseUrl,
@@ -569,24 +569,25 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     const firstTurnTeam = teamById.get(drawnOrder[0].teamId)!;
     const secondTurnTeam = teamById.get(drawnOrder[1].teamId)!;
 
-    // Franchise owners have VIEW-ONLY access: owner card selection MUST always fail (403)
-    const ownerSelfSelectBlocked1 = await apiJson(
+    // Public/unauthenticated visitor cannot select a card (401)
+    const unauthSelectBlocked = await apiJson(
       baseUrl,
       'POST',
       `/marquee-draft/owner/drafts/${mensDraftId}/select`,
-      firstTurnTeam.ownerToken,
+      undefined,
       { cardId: mensCards[0].id }
     );
-    assert.equal(ownerSelfSelectBlocked1.status, 403);
+    assert.equal(unauthSelectBlocked.status, 401);
 
-    const ownerSelfSelectBlocked2 = await apiJson(
+    // Out-of-turn owner (position #2 during position #1's turn) MUST fail (403)
+    const outOfTurnOwnerBlocked = await apiJson(
       baseUrl,
       'POST',
       `/marquee-draft/owner/drafts/${mensDraftId}/select`,
       secondTurnTeam.ownerToken,
       { cardId: mensCards[0].id }
     );
-    assert.equal(ownerSelfSelectBlocked2.status, 403);
+    assert.equal(outOfTurnOwnerBlocked.status, 403);
 
     // Owner cannot manually allocate via host endpoint (403)
     const ownerManualBlocked = await apiJson(
@@ -608,14 +609,12 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     );
     assert.equal(outOfTurnHostBlocked.status, 409);
 
-    // Concurrent Host assignment race for firstTurnTeam on TWO different cards -> only 1 succeeds (200), second fails (409)
+    // Concurrent Active-Turn Owner race for firstTurnTeam on TWO different cards -> only 1 succeeds (200), second fails (409)
     const [raceSel1, raceSel2] = await Promise.all([
-      apiJson(baseUrl, 'POST', `/marquee-draft/host/drafts/${mensDraftId}/manual-allocate`, hostToken, {
-        teamId: firstTurnTeam.id,
+      apiJson(baseUrl, 'POST', `/marquee-draft/owner/drafts/${mensDraftId}/select`, firstTurnTeam.ownerToken, {
         cardId: mensCards[0].id
       }),
-      apiJson(baseUrl, 'POST', `/marquee-draft/host/drafts/${mensDraftId}/manual-allocate`, hostToken, {
-        teamId: firstTurnTeam.id,
+      apiJson(baseUrl, 'POST', `/marquee-draft/owner/drafts/${mensDraftId}/select`, firstTurnTeam.ownerToken, {
         cardId: mensCards[1].id
       })
     ]);
@@ -636,10 +635,31 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     assert.ok(chosenCard0);
     assert.equal(afterFirstState.json.data.draft.currentTurnPosition, 2);
     assert.equal(afterFirstState.json.data.draft.currentTurnTeamId, secondTurnTeam.id);
-    // Spectator sees zero pre-reveal player identities
+    // Spectator sees zero pre-reveal player identities or per-card fees
     assert.ok(
-      afterFirstState.json.data.draft.cards.every((c: any) => c.player === null && c.playerId === null)
+      afterFirstState.json.data.draft.cards.every(
+        (c: any) => c.player === null && c.playerId === null && c.marqueeFee === null
+      )
     );
+    // First-turn owner already holds a selected card -> duplicate selection attempt rejected (409)
+    const doublePickBlocked = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/owner/drafts/${mensDraftId}/select`,
+      firstTurnTeam.ownerToken,
+      { cardId: mensCards[2].id }
+    );
+    assert.equal(doublePickBlocked.status, 409);
+
+    const thirdTurnTeam = teamById.get(drawnOrder[2].teamId)!;
+    const outOfTurnThirdBlocked = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/owner/drafts/${mensDraftId}/select`,
+      thirdTurnTeam.ownerToken,
+      { cardId: mensCards[2].id }
+    );
+    assert.equal(outOfTurnThirdBlocked.status, 403);
 
     // Owner cannot undo (403)
     const ownerUndoBlocked = await apiJson(
@@ -858,7 +878,7 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
       (s: any) => s.isRevealed === true
     );
 
-    // Trigger Grand Reveal (plus test repeated idempotent call!)
+    // Stage A: Trigger Grand Reveal (REVEALED state only — NO purse deduction or Purchase creation yet!)
     const revealRes1 = await apiJson(
       baseUrl,
       'POST',
@@ -868,6 +888,9 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     );
     assert.equal(revealRes1.status, 200);
     assert.equal(revealRes1.json.alreadyRevealed, false);
+    assert.equal(revealRes1.json.data.status, 'REVEALED');
+    assert.equal(revealRes1.json.data.isRevealed, true);
+    assert.equal(revealRes1.json.data.isFinalized, false);
 
     const revealRes2 = await apiJson(
       baseUrl,
@@ -887,8 +910,47 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
     assert.equal(revealedSocketSnap.allocations.length, 10);
     assert.equal(specRevealedSnap.allocations.length, 10);
     assert.equal(hostRevealedSnap.allocations.length, 10);
+    assert.equal(revealedSocketSnap.isFinalized, false);
     assert.ok(revealedSocketSnap.cards.every((c: any) => c.status === 'REVEALED' && c.player?.fullName));
     assert.ok(specRevealedSnap.cards.every((c: any) => c.status === 'REVEALED' && c.player?.fullName));
+
+    // Verify 0 Purchase records exist before Stage B Finalize!
+    const mensPurchasesPreFinalize = await prisma.purchase.findMany({
+      where: { team: { tournamentId: mensTournament.id }, isReversed: false }
+    });
+    assert.equal(mensPurchasesPreFinalize.length, 0);
+
+    // Stage B: Finalize Allocations -> idempotent squad assignment, purse deduction once, & lot withdrawal
+    const finalizeEventPromise = waitForEvent(
+      owner1Socket,
+      SOCKET_EVENTS.MARQUEE_DRAFT_FINALIZED,
+      (s: any) => s.isFinalized === true
+    );
+    const finalizeRes1 = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${mensDraftId}/finalize`,
+      hostToken,
+      {}
+    );
+    assert.equal(finalizeRes1.status, 200);
+    assert.equal(finalizeRes1.json.alreadyFinalized, false);
+    assert.equal(finalizeRes1.json.data.status, 'COMPLETED');
+    assert.equal(finalizeRes1.json.data.isFinalized, true);
+
+    // Repeat Finalize call must be safely idempotent (zero duplicate purchases/deductions)
+    const finalizeRes2 = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${mensDraftId}/finalize`,
+      hostToken,
+      {}
+    );
+    assert.equal(finalizeRes2.status, 200);
+    assert.equal(finalizeRes2.json.alreadyFinalized, true);
+
+    const finalizedSocketSnap = await finalizeEventPromise;
+    assert.equal(finalizedSocketSnap.isFinalized, true);
 
     // Verify all 10 Men's franchises got 1 marquee player at ₹0 fee, and all 10 marquee players are removed from auction pool!
     const mensPurchases = await prisma.purchase.findMany({
@@ -977,13 +1039,40 @@ test('Mystery Marquee Player Draft: End-to-End RBAC, Privacy, Concurrency, Socke
       {}
     );
     assert.equal(wReveal.status, 200);
+    assert.equal(wReveal.json.data.status, 'REVEALED');
+    assert.equal(wReveal.json.data.isFinalized, false);
 
-    // Check ₹10,000 purse deduction on Women's teams (100,000 -> 90,000)
+    // Purses MUST NOT be deducted on Stage A reveal alone
+    const wTeamsPreFinalize = await prisma.team.findMany({ where: { tournamentId: womensTournament.id } });
+    assert.ok(wTeamsPreFinalize.every((t) => Number(t.remainingPurse) === 100000));
+
+    // Stage B: Finalize Women's Draft -> Check ₹10,000 purse deduction ONCE (100,000 -> 90,000)
+    const wFinalize = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womensDraftId}/finalize`,
+      hostToken,
+      {}
+    );
+    assert.equal(wFinalize.status, 200);
+    assert.equal(wFinalize.json.alreadyFinalized, false);
+    assert.equal(wFinalize.json.data.isFinalized, true);
+
+    const wFinalizeRepeat = await apiJson(
+      baseUrl,
+      'POST',
+      `/marquee-draft/host/drafts/${womensDraftId}/finalize`,
+      hostToken,
+      {}
+    );
+    assert.equal(wFinalizeRepeat.status, 200);
+    assert.equal(wFinalizeRepeat.json.alreadyFinalized, true);
+
     const wTeamsDb = await prisma.team.findMany({ where: { tournamentId: womensTournament.id } });
     assert.ok(wTeamsDb.every((t) => Number(t.remainingPurse) === 90000));
 
     // Test audited Host Allocation Correction (swap 1st allocation to Women Star 6)
-    const firstWAlloc = wReveal.json.data.allocations[0];
+    const firstWAlloc = wFinalize.json.data.allocations[0];
     const correctRes = await apiJson(
       baseUrl,
       'POST',

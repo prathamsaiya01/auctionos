@@ -10,6 +10,8 @@ import { createPlayerSchema, updatePlayerSchema, LotStatus, AuctionStatus, UserR
 import {
   computePlayerProfileCompletion,
   formatPlayerStatistics,
+  resolveAdminPlayerPoolStatus,
+  serializePlayerMonetaryFields,
   toNullableInt,
   toNullableNumber,
   toNullableString
@@ -198,15 +200,26 @@ export class PlayerController {
       const selectedTournamentId = req.query.tournamentId ? String(req.query.tournamentId) : '';
       const categoryFilter = String(req.query.category || 'ALL').trim().toUpperCase();
       const statusFilter = String(req.query.profileStatus || 'ALL').trim().toUpperCase();
+      const poolStatusFilter = String(req.query.status || 'ALL').trim().toUpperCase();
       const search = String(req.query.search || '').trim().toLowerCase();
       const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-      const limit = Math.min(100, Math.max(5, parseInt(String(req.query.limit || '25'), 10) || 25));
+      const limit = Math.min(250, Math.max(5, parseInt(String(req.query.limit || '25'), 10) || 25));
 
       const allowedIds = new Set(tournaments.map((t) => t.id));
-      const targetIds =
-        selectedTournamentId && allowedIds.has(selectedTournamentId)
-          ? [selectedTournamentId]
-          : Array.from(allowedIds);
+      let targetIds = Array.from(allowedIds);
+      if (selectedTournamentId) {
+        if (allowedIds.has(selectedTournamentId)) {
+          targetIds = [selectedTournamentId];
+        } else {
+          // Handle parent Event Series ID cleanly by resolving its child tournaments
+          const childRows = await prisma.tournament.findMany({
+            where: { parentTournamentId: selectedTournamentId, isEventSeries: false },
+            select: { id: true }
+          });
+          const childIds = childRows.map((c) => c.id).filter((cid) => allowedIds.has(cid));
+          if (childIds.length > 0) targetIds = childIds;
+        }
+      }
 
       const rawPlayers = targetIds.length
         ? await prisma.player.findMany({
@@ -217,7 +230,12 @@ export class PlayerController {
             include: {
               tournament: { select: { id: true, name: true, categoryLabel: true } },
               stats: true,
-              purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true } }
+              lots: {
+                select: { id: true, status: true, sequenceOrder: true, auctionId: true, basePrice: true, currentBid: true },
+                orderBy: { sequenceOrder: 'desc' },
+                take: 1
+              },
+              purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true, acquisitionType: true } }
             },
             orderBy: [{ playerCategory: 'asc' }, { playerNumber: 'asc' }, { fullName: 'asc' }]
           })
@@ -236,9 +254,9 @@ export class PlayerController {
 
       const enriched = rawPlayers.map((p) => {
         const formattedStats = formatPlayerStatistics(p.stats, true);
+        const safePlayer = serializePlayerMonetaryFields(p);
         const completion = computePlayerProfileCompletion({
-          ...p,
-          basePrice: Number(p.basePrice),
+          ...safePlayer,
           stats: formattedStats
         });
         const catCombined = `${p.tournament?.categoryLabel || ''} ${p.playerCategory || ''}`.toUpperCase();
@@ -247,22 +265,29 @@ export class PlayerController {
           : catCombined.includes('WOMEN') || catCombined.includes('WOMAN')
             ? 'WOMEN'
             : 'MEN';
+        const poolStatus = resolveAdminPlayerPoolStatus(safePlayer);
 
         return {
-          ...p,
-          basePrice: Number(p.basePrice),
+          ...safePlayer,
           stats: formattedStats,
           canonicalCategory,
+          poolStatus,
           profileCompletion: completion,
           updatedByUser: p.updatedById ? updaterMap.get(p.updatedById) || null : null,
-          isLockedSold: p.purchases.length > 0 || p.allocationStatus === 'SOLD',
-          purchases: p.purchases.map((pur) => ({ ...pur, purchasePrice: Number(pur.purchasePrice) }))
+          isLockedSold: p.purchases.length > 0 || p.allocationStatus === 'SOLD'
         };
       });
 
       const filtered = enriched.filter((p) => {
         if (categoryFilter !== 'ALL' && p.canonicalCategory !== categoryFilter) {
           return false;
+        }
+        if (poolStatusFilter !== 'ALL') {
+          if (poolStatusFilter === 'AVAILABLE' && p.poolStatus !== 'AVAILABLE') return false;
+          if (poolStatusFilter === 'SOLD' && !(p.purchases.length > 0 || p.poolStatus === 'SOLD')) return false;
+          if (poolStatusFilter === 'UNSOLD' && p.poolStatus !== 'UNSOLD') return false;
+          if (poolStatusFilter === 'MARQUEE' && !(p.isMarquee || p.poolStatus === 'MARQUEE')) return false;
+          if (poolStatusFilter === 'INACTIVE' && p.poolStatus !== 'INACTIVE') return false;
         }
         if (statusFilter === 'COMPLETE' || statusFilter === 'READY_FOR_AUCTION') {
           if (p.profileCompletion.status !== 'READY_FOR_AUCTION') return false;
@@ -313,17 +338,32 @@ export class PlayerController {
       const access = await requireHostTournamentAccess(req, res, tournamentId);
       if (!access) return;
 
-      const { role, category, search, isVerified, includeInactive } = req.query;
+      const { role, category, search, isVerified, status } = req.query;
 
-      const where: any = { tournamentId };
-      if (includeInactive !== 'true') {
-        // Show all players cleanly to host unless explicitly filtering active-only
-      }
+      // Support parent Event Series cleanly (expand child tournaments so Player Database is never empty)
+      const tournamentMeta = await prisma.tournament.findUnique({
+        where: { id: tournamentId },
+        select: {
+          id: true,
+          isEventSeries: true,
+          childAuctions: {
+            where: { status: { not: TournamentStatus.ARCHIVED } },
+            select: { id: true }
+          }
+        }
+      });
+
+      const targetTournamentIds =
+        tournamentMeta?.isEventSeries && tournamentMeta.childAuctions.length > 0
+          ? tournamentMeta.childAuctions.map((c) => c.id)
+          : [tournamentId];
+
+      const where: any = { tournamentId: { in: targetTournamentIds } };
       if (req.query.isActive === 'true') where.isActive = true;
       else if (req.query.isActive === 'false') where.isActive = false;
 
       if (role) where.role = String(role);
-      if (category) where.playerCategory = String(category);
+      if (category) where.playerCategory = { equals: String(category), mode: 'insensitive' };
       if (isVerified !== undefined) where.isVerified = isVerified === 'true';
       if (search) {
         const s = String(search).trim();
@@ -340,9 +380,10 @@ export class PlayerController {
       const players = await prisma.player.findMany({
         where,
         include: {
+          tournament: { select: { id: true, name: true, categoryLabel: true } },
           stats: true,
           lots: {
-            select: { id: true, status: true, sequenceOrder: true, auctionId: true },
+            select: { id: true, status: true, sequenceOrder: true, auctionId: true, basePrice: true, currentBid: true },
             orderBy: { sequenceOrder: 'desc' },
             take: 1
           },
@@ -354,23 +395,35 @@ export class PlayerController {
         orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
       });
 
-      const formatted = players.map((p) => {
-        const stats = formatPlayerStatistics(p.stats, true);
-        return {
-          ...p,
-          stats,
-          profileCompletion: computePlayerProfileCompletion({
-            ...p,
-            basePrice: Number(p.basePrice),
-            stats
-          }),
-          basePrice: Number(p.basePrice),
-          purchases: p.purchases.map((pur) => ({
-            ...pur,
-            purchasePrice: Number(pur.purchasePrice)
-          }))
-        };
-      });
+      const requestedPoolStatus = status ? String(status).trim().toUpperCase() : 'ALL';
+
+      const formatted = players
+        .map((p) => {
+          const stats = formatPlayerStatistics(p.stats, true);
+          const safePlayer = serializePlayerMonetaryFields(p);
+          const poolStatus = resolveAdminPlayerPoolStatus(safePlayer);
+          return {
+            ...safePlayer,
+            stats,
+            poolStatus,
+            profileCompletion: computePlayerProfileCompletion({
+              ...safePlayer,
+              stats
+            })
+          };
+        })
+        .filter((p) => {
+          if (requestedPoolStatus === 'ALL') return true;
+          if (requestedPoolStatus === 'INACTIVE') return p.poolStatus === 'INACTIVE';
+          if (p.poolStatus === 'INACTIVE') return false;
+          if (requestedPoolStatus === 'SOLD') return p.purchases.length > 0 || p.poolStatus === 'SOLD';
+          if (requestedPoolStatus === 'UNSOLD') return p.poolStatus === 'UNSOLD';
+          if (requestedPoolStatus === 'MARQUEE') return p.isMarquee || p.poolStatus === 'MARQUEE';
+          if (requestedPoolStatus === 'AVAILABLE' || requestedPoolStatus === 'IN_POOL') {
+            return p.poolStatus === 'AVAILABLE';
+          }
+          return true;
+        });
 
       res.json({ success: true, data: formatted });
     } catch (err: any) {
@@ -560,32 +613,18 @@ export class PlayerController {
         : null;
 
       const formattedStats = formatPlayerStatistics(player.stats, true);
+      const safePlayer = serializePlayerMonetaryFields(player);
 
       res.json({
         success: true,
         data: {
-          ...player,
+          ...safePlayer,
           stats: formattedStats,
           profileCompletion: computePlayerProfileCompletion({
-            ...player,
-            basePrice: Number(player.basePrice),
+            ...safePlayer,
             stats: formattedStats
           }),
-          updatedByUser,
-          basePrice: Number(player.basePrice),
-          purchases: player.purchases.map((p) => ({
-            ...p,
-            purchasePrice: Number(p.purchasePrice)
-          })),
-          lots: player.lots.map((l) => ({
-            ...l,
-            basePrice: Number(l.basePrice),
-            currentBid: Number(l.currentBid),
-            bids: l.bids.map((b) => ({
-              ...b,
-              bidAmount: Number(b.bidAmount)
-            }))
-          }))
+          updatedByUser
         }
       });
     } catch (err: any) {
@@ -707,9 +746,8 @@ export class PlayerController {
         success: true,
         message: 'Player created successfully',
         data: {
-          ...player,
-          stats: formatPlayerStatistics(player.stats, true),
-          basePrice: Number(player.basePrice)
+          ...serializePlayerMonetaryFields(player),
+          stats: formatPlayerStatistics(player.stats, true)
         }
       });
     } catch (err: any) {
@@ -750,10 +788,7 @@ export class PlayerController {
       res.json({
         success: true,
         message: 'Player verified successfully',
-        data: {
-          ...player,
-          basePrice: Number(player.basePrice)
-        }
+        data: serializePlayerMonetaryFields(player)
       });
     } catch (err: any) {
       if (err?.statusCode === 409 || err?.code === 'P2002') {
@@ -947,22 +982,21 @@ export class PlayerController {
         : null;
 
       const formattedStats = formatPlayerStatistics(refreshed?.stats, true);
+      const safeRefreshed = refreshed ? serializePlayerMonetaryFields(refreshed) : null;
 
       res.json({
         success: true,
         message: 'Player updated successfully.',
         data: {
-          ...refreshed,
+          ...safeRefreshed,
           stats: formattedStats,
-          profileCompletion: refreshed
+          profileCompletion: safeRefreshed
             ? computePlayerProfileCompletion({
-                ...refreshed,
-                basePrice: Number(refreshed.basePrice),
+                ...safeRefreshed,
                 stats: formattedStats
               })
             : null,
-          updatedByUser,
-          basePrice: Number(refreshed?.basePrice || 0)
+          updatedByUser
         }
       });
     } catch (err: any) {
@@ -1045,7 +1079,7 @@ export class PlayerController {
       res.json({
         success: true,
         message: desiredActive ? 'Player reactivated in auction pool.' : 'Player deactivated from auction pool.',
-        data: { ...saved, basePrice: Number(saved.basePrice) }
+        data: serializePlayerMonetaryFields(saved)
       });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message || 'Unable to change player status.' });

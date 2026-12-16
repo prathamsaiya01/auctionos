@@ -51,5 +51,7 @@ export const config = {
   frontendUrl: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
   corsOrigins,
   databaseUrl: process.env.DATABASE_URL || 'postgresql://auctionos:auctionos_secret_password@localhost:5432/auctionos_db?schema=public',
-  redisUrl: rawRedisUrl || (nodeEnv === 'production' ? '' : 'redis://localhost:6379')
+  redisUrl: rawRedisUrl || (nodeEnv === 'production' ? '' : 'redis://localhost:6379'),
+  auctionResetPasswordHash: (process.env.AUCTION_RESET_PASSWORD_HASH || '').trim(),
+  auctionResetPassword: process.env.AUCTION_RESET_PASSWORD || ''
 };

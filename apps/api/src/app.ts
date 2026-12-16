@@ -18,6 +18,7 @@ import chatRoutes from './modules/chat/chatRoutes';
 import marqueeDraftRoutes from './modules/marqueeDraft/marqueeDraftRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import { isAllowedOrigin } from './config/env';
+import { getBuildIdentity } from './config/buildIdentity';
 
 export function createApp(): express.Application {
   const app = express();
@@ -45,6 +46,12 @@ export function createApp(): express.Application {
       service: 'AUCTIONOS_API',
       timestamp: new Date().toISOString()
     });
+  });
+
+  // Public deployment identity: only a validated Git SHA is returned.
+  app.get('/version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getBuildIdentity());
   });
 
   // REST API Routes under /api/v1

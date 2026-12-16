@@ -49,7 +49,8 @@ export async function verifyHostTournamentAccess(
       organizationId: true,
       createdById: true,
       status: true,
-      name: true
+      name: true,
+      parentTournamentId: true
     }
   });
 
@@ -144,7 +145,10 @@ export async function verifyHostTournamentAccess(
   }
 
   // Strictly enforce tournament-scoped host accounts (authorizedTournamentId) when set
-  if (user.authorizedTournamentId && user.authorizedTournamentId !== tournamentId) {
+  const tournamentScopeIds = tournament.parentTournamentId
+    ? [tournament.id, tournament.parentTournamentId]
+    : [tournament.id];
+  if (user.authorizedTournamentId && !tournamentScopeIds.includes(user.authorizedTournamentId)) {
     return {
       ok: false,
       status: 403,

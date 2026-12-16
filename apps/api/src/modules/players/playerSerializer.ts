@@ -162,3 +162,67 @@ export function computePlayerProfileCompletion(player: any): PlayerCompletionSum
     notesPending
   };
 }
+
+/**
+ * Safely converts all BigInt monetary columns on a Prisma Player record (plus optional purchases/lots)
+ * to JSON-serializable JavaScript numbers, preventing Express JSON serialization crashes on marqueePrice.
+ */
+export function serializePlayerMonetaryFields<T extends Record<string, any>>(player: T): T {
+  const out: Record<string, any> = {
+    ...player,
+    basePrice: Number(player.basePrice ?? 0),
+    marqueePrice:
+      player.marqueePrice !== null && player.marqueePrice !== undefined
+        ? Number(player.marqueePrice)
+        : null
+  };
+
+  if (Array.isArray(player.purchases)) {
+    out.purchases = player.purchases.map((pur: any) => ({
+      ...pur,
+      purchasePrice:
+        pur.purchasePrice !== null && pur.purchasePrice !== undefined
+          ? Number(pur.purchasePrice)
+          : 0
+    }));
+  }
+
+  if (Array.isArray(player.lots)) {
+    out.lots = player.lots.map((l: any) => ({
+      ...l,
+      basePrice: l.basePrice !== null && l.basePrice !== undefined ? Number(l.basePrice) : 0,
+      currentBid: l.currentBid !== null && l.currentBid !== undefined ? Number(l.currentBid) : 0,
+      ...(Array.isArray(l.bids)
+        ? {
+            bids: l.bids.map((b: any) => ({
+              ...b,
+              bidAmount: b.bidAmount !== null && b.bidAmount !== undefined ? Number(b.bidAmount) : 0
+            }))
+          }
+        : {})
+    }));
+  }
+
+  return out as T;
+}
+
+export type AdminPlayerPoolStatus = 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'INACTIVE';
+
+export function resolveAdminPlayerPoolStatus(player: any): AdminPlayerPoolStatus {
+  if (player?.isActive === false) return 'INACTIVE';
+  const hasActivePurchase = Array.isArray(player?.purchases) && player.purchases.length > 0;
+  const isMarquee = Boolean(
+    player?.isMarquee ||
+      player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+      (Array.isArray(player?.purchases) &&
+        player.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT'))
+  );
+  if (hasActivePurchase && !isMarquee) return 'SOLD';
+  const latestLot = Array.isArray(player?.lots) ? player.lots[0] : null;
+  if (!hasActivePurchase && (latestLot?.status === 'UNSOLD' || player?.allocationStatus === 'UNSOLD')) {
+    return 'UNSOLD';
+  }
+  if (isMarquee) return 'MARQUEE';
+  if (hasActivePurchase) return 'SOLD';
+  return 'AVAILABLE';
+}

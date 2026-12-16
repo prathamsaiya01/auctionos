@@ -1,5 +1,9 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, TournamentStatus, AuctionStatus, LotStatus, UserRole } from '@auctionos/database';
+import { SOCKET_EVENTS, SOCKET_ROOMS, resolveUnifiedLifecyclePhase } from '@auctionos/shared';
+import { config } from '../../config/env';
+import { GokulCupSeason2ResetService } from './gokulCupSeason2ResetService';
 
 export interface CategoryConfigItem {
   key: string;
@@ -978,5 +982,527 @@ export class TournamentService {
     });
 
     return member;
+  }
+
+  private static resetFailureTracker = new Map<string, { failures: number; windowStart: number }>();
+  private static readonly RESET_MAX_FAILURES = 5;
+  private static readonly RESET_WINDOW_MS = 15 * 60 * 1000;
+
+  static clearResetRateLimit(actorId?: string, tournamentId?: string) {
+    if (actorId && tournamentId) {
+      TournamentService.resetFailureTracker.delete(`${actorId}:${tournamentId}`);
+    } else {
+      TournamentService.resetFailureTracker.clear();
+    }
+  }
+
+  private static httpResetError(statusCode: number, message: string) {
+    const err: any = new Error(message);
+    err.statusCode = statusCode;
+    return err;
+  }
+
+  static async verifyResetSecret(actorId: string, tournamentId: string, suppliedPassword: string): Promise<void> {
+    const key = `${actorId}:${tournamentId}`;
+    const now = Date.now();
+    const entry = TournamentService.resetFailureTracker.get(key);
+    if (entry) {
+      if (now - entry.windowStart > TournamentService.RESET_WINDOW_MS) {
+        TournamentService.resetFailureTracker.delete(key);
+      } else if (entry.failures >= TournamentService.RESET_MAX_FAILURES) {
+        throw TournamentService.httpResetError(
+          429,
+          'Too many failed auction reset password attempts. Please wait 15 minutes before trying again.'
+        );
+      }
+    }
+
+    const hashCfg = config.auctionResetPasswordHash;
+    const plainCfg = config.auctionResetPassword;
+    if (!hashCfg && !plainCfg) {
+      throw TournamentService.httpResetError(
+        503,
+        'Server reset secret is not configured (AUCTION_RESET_PASSWORD_HASH or AUCTION_RESET_PASSWORD).'
+      );
+    }
+
+    const candidate = String(suppliedPassword || '');
+    let matched = false;
+
+    if (hashCfg) {
+      if (hashCfg.startsWith('scrypt$')) {
+        const parts = hashCfg.split('$');
+        if (parts.length === 3 && parts[1] && parts[2]) {
+          const salt = Buffer.from(parts[1], 'hex');
+          const expected = Buffer.from(parts[2], 'hex');
+          const derived = crypto.scryptSync(candidate, salt, expected.length || 64);
+          if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
+            matched = true;
+          }
+        }
+      } else if (hashCfg.startsWith('$2')) {
+        matched = await bcrypt.compare(candidate, hashCfg);
+      } else if (hashCfg.startsWith('sha256$')) {
+        const expectedHex = hashCfg.slice('sha256$'.length).trim();
+        const candidateBuf = crypto.createHash('sha256').update(candidate).digest();
+        const expectedBuf = Buffer.from(expectedHex, 'hex');
+        if (candidateBuf.length === expectedBuf.length && crypto.timingSafeEqual(candidateBuf, expectedBuf)) {
+          matched = true;
+        }
+      }
+    } else if (plainCfg) {
+      const a = crypto.createHash('sha256').update(candidate).digest();
+      const b = crypto.createHash('sha256').update(plainCfg).digest();
+      matched = crypto.timingSafeEqual(a, b);
+    }
+
+    if (!matched) {
+      const current = TournamentService.resetFailureTracker.get(key);
+      const nextFailures =
+        current && now - current.windowStart <= TournamentService.RESET_WINDOW_MS ? current.failures + 1 : 1;
+      TournamentService.resetFailureTracker.set(key, {
+        failures: nextFailures,
+        windowStart: current && now - current.windowStart <= TournamentService.RESET_WINDOW_MS ? current.windowStart : now
+      });
+      const remaining = Math.max(0, TournamentService.RESET_MAX_FAILURES - nextFailures);
+      throw TournamentService.httpResetError(
+        401,
+        remaining > 0
+          ? `Invalid reset authorization password. ${remaining} attempt(s) remaining before lockout.`
+          : 'Invalid reset authorization password. Maximum failed attempts reached; reset locked for 15 minutes.'
+      );
+    }
+
+    TournamentService.resetFailureTracker.delete(key);
+  }
+
+  static async previewAuctionReset(tournamentId: string) {
+    const resetTarget = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { id: true, isEventSeries: true }
+    });
+    if (resetTarget?.isEventSeries) {
+      return GokulCupSeason2ResetService.preview(tournamentId);
+    }
+
+    const tournament = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      include: {
+        settings: true,
+        auctions: { select: { id: true, name: true, status: true, isPaused: true } },
+        teams: {
+          select: {
+            id: true,
+            name: true,
+            abbreviation: true,
+            initialPurse: true,
+            remainingPurse: true,
+            ownerName: true
+          },
+          orderBy: { name: 'asc' }
+        },
+        marqueeDrafts: {
+          select: {
+            id: true,
+            categoryKey: true,
+            status: true,
+            _count: { select: { cards: true, directAllocations: true, allocations: true } }
+          }
+        }
+      }
+    });
+
+    if (!tournament) {
+      throw TournamentService.httpResetError(404, 'Tournament not found.');
+    }
+    if (tournament.isEventSeries) {
+      throw TournamentService.httpResetError(
+        400,
+        'Please select a specific category tournament (Men, Women, or Legends) to preview or reset.'
+      );
+    }
+
+    const auctionIds = tournament.auctions.map((a) => a.id);
+    const [
+      activePurchases,
+      activeBidsCount,
+      soldOrUnsoldLotsCount,
+      totalLotsCount,
+      playersSummary
+    ] = await Promise.all([
+      prisma.purchase.findMany({
+        where: { team: { tournamentId }, isReversed: false },
+        select: { id: true, teamId: true, playerId: true, purchasePrice: true, acquisitionType: true }
+      }),
+      auctionIds.length
+        ? prisma.bid.count({ where: { lot: { auctionId: { in: auctionIds } }, isReversed: false } })
+        : Promise.resolve(0),
+      auctionIds.length
+        ? prisma.auctionLot.count({
+            where: { auctionId: { in: auctionIds }, status: { not: LotStatus.QUEUED } }
+          })
+        : Promise.resolve(0),
+      auctionIds.length
+        ? prisma.auctionLot.count({ where: { auctionId: { in: auctionIds } } })
+        : Promise.resolve(0),
+      prisma.player.groupBy({
+        by: ['allocationStatus'],
+        where: { tournamentId },
+        _count: { _all: true }
+      })
+    ]);
+
+    const totalRefundAmount = activePurchases.reduce((acc, p) => acc + Number(p.purchasePrice), 0);
+
+    return {
+      tournamentId: tournament.id,
+      tournamentName: tournament.name,
+      categoryLabel: tournament.categoryLabel || null,
+      currentStatus: tournament.status,
+      counts: {
+        franchisesPreserved: tournament.teams.length,
+        playersPreserved: playersSummary.reduce((acc, r) => acc + r._count._all, 0),
+        activePurchasesToReverse: activePurchases.length,
+        auctionPurchasesToReverse: activePurchases.filter((p) => p.acquisitionType !== 'MARQUEE_DRAFT').length,
+        marqueePurchasesToReverse: activePurchases.filter((p) => p.acquisitionType === 'MARQUEE_DRAFT').length,
+        totalRefundAmount,
+        activeBidsToReverse: activeBidsCount,
+        lotsToReset: soldOrUnsoldLotsCount,
+        totalLots: totalLotsCount,
+        marqueeDraftsToResetToConfigured: tournament.marqueeDrafts.filter(
+          (d) => d.status !== 'NOT_CONFIGURED' && d.status !== 'CONFIGURATION_IN_PROGRESS'
+        ).length
+      },
+      preserves: [
+        'Tournament settings, squad limits, and base price rules',
+        'All player profiles and player numbers',
+        'All franchise teams, owner names, and owner memberships',
+        'Approved marquee roster definitions and direct allocation mappings',
+        'Immutable PurseLedger and audit financial history (reconciled via REFUND_REVERSAL)'
+      ],
+      teams: tournament.teams.map((t) => {
+        const teamRefund = activePurchases
+          .filter((p) => p.teamId === t.id)
+          .reduce((acc, p) => acc + Number(p.purchasePrice), 0);
+        return {
+          id: t.id,
+          name: t.name,
+          abbreviation: t.abbreviation,
+          currentRemainingPurse: Number(t.remainingPurse),
+          projectedRemainingPurse: Number(t.remainingPurse) + teamRefund,
+          initialPurse: Number(t.initialPurse),
+          activePurchasesCount: activePurchases.filter((p) => p.teamId === t.id).length
+        };
+      })
+    };
+  }
+
+  static async executeAuctionReset(params: {
+    tournamentId: string;
+    actorId: string;
+    password: string;
+    reason: string;
+    confirmText?: string;
+    dryRun?: boolean;
+  }): Promise<any> {
+    const trimmedReason = String(params.reason || '').trim();
+    if (trimmedReason.length < 5) {
+      throw TournamentService.httpResetError(400, 'Please enter a clear audit reason (minimum 5 characters).');
+    }
+
+    const preview = await TournamentService.previewAuctionReset(params.tournamentId);
+
+    if (params.dryRun) {
+      return {
+        dryRun: true,
+        executed: false,
+        preview
+      };
+    }
+
+    const expectedPhrase = `RESET ${(preview as any).tournamentName || (preview as any).parentTournamentName}`.toUpperCase();
+    const suppliedConfirm = String(params.confirmText || '').trim().toUpperCase();
+    if (suppliedConfirm !== 'RESET AUCTION' && suppliedConfirm !== expectedPhrase) {
+      throw TournamentService.httpResetError(
+        400,
+        `Confirmation text must match "RESET AUCTION" or "${expectedPhrase}".`
+      );
+    }
+
+    await TournamentService.verifyResetSecret(params.actorId, params.tournamentId, params.password);
+
+    if ((preview as any).resetScope === 'GOKUL_CUP_SEASON_2_PARENT_AND_ALL_CATEGORIES') {
+      return GokulCupSeason2ResetService.execute({
+        parentTournamentId: params.tournamentId,
+        actorId: params.actorId,
+        reason: trimmedReason
+      });
+    }
+
+    const now = new Date();
+    const txResult = await prisma.$transaction(async (tx) => {
+      const tournament = await tx.tournament.findUnique({
+        where: { id: params.tournamentId },
+        include: {
+          auctions: { select: { id: true, name: true, status: true, isPaused: true, currentLotId: true } },
+          teams: { orderBy: { name: 'asc' } },
+          marqueeDrafts: {
+            include: {
+              cards: { select: { id: true, cardNumber: true, playerId: true, status: true, selectedByTeamId: true } }
+            }
+          }
+        }
+      });
+
+      if (!tournament) {
+        throw TournamentService.httpResetError(404, 'Tournament not found.');
+      }
+
+      const auctionIds = tournament.auctions.map((a) => a.id);
+      const activePurchases = await tx.purchase.findMany({
+        where: { team: { tournamentId: params.tournamentId }, isReversed: false },
+        orderBy: { soldAt: 'asc' }
+      });
+      const lotsBeforeReset = auctionIds.length
+        ? await tx.auctionLot.findMany({
+            where: { auctionId: { in: auctionIds } },
+            select: { id: true, playerId: true, status: true, currentBid: true, winningTeamId: true, sequenceOrder: true }
+          })
+        : [];
+      const playersBeforeReset = await tx.player.findMany({
+        where: { tournamentId: params.tournamentId },
+        select: { id: true, allocationStatus: true, isMarquee: true }
+      });
+
+      const backupAudit = await tx.tournamentAuditLog.create({
+        data: {
+          tournamentId: params.tournamentId,
+          actorId: params.actorId,
+          action: 'AUCTION_RESET_BACKUP_SNAPSHOT',
+          reason: trimmedReason,
+          details: {
+            capturedAt: now.toISOString(),
+            tournamentStatus: tournament.status,
+            auctions: tournament.auctions,
+            teams: tournament.teams.map((t) => ({
+              id: t.id,
+              name: t.name,
+              initialPurse: Number(t.initialPurse),
+              remainingPurse: Number(t.remainingPurse)
+            })),
+            activePurchases: activePurchases.map((p) => ({
+              id: p.id,
+              teamId: p.teamId,
+              playerId: p.playerId,
+              lotId: p.lotId,
+              purchasePrice: Number(p.purchasePrice),
+              acquisitionType: p.acquisitionType,
+              soldAt: p.soldAt.toISOString()
+            })),
+            lotsCount: lotsBeforeReset.length,
+            playersAllocatedCount: playersBeforeReset.filter((p) => p.allocationStatus !== 'AVAILABLE').length
+          }
+        }
+      });
+
+      // Reconcile purchases via append-only REFUND_REVERSAL ledger entries and soft-reversal
+      const runningBalanceByTeam = new Map<string, bigint>();
+      for (const team of tournament.teams) {
+        runningBalanceByTeam.set(team.id, BigInt(team.remainingPurse));
+      }
+
+      for (const purchase of activePurchases) {
+        await tx.purchase.update({
+          where: { id: purchase.id },
+          data: {
+            isReversed: true,
+            reversedAt: now,
+            reversalReason: `AUCTION_RESET: ${trimmedReason}`,
+            posterStatus: 'REVERSED'
+          }
+        });
+
+        const prevBal = runningBalanceByTeam.get(purchase.teamId) ?? BigInt(0);
+        const nextBal = prevBal + BigInt(purchase.purchasePrice);
+        runningBalanceByTeam.set(purchase.teamId, nextBal);
+
+        await tx.purseLedger.create({
+          data: {
+            teamId: purchase.teamId,
+            actorId: params.actorId,
+            entryType: 'REFUND_REVERSAL',
+            amount: purchase.purchasePrice,
+            balanceAfter: nextBal,
+            description: `Full auction reset refund for purchase ${purchase.id}`,
+            reason: trimmedReason
+          }
+        });
+      }
+
+      const reconciledTeams: Array<{ id: string; name: string; remainingPurse: number }> = [];
+      for (const team of tournament.teams) {
+        const reconciled = await TournamentService.reconcileTeamFinancials(tx, team.id);
+        await tx.team.update({
+          where: { id: team.id },
+          data: { remainingPurse: reconciled.computedRemaining }
+        });
+        reconciledTeams.push({
+          id: team.id,
+          name: team.name,
+          remainingPurse: Number(reconciled.computedRemaining)
+        });
+      }
+
+      let reversedBidsCount = 0;
+      if (auctionIds.length > 0) {
+        const bidRes = await tx.bid.updateMany({
+          where: { lot: { auctionId: { in: auctionIds } }, isReversed: false },
+          data: { isReversed: true, reversedAt: now }
+        });
+        reversedBidsCount = bidRes.count;
+
+        await tx.auctionLot.updateMany({
+          where: { auctionId: { in: auctionIds } },
+          data: {
+            status: LotStatus.QUEUED,
+            currentBid: BigInt(0),
+            winningTeamId: null,
+            startedAt: null,
+            soldAt: null
+          }
+        });
+
+        await tx.auction.updateMany({
+          where: { id: { in: auctionIds } },
+          data: {
+            status: AuctionStatus.READY,
+            currentLotId: null,
+            isPaused: false,
+            startedAt: null,
+            endedAt: null,
+            version: { increment: 1 }
+          }
+        });
+      }
+
+      await tx.player.updateMany({
+        where: { tournamentId: params.tournamentId, allocationStatus: { not: 'INACTIVE' } },
+        data: { allocationStatus: 'AVAILABLE' }
+      });
+
+      // Reset marquee draft transactional status while preserving approved marquee roster & cards
+      for (const draft of tournament.marqueeDrafts) {
+        const hasConfiguredCards = draft.cards.some((c) => Boolean(c.playerId));
+        await tx.marqueeDraftCard.updateMany({
+          where: { draftId: draft.id },
+          data: {
+            status: 'AVAILABLE',
+            selectedByTeamId: null,
+            selectedAt: null,
+            revealedAt: null
+          }
+        });
+        await tx.marqueeSelectionOrder.updateMany({
+          where: { draftId: draft.id },
+          data: {
+            hasSelected: false,
+            isSkipped: false,
+            selectedAt: null
+          }
+        });
+        await tx.marqueeAllocation.updateMany({
+          where: { draftId: draft.id, status: 'MARQUEE_ALLOCATED' },
+          data: {
+            status: 'CORRECTED_REVERSED',
+            correctedAt: now,
+            correctedById: params.actorId,
+            correctionReason: `AUCTION_RESET: ${trimmedReason}`
+          }
+        });
+        await tx.marqueeDraft.update({
+          where: { id: draft.id },
+          data: {
+            status: hasConfiguredCards ? 'CONFIGURATION_IN_PROGRESS' : 'NOT_CONFIGURED',
+            revealedAt: null,
+            revealedById: null,
+            finalizedAt: null,
+            finalizedById: null,
+            completedAt: null,
+            currentTurnPosition: null,
+            currentTurnTeamId: null
+          }
+        });
+      }
+
+      await tx.tournament.update({
+        where: { id: params.tournamentId },
+        data: { status: TournamentStatus.UPCOMING }
+      });
+
+      await tx.tournamentAuditLog.create({
+        data: {
+          tournamentId: params.tournamentId,
+          actorId: params.actorId,
+          action: 'AUCTION_RESET_EXECUTED',
+          reason: trimmedReason,
+          details: {
+            backupSnapshotAuditId: backupAudit.id,
+            purchasesReversed: activePurchases.length,
+            bidsReversed: reversedBidsCount,
+            lotsReset: lotsBeforeReset.length,
+            reconciledTeams
+          }
+        }
+      });
+
+      return {
+        backupSnapshotAuditId: backupAudit.id,
+        purchasesReversed: activePurchases.length,
+        bidsReversed: reversedBidsCount,
+        lotsReset: lotsBeforeReset.length,
+        reconciledTeams,
+        auctionIds,
+        marqueeCategoryKeys: tournament.marqueeDrafts.map((d) => d.categoryKey)
+      };
+    });
+
+    const nextLifecyclePhase = resolveUnifiedLifecyclePhase({
+      tournamentStatus: TournamentStatus.UPCOMING,
+      auctionStatus: AuctionStatus.READY,
+      isAuctionPaused: false,
+      marqueeStatus: txResult.marqueeCategoryKeys.length ? 'CONFIGURATION_IN_PROGRESS' : 'NOT_CONFIGURED'
+    });
+
+    try {
+      const { getIO } = await import('../../sockets/socketServer');
+      const io = getIO();
+      if (io) {
+        const eventPayload = {
+          tournamentId: params.tournamentId,
+          auctionIds: txResult.auctionIds,
+          lifecyclePhase: nextLifecyclePhase,
+          resetAt: now.toISOString()
+        };
+        io.to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(SOCKET_EVENTS.AUCTION_RESET, eventPayload);
+        io.to(SOCKET_ROOMS.tournament(params.tournamentId)).emit(
+          SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED,
+          eventPayload
+        );
+        for (const aId of txResult.auctionIds) {
+          io.to(SOCKET_ROOMS.auction(aId)).emit(SOCKET_EVENTS.AUCTION_RESET, eventPayload);
+          io.to(SOCKET_ROOMS.auction(aId)).emit(SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED, eventPayload);
+        }
+      }
+    } catch {
+      // Socket broadcasts are non-fatal
+    }
+
+    return {
+      dryRun: false,
+      executed: true,
+      tournamentId: params.tournamentId,
+      lifecyclePhase: nextLifecyclePhase,
+      ...txResult
+    };
   }
 }

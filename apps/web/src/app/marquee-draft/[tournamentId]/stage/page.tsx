@@ -102,8 +102,21 @@ export default function MarqueeDraftStagePage() {
     }
   };
 
+  const handleOwnerSelectCard = async (card: MarqueeDraftCardDto) => {
+    if (!draft?.id || selectingBusy) return;
+    setSelectingBusy(true);
+    try {
+      await api.post(`/marquee-draft/owner/drafts/${draft.id}/select`, {
+        cardId: card.id
+      });
+      await refetch();
+    } finally {
+      setSelectingBusy(false);
+    }
+  };
+
   const handleHostAction = async (
-    action: 'draw' | 'start-selection' | 'undo-selection' | 'reset' | 'reveal'
+    action: 'draw' | 'start-selection' | 'undo-selection' | 'reset' | 'reveal' | 'finalize'
   ) => {
     if (!draft?.id || hostActionBusy) return;
     if (action === 'reset' && typeof window !== 'undefined') {
@@ -112,6 +125,12 @@ export default function MarqueeDraftStagePage() {
     }
     if (action === 'undo-selection' && typeof window !== 'undefined') {
       const ok = window.confirm('Undo the latest Marquee Card selection?');
+      if (!ok) return;
+    }
+    if (action === 'finalize' && typeof window !== 'undefined') {
+      const ok = window.confirm(
+        'Finalize revealed marquee allocations and deduct team purses once? This commits squads & purchases.'
+      );
       if (!ok) return;
     }
     setHostActionBusy(action);
@@ -125,7 +144,9 @@ export default function MarqueeDraftStagePage() {
               ? `/marquee-draft/host/drafts/${draft.id}/undo-selection`
               : action === 'reset'
                 ? `/marquee-draft/host/drafts/${draft.id}/reset-order`
-                : `/marquee-draft/host/drafts/${draft.id}/reveal`;
+                : action === 'finalize'
+                  ? `/marquee-draft/host/drafts/${draft.id}/finalize`
+                  : `/marquee-draft/host/drafts/${draft.id}/reveal`;
       const body =
         action === 'reset'
           ? {
@@ -191,11 +212,13 @@ export default function MarqueeDraftStagePage() {
         hostActionBusy={hostActionBusy}
         onSelectCategory={(catKey) => setSelectedCategory(catKey)}
         onHostAssignCard={isHostRole ? handleHostAssignCard : undefined}
+        onOwnerSelectCard={isOwnerRole ? handleOwnerSelectCard : undefined}
         onHostDrawOrder={() => handleHostAction('draw')}
         onHostStartSelection={() => handleHostAction('start-selection')}
         onHostUndoSelection={() => handleHostAction('undo-selection')}
         onHostResetDraft={() => handleHostAction('reset')}
         onHostTriggerReveal={() => handleHostAction('reveal')}
+        onHostFinalizeDraft={() => handleHostAction('finalize')}
         onExit={() => router.back()}
         exitLabel="Back to Dashboard"
       />

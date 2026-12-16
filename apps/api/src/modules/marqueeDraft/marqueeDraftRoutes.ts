@@ -19,6 +19,12 @@ const hostRoles = authorizeRoles(
   UserRole.ASSISTANT_AUCTIONEER
 );
 
+const adminRoles = authorizeRoles(
+  UserRole.SUPER_ADMIN,
+  UserRole.ORG_ADMIN,
+  UserRole.TOURNAMENT_ADMIN
+);
+
 // Public / Spectator Routes
 router.get('/assets/:filename', MarqueeDraftController.serveAsset);
 router.get('/public/tournaments/:tournamentId/status', MarqueeDraftController.publicGetStatus);
@@ -61,5 +67,9 @@ router.post(
   MarqueeDraftController.hostCorrectAllocation
 );
 router.patch('/host/drafts/:draftId/visibility', authenticate, hostRoles, MarqueeDraftController.hostUpdateVisibility);
+
+// Admin-Only Marquee Player & Pricing Administration (distinct from Blind Host Studio & Franchise Assignment)
+router.get('/admin/tournaments/:tournamentId/cards', authenticate, adminRoles, MarqueeDraftController.adminGetCardPlayers);
+router.patch('/admin/drafts/:draftId/cards/:cardId/player', authenticate, adminRoles, MarqueeDraftController.adminUpdateCardPlayer);
 
 export default router;

@@ -154,6 +154,14 @@ export interface TeamPurseSnapshot {
   canBid: boolean;
 }
 
+export type UnifiedAuctionLifecyclePhase =
+  | 'MARQUEE_SETUP'
+  | 'MARQUEE_IN_PROGRESS'
+  | 'MARQUEE_REVEALED'
+  | 'LIVE_AUCTION'
+  | 'AUCTION_PAUSED'
+  | 'AUCTION_COMPLETED';
+
 export interface AuctionSnapshot {
   auctionId: string;
   tournamentId: string;
@@ -161,6 +169,7 @@ export interface AuctionSnapshot {
   parentTournamentId?: string | null;
   parentTournamentName?: string | null;
   categoryLabel?: string | null;
+  lifecyclePhase?: UnifiedAuctionLifecyclePhase;
   tournamentBranding?: {
     logoUrl?: string | null;
     bannerUrl?: string | null;
@@ -187,6 +196,19 @@ export interface AuctionSnapshot {
     basePrice: number;
     photoUrl?: string | null;
   }>;
+  unsoldLots?: Array<{
+    lotId: string;
+    sequenceOrder: number;
+    playerId: string;
+    playerNumber?: number;
+    playerName: string;
+    playerRole: CricketRole;
+    basePrice: number;
+    photoUrl?: string | null;
+  }>;
+  queuedCount?: number;
+  unsoldCount?: number;
+  canStartUnsoldRound?: boolean;
   recentSoldLots: Array<{
     purchaseId?: string;
     lotId: string;
@@ -253,6 +275,7 @@ export type ChatSystemEventType =
   | 'LEADING_FRANCHISE_CHANGED'
   | 'SOLD'
   | 'UNSOLD'
+  | 'UNSOLD_ROUND_STARTED'
   | 'TRANSACTION_REVERSED'
   | 'AUCTION_PAUSED'
   | 'AUCTION_RESUMED'
@@ -510,4 +533,19 @@ export interface MarqueeSpectatorDraftDto extends MarqueeDraftSnapshotDto {
 export interface MarqueeRevealedDraftDto extends MarqueeDraftSnapshotDto {
   viewerRole: 'REVEAL';
   isRevealed: true;
+}
+
+export interface MarqueeFinalizationConflictDto {
+  type: 'EXISTING_PURCHASE' | 'EXISTING_MARQUEE_ALLOCATION';
+  playerId: string;
+  playerNumber: number | null;
+  playerName: string;
+  teamId: string;
+  teamName: string;
+  acquisitionType: string;
+  amount: number;
+  purchaseId?: string | null;
+  lotId?: string | null;
+  draftId?: string | null;
+  message: string;
 }

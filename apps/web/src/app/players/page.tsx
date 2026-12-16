@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import {
   Search,
   Edit3,
@@ -43,6 +44,7 @@ export default function PreAuctionPlayerManagementPage() {
   const { user, token } = useAuthStore();
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [poolStatusFilter, setPoolStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE'>('ALL');
   const [tournamentFilter, setTournamentFilter] = useState<string>('');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -71,11 +73,12 @@ export default function PreAuctionPlayerManagementPage() {
   });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['players-admin-manage', categoryFilter, statusFilter, tournamentFilter, debouncedSearch, page],
+    queryKey: ['players-admin-manage', categoryFilter, statusFilter, poolStatusFilter, tournamentFilter, debouncedSearch, page],
     queryFn: async () => {
       const qs = new URLSearchParams({
         category: categoryFilter,
         profileStatus: statusFilter,
+        status: poolStatusFilter,
         page: String(page),
         limit: '25'
       });
@@ -216,6 +219,21 @@ export default function PreAuctionPlayerManagementPage() {
                     </div>
 
                     <select
+                      value={poolStatusFilter}
+                      onChange={(e) => {
+                        setPoolStatusFilter(e.target.value as any);
+                        setPage(1);
+                      }}
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                    >
+                      <option value="ALL">All Auction Statuses</option>
+                      <option value="AVAILABLE">In Pool (Available)</option>
+                      <option value="SOLD">Sold</option>
+                      <option value="UNSOLD">Unsold</option>
+                      <option value="MARQUEE">Marquee Pool</option>
+                    </select>
+
+                    <select
                       value={statusFilter}
                       onChange={(e) => {
                         setStatusFilter(e.target.value);
@@ -284,19 +302,16 @@ export default function PreAuctionPlayerManagementPage() {
                         {players.map((player) => (
                           <tr key={player.id} className="hover:bg-slate-50/80 transition-colors">
                             <td className="py-3 px-4">
-                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
-                                {player.photoUrl ? (
-                                  <img
-                                    src={player.photoUrl}
-                                    alt={player.fullName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="text-xs font-black text-slate-500">
-                                    {player.fullName?.slice(0, 2).toUpperCase()}
-                                  </span>
-                                )}
-                              </div>
+                              <ResponsivePlayerImage
+                                src={player.photoUrl}
+                                alt={player.fullName}
+                                fallbackText={player.fullName}
+                                subtitle={`${player.playerCategory || 'Player'} • ${String(player.role || '').replace(/_/g, ' ')}`}
+                                zoomable={true}
+                                className="w-10 h-10 rounded-xl border border-slate-200 shrink-0"
+                                objectFit="cover"
+                                objectPosition="top"
+                              />
                             </td>
 
                             <td className="py-3 px-4">

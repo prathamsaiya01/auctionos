@@ -6,7 +6,8 @@ import {
   SOCKET_EVENTS,
   SOCKET_ROOMS,
   AuctionSnapshot,
-  UserRole
+  UserRole,
+  resolveUnifiedLifecyclePhase
 } from '@auctionos/shared';
 import {
   validateBid,
@@ -274,6 +275,7 @@ export class AuctionService {
           select: {
             id: true,
             name: true,
+            status: true,
             parentTournamentId: true,
             categoryLabel: true,
             parentTournament: { select: { id: true, name: true } },
@@ -317,16 +319,34 @@ export class AuctionService {
 
     if (!auction) return null;
 
-    // Fetch tournament teams with authoritative non-reversed purchases
-    const teams = await prisma.team.findMany({
-      where: { tournamentId: auction.tournamentId },
-      include: {
-        purchases: {
-          where: { isReversed: false },
-          select: { playerId: true, purchasePrice: true }
-        }
-      },
-      orderBy: { name: 'asc' }
+    // Fetch tournament teams with authoritative non-reversed purchases + marquee draft status
+    const [teams, marqueeDraft] = await Promise.all([
+      prisma.team.findMany({
+        where: { tournamentId: auction.tournamentId },
+        include: {
+          purchases: {
+            where: { isReversed: false },
+            select: { playerId: true, purchasePrice: true }
+          }
+        },
+        orderBy: { name: 'asc' }
+      }),
+      prisma.marqueeDraft.findFirst({
+        where: { tournamentId: auction.tournamentId },
+        select: { status: true }
+      })
+    ]);
+
+    const purchasedPlayerIds = new Set<string>();
+    for (const tm of teams) {
+      for (const pur of tm.purchases) purchasedPlayerIds.add(pur.playerId);
+    }
+
+    const lifecyclePhase = resolveUnifiedLifecyclePhase({
+      tournamentStatus: auction.tournament.status,
+      auctionStatus: auction.status,
+      isAuctionPaused: auction.isPaused,
+      marqueeStatus: marqueeDraft?.status
     });
 
     const activeLot = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
@@ -422,9 +442,47 @@ export class AuctionService {
       })
     );
 
-    const nextLots = auction.lots
-      .filter((l) => l.status === LotStatus.QUEUED && l.player?.isActive !== false)
-      .slice(0, 10)
+    const seenQueuedPlayerIds = new Set<string>();
+    const allQueuedLots = auction.lots.filter((l) => {
+      if (
+        l.status !== LotStatus.QUEUED ||
+        l.player?.isActive === false ||
+        l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+        purchasedPlayerIds.has(l.playerId) ||
+        seenQueuedPlayerIds.has(l.playerId)
+      ) {
+        return false;
+      }
+      seenQueuedPlayerIds.add(l.playerId);
+      return true;
+    });
+
+    const nextLots = allQueuedLots.slice(0, 10).map((l) => ({
+      lotId: l.id,
+      sequenceOrder: l.sequenceOrder,
+      playerId: l.player.id,
+      playerNumber: l.player.playerNumber,
+      playerName: l.player.fullName,
+      playerRole: l.player.role as any,
+      basePrice: Number(l.basePrice),
+      photoUrl: l.player.photoUrl
+    }));
+
+    const seenUnsoldPlayerIds = new Set<string>();
+    const unsoldLots = auction.lots
+      .filter((l) => {
+        if (
+          l.status !== LotStatus.UNSOLD ||
+          l.player?.isActive === false ||
+          l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+          purchasedPlayerIds.has(l.playerId) ||
+          seenUnsoldPlayerIds.has(l.playerId)
+        ) {
+          return false;
+        }
+        seenUnsoldPlayerIds.add(l.playerId);
+        return true;
+      })
       .map((l) => ({
         lotId: l.id,
         sequenceOrder: l.sequenceOrder,
@@ -435,6 +493,10 @@ export class AuctionService {
         basePrice: Number(l.basePrice),
         photoUrl: l.player.photoUrl
       }));
+
+    const queuedCount = allQueuedLots.length;
+    const unsoldCount = unsoldLots.length;
+    const canStartUnsoldRound = queuedCount === 0 && !activeLot && unsoldCount > 0;
 
     // Find sold lots
     const purchases = await prisma.purchase.findMany({
@@ -496,6 +558,7 @@ export class AuctionService {
       parentTournamentId: auction.tournament.parentTournamentId || null,
       parentTournamentName: auction.tournament.parentTournament?.name || null,
       categoryLabel: auction.tournament.categoryLabel || null,
+      lifecyclePhase,
       tournamentBranding: {
         logoUrl: auction.tournament.logoUrl,
         bannerUrl: auction.tournament.bannerUrl,
@@ -513,6 +576,10 @@ export class AuctionService {
       maxSquadLimit: maxLimit,
       currentLot: currentLotSnapshot,
       nextLots,
+      unsoldLots,
+      queuedCount,
+      unsoldCount,
+      canStartUnsoldRound,
       recentSoldLots,
       teams: teamSnapshots,
       countdownSeconds: auction.countdownSeconds || 15,
@@ -545,6 +612,19 @@ export class AuctionService {
     try {
       const io = getIO();
       io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, snapshot);
+      if (snapshot.tournamentId && snapshot.lifecyclePhase) {
+        io.to(SOCKET_ROOMS.tournament(snapshot.tournamentId)).emit(
+          SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED,
+          {
+            tournamentId: snapshot.tournamentId,
+            auctionId,
+            lifecyclePhase: snapshot.lifecyclePhase,
+            auctionStatus: snapshot.status,
+            isPaused: snapshot.isPaused,
+            version: snapshot.version
+          }
+        );
+      }
     } catch {
       // Socket server may not be initialized in standalone service tests
     }
@@ -821,57 +901,162 @@ export class AuctionService {
    * Announce Next Player
    */
   static async nextPlayer(auctionId: string, specificLotId?: string) {
-    const auction = await prisma.auction.findUnique({
-      where: { id: auctionId },
-      include: {
-        tournament: { select: { id: true, name: true } },
-        lots: {
-          include: {
-            player: {
-              select: { id: true, fullName: true, playerCategory: true, role: true, allocationStatus: true }
-            }
-          },
-          orderBy: { sequenceOrder: 'asc' }
+    const txRes = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${auctionId} FOR UPDATE`;
+
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        include: {
+          tournament: { select: { id: true, name: true } },
+          lots: {
+            include: {
+              player: {
+                select: {
+                  id: true,
+                  playerNumber: true,
+                  fullName: true,
+                  playerCategory: true,
+                  role: true,
+                  isActive: true,
+                  allocationStatus: true
+                }
+              }
+            },
+            orderBy: { sequenceOrder: 'asc' }
+          }
+        }
+      });
+
+      if (!auction) throw new Error('Auction not found');
+
+      const activePurchases = await tx.purchase.findMany({
+        where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
+        select: { playerId: true }
+      });
+      const soldPlayerIds = new Set(activePurchases.map((p) => p.playerId));
+
+      const currentActive = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
+      if (currentActive && currentActive.id !== specificLotId) {
+        // NEVER automatically mark a player UNSOLD merely because they were skipped or another player was called.
+        // Return skipped ACTIVE lot cleanly back to QUEUED unless it had bids (wait: keep QUEUED as requested unless explicitly marked UNSOLD).
+        await tx.auctionLot.update({
+          where: { id: currentActive.id },
+          data: { status: LotStatus.QUEUED }
+        });
+      }
+
+      const isEligibleLot = (l: (typeof auction.lots)[number]) =>
+        l.player?.isActive !== false &&
+        l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
+        !soldPlayerIds.has(l.playerId);
+
+      let nextLot = specificLotId
+        ? auction.lots.find((l) => l.id === specificLotId)
+        : auction.lots.find((l) => l.status === LotStatus.QUEUED && isEligibleLot(l));
+
+      if (specificLotId) {
+        if (!nextLot) {
+          throw new Error('Requested lot was not found in this auction.');
+        }
+        if (!isEligibleLot(nextLot) || nextLot.status === LotStatus.SOLD) {
+          throw new Error(
+            `${nextLot.player?.fullName || 'Player'} has already been sold or allocated and cannot enter the active queue.`
+          );
+        }
+        if (nextLot.status === LotStatus.WITHDRAWN) {
+          throw new Error(`${nextLot.player?.fullName || 'Player'} is inactive/withdrawn.`);
         }
       }
-    });
 
-    if (!auction) throw new Error('Auction not found');
+      if (nextLot) {
+        // Deduplicate any other QUEUED/ACTIVE lot for the same playerId
+        await tx.auctionLot.updateMany({
+          where: {
+            auctionId,
+            playerId: nextLot.playerId,
+            id: { not: nextLot.id },
+            status: { in: [LotStatus.QUEUED, LotStatus.ACTIVE] }
+          },
+          data: { status: LotStatus.SKIPPED }
+        });
 
-    const currentActive = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
-    if (currentActive && currentActive.id !== specificLotId) {
-      const nextStatusForSkipped =
-        specificLotId && Number(currentActive.currentBid) === 0
-          ? LotStatus.QUEUED
-          : LotStatus.UNSOLD;
-      await prisma.auctionLot.update({
-        where: { id: currentActive.id },
-        data: { status: nextStatusForSkipped }
-      });
-    }
+        await tx.auctionLot.update({
+          where: { id: nextLot.id },
+          data: {
+            status: LotStatus.ACTIVE,
+            startedAt: new Date(),
+            ...(nextLot.status === LotStatus.UNSOLD ? { currentBid: BigInt(0), winningTeamId: null } : {})
+          }
+        });
 
-    const nextLot = specificLotId
-      ? auction.lots.find((l) => l.id === specificLotId && l.player?.allocationStatus !== 'MARQUEE_ALLOCATED')
-      : auction.lots.find(
-          (l) => l.status === LotStatus.QUEUED && l.player?.allocationStatus !== 'MARQUEE_ALLOCATED'
-        );
+        await tx.player.update({
+          where: { id: nextLot.playerId },
+          data: { allocationStatus: 'AVAILABLE' }
+        });
 
-    if (nextLot) {
-      await prisma.auctionLot.update({
-        where: { id: nextLot.id },
-        data: { status: LotStatus.ACTIVE, startedAt: new Date() }
-      });
+        const saved = await tx.auction.update({
+          where: { id: auctionId },
+          data: {
+            status: AuctionStatus.LIVE,
+            isPaused: false,
+            currentLotId: nextLot.id,
+            version: { increment: 1 }
+          }
+        });
 
-      const saved = await prisma.auction.update({
+        return {
+          outcome: 'ACTIVATED' as const,
+          auction,
+          currentActive,
+          nextLot,
+          saved
+        };
+      }
+
+      const remainingUnsoldCount = auction.lots.filter(
+        (l) => l.status === LotStatus.UNSOLD && isEligibleLot(l)
+      ).length;
+
+      if (remainingUnsoldCount > 0) {
+        // Do NOT auto-complete while unsold players await an explicit Unsold Round
+        const saved = await tx.auction.update({
+          where: { id: auctionId },
+          data: {
+            currentLotId: null,
+            version: { increment: 1 }
+          }
+        });
+        return {
+          outcome: 'AWAITING_UNSOLD_ROUND' as const,
+          auction,
+          remainingUnsoldCount,
+          saved
+        };
+      }
+
+      const saved = await tx.auction.update({
         where: { id: auctionId },
         data: {
-          status: AuctionStatus.LIVE,
+          status: AuctionStatus.COMPLETED,
           isPaused: false,
-          currentLotId: nextLot.id,
+          currentLotId: null,
+          endedAt: new Date(),
           version: { increment: 1 }
         }
       });
+      await tx.tournament.update({
+        where: { id: auction.tournamentId },
+        data: { status: 'COMPLETED' }
+      });
+      return {
+        outcome: 'COMPLETED' as const,
+        auction,
+        saved
+      };
+    });
 
+    if (txRes.outcome === 'ACTIVATED') {
+      const { auction, currentActive, nextLot, saved } = txRes;
       AuctionService.resetTimer(auctionId, nextLot.id, auction.countdownSeconds || 15);
       const snapshot = await AuctionService.broadcastSnapshot(auctionId);
 
@@ -908,38 +1093,178 @@ export class AuctionService {
       });
 
       return snapshot;
-    } else {
-      const saved = await prisma.$transaction(async (tx) => {
-        const up = await tx.auction.update({
-          where: { id: auctionId },
-          data: {
-            status: AuctionStatus.COMPLETED,
-            isPaused: false,
-            endedAt: new Date(),
-            version: { increment: 1 }
-          }
-        });
-        await tx.tournament.update({
-          where: { id: auction.tournamentId },
-          data: { status: 'COMPLETED' }
-        });
-        return up;
-      });
+    }
 
-      AuctionService.stopTimer(auctionId);
-      const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+    AuctionService.stopTimer(auctionId);
+    const snapshot = await AuctionService.broadcastSnapshot(auctionId);
 
+    if (txRes.outcome === 'COMPLETED') {
       await ChatService.emitSystemEvent({
-        tournamentId: auction.tournamentId,
+        tournamentId: txRes.auction.tournamentId,
         auctionId,
         eventType: 'AUCTION_COMPLETED',
-        eventKey: `auction_completed_${auctionId}_v${saved.version}`,
-        message: `Auction Completed! All lots in ${auction.tournament.name} have concluded.`,
+        eventKey: `auction_completed_${auctionId}_v${txRes.saved.version}`,
+        message: `Auction Completed! All lots in ${txRes.auction.tournament.name} have concluded.`,
         metadata: { auctionId }
       });
-
-      return snapshot;
     }
+
+    return snapshot;
+  }
+
+  /**
+   * Explicit Host action to start the Unsold Round ONLY after all regular QUEUED lots have been screened once.
+   * Re-queues eligible UNSOLD players in controlled sequential order without duplicates.
+   */
+  static async startUnsoldRound(auctionId: string, actorId?: string) {
+    const txRes = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Auction" WHERE id = ${auctionId} FOR UPDATE`;
+
+      const auction = await tx.auction.findUnique({
+        where: { id: auctionId },
+        include: {
+          tournament: { select: { id: true, name: true } },
+          lots: {
+            include: {
+              player: {
+                select: {
+                  id: true,
+                  playerNumber: true,
+                  fullName: true,
+                  isActive: true,
+                  allocationStatus: true
+                }
+              }
+            },
+            orderBy: [{ sequenceOrder: 'asc' }]
+          }
+        }
+      });
+
+      if (!auction) throw new Error('Auction not found.');
+
+      const activePurchases = await tx.purchase.findMany({
+        where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
+        select: { playerId: true }
+      });
+      const soldPlayerIds = new Set(activePurchases.map((p) => p.playerId));
+
+      const hasActiveLot = auction.lots.some((l) => l.status === LotStatus.ACTIVE);
+      if (hasActiveLot) {
+        const err: any = new Error(
+          'Resolve or re-queue the current active player before starting the Unsold Round.'
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const remainingQueued = auction.lots.filter(
+        (l) =>
+          l.status === LotStatus.QUEUED &&
+          l.player?.isActive !== false &&
+          l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
+          !soldPlayerIds.has(l.playerId)
+      );
+      if (remainingQueued.length > 0) {
+        const err: any = new Error(
+          `Cannot start Unsold Round while ${remainingQueued.length} available queued player(s) remain unscreened.`
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+
+      const seenUnsoldPlayerIds = new Set<string>();
+      const eligibleUnsoldLots = auction.lots
+        .filter((l) => {
+          if (
+            l.status !== LotStatus.UNSOLD ||
+            l.player?.isActive === false ||
+            l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+            soldPlayerIds.has(l.playerId) ||
+            seenUnsoldPlayerIds.has(l.playerId)
+          ) {
+            return false;
+          }
+          seenUnsoldPlayerIds.add(l.playerId);
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.sequenceOrder !== b.sequenceOrder) return a.sequenceOrder - b.sequenceOrder;
+          return (a.player?.playerNumber || 999999) - (b.player?.playerNumber || 999999);
+        });
+
+      if (eligibleUnsoldLots.length === 0) {
+        const err: any = new Error('No eligible UNSOLD players remain to re-enter the queue.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const maxSeq = auction.lots.reduce((m, l) => Math.max(m, l.sequenceOrder), 0);
+
+      for (let idx = 0; idx < eligibleUnsoldLots.length; idx++) {
+        const lot = eligibleUnsoldLots[idx];
+        await tx.auctionLot.update({
+          where: { id: lot.id },
+          data: {
+            status: LotStatus.QUEUED,
+            sequenceOrder: maxSeq + idx + 1,
+            currentBid: BigInt(0),
+            winningTeamId: null,
+            soldAt: null
+          }
+        });
+      }
+
+      await tx.player.updateMany({
+        where: { id: { in: eligibleUnsoldLots.map((l) => l.playerId) } },
+        data: { allocationStatus: 'AVAILABLE' }
+      });
+
+      const saved = await tx.auction.update({
+        where: { id: auctionId },
+        data: {
+          status: AuctionStatus.LIVE,
+          isPaused: false,
+          currentLotId: null,
+          version: { increment: 1 }
+        }
+      });
+
+      await tx.tournament.update({
+        where: { id: auction.tournamentId },
+        data: { status: 'LIVE' }
+      });
+
+      await tx.auctionAuditLog.create({
+        data: {
+          auctionId,
+          userId: actorId || null,
+          action: 'UNSOLD_ROUND_STARTED',
+          details: {
+            requeuedCount: eligibleUnsoldLots.length,
+            playerIds: eligibleUnsoldLots.map((l) => l.playerId)
+          }
+        }
+      });
+
+      return {
+        tournamentId: auction.tournamentId,
+        requeuedCount: eligibleUnsoldLots.length,
+        version: saved.version
+      };
+    });
+
+    const snapshot = await AuctionService.broadcastSnapshot(auctionId);
+    await ChatService.emitSystemEvent({
+      tournamentId: txRes.tournamentId,
+      auctionId,
+      eventType: 'UNSOLD_ROUND_STARTED',
+      eventKey: `unsold_round_${auctionId}_v${txRes.version}`,
+      message: `Unsold Round started! ${txRes.requeuedCount} previously unsold player(s) entered the queue cleanly.`,
+      metadata: { auctionId, requeuedCount: txRes.requeuedCount }
+    });
+
+    return snapshot;
   }
 
   /**
@@ -1261,7 +1586,7 @@ export class AuctionService {
         );
       }
 
-      // 1. Mark Lot SOLD
+      // 1. Mark Lot SOLD & Player allocationStatus = SOLD
       await tx.auctionLot.update({
         where: { id: lot.id },
         data: {
@@ -1270,6 +1595,11 @@ export class AuctionService {
           winningTeamId: team.id,
           currentBid: salePrice
         }
+      });
+
+      await tx.player.update({
+        where: { id: lot.playerId },
+        data: { allocationStatus: 'SOLD' }
       });
 
       // 2. Create Purchase record (tracks SOLD poster idempotency state)
@@ -1335,6 +1665,7 @@ export class AuctionService {
       await tx.auction.update({
         where: { id: auctionId },
         data: {
+          currentLotId: null,
           version: { increment: 1 },
           soldAudioCursorSeconds: audioMeta.nextCursor,
           soldAudioPlayCount: audioMeta.playCount
@@ -1424,9 +1755,14 @@ export class AuctionService {
         }
       });
 
+      await tx.player.update({
+        where: { id: lot.playerId },
+        data: { allocationStatus: 'UNSOLD' }
+      });
+
       const updatedAuction = await tx.auction.update({
         where: { id: auctionId },
-        data: { version: { increment: 1 } },
+        data: { currentLotId: null, version: { increment: 1 } },
         select: { tournamentId: true, version: true }
       });
 
@@ -1547,6 +1883,11 @@ export class AuctionService {
           }
         });
 
+        await tx.player.update({
+          where: { id: lot.playerId },
+          data: { allocationStatus: 'AVAILABLE' }
+        });
+
         reversedType = 'SOLD_REVERSED';
       } else if (lot.status === LotStatus.UNSOLD) {
         // 2. If lot was UNSOLD: restore lot to ACTIVE stage cleanly
@@ -1557,6 +1898,11 @@ export class AuctionService {
             soldAt: null,
             winningTeamId: null
           }
+        });
+
+        await tx.player.update({
+          where: { id: lot.playerId },
+          data: { allocationStatus: 'AVAILABLE' }
         });
 
         reversedType = 'UNSOLD_REVERSED';

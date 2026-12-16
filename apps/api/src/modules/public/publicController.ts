@@ -8,6 +8,7 @@ import {
   computeTeamPurseSummary,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
+import { resolveUnifiedLifecyclePhase } from '@auctionos/shared';
 
 export class PublicController {
   static async getNetworkInfo(_req: Request, res: Response): Promise<void> {
@@ -182,6 +183,98 @@ export class PublicController {
       });
 
       res.json({ success: true, data: formatted });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * GET /api/v1/public/tournaments/:tournamentId/lifecycle
+   * Authoritative persisted lifecycle state across Marquee and Live Auction for Spectators & Owners.
+   */
+  static async getTournamentLifecycle(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { tournamentId } = req.params;
+      const access = await resolvePublicOrMemberTournament(req as any, tournamentId);
+      if (!access.ok) {
+        res.status(access.status).json({ success: false, message: access.message });
+        return;
+      }
+
+      const t = access.tournament;
+      const childIds = (t.childAuctions || []).map((c: any) => c.id);
+      const targetIds = [t.id, ...childIds];
+
+      const drafts = await prisma.marqueeDraft.findMany({
+        where: { tournamentId: { in: targetIds } },
+        select: {
+          tournamentId: true,
+          categoryKey: true,
+          status: true,
+          isPublicVisible: true,
+          revealedAt: true,
+          finalizedAt: true,
+          updatedAt: true
+        }
+      });
+
+      const draftByTournament = new Map<string, typeof drafts[number]>();
+      for (const d of drafts) {
+        if (!draftByTournament.has(d.tournamentId)) {
+          draftByTournament.set(d.tournamentId, d);
+        }
+      }
+
+      const primaryAuction = t.auctions?.[0] || null;
+      const ownDraft = draftByTournament.get(t.id) || null;
+      const ownPhase = resolveUnifiedLifecyclePhase({
+        tournamentStatus: t.status,
+        auctionStatus: primaryAuction?.status,
+        isAuctionPaused: (primaryAuction as any)?.isPaused,
+        marqueeStatus: ownDraft?.status
+      });
+
+      const categories = (t.childAuctions || []).map((c: any) => {
+        const cAuc = c.auctions?.[0] || null;
+        const cDraft = draftByTournament.get(c.id) || null;
+        const cPhase = resolveUnifiedLifecyclePhase({
+          tournamentStatus: c.status,
+          auctionStatus: cAuc?.status,
+          isAuctionPaused: cAuc?.isPaused,
+          marqueeStatus: cDraft?.status
+        });
+        return {
+          tournamentId: c.id,
+          name: c.name,
+          categoryLabel: c.categoryLabel || c.name,
+          scheduledAt: c.scheduledAt ? new Date(c.scheduledAt).toISOString() : null,
+          tournamentStatus: c.status,
+          auctionId: cAuc?.id || null,
+          auctionStatus: cAuc?.status || null,
+          isPaused: Boolean(cAuc?.isPaused),
+          marqueeStatus: cDraft?.status || 'NOT_CONFIGURED',
+          isMarqueePublicVisible: Boolean(cDraft?.isPublicVisible),
+          lifecyclePhase: cPhase
+        };
+      });
+
+      res.json({
+        success: true,
+        data: {
+          tournamentId: t.id,
+          parentTournamentId: t.parentTournamentId || null,
+          isEventSeries: Boolean(t.isEventSeries),
+          scheduledAt: t.scheduledAt ? new Date(t.scheduledAt).toISOString() : null,
+          tournamentStatus: t.status,
+          activeAuctionId: primaryAuction?.id || null,
+          auctionStatus: primaryAuction?.status || null,
+          isPaused: Boolean((primaryAuction as any)?.isPaused),
+          marqueeStatus: ownDraft?.status || 'NOT_CONFIGURED',
+          isMarqueePublicVisible: Boolean(ownDraft?.isPublicVisible),
+          lifecyclePhase: ownPhase,
+          categories
+        }
+      });
     } catch (err) {
       next(err);
     }

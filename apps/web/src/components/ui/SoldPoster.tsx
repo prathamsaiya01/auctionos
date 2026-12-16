@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Download, Check } from 'lucide-react';
+import { Download, Check, AlertTriangle } from 'lucide-react';
 import { TeamShield } from './TeamShield';
-import { getRuntimeApiOrigin } from '@/lib/runtimeUrls';
+import { ResponsivePlayerImage } from './ResponsivePlayerImage';
+import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
 
 export interface SoldPosterData {
   purchaseId?: string;
@@ -14,6 +15,7 @@ export interface SoldPosterData {
   winningTeamName: string;
   winningTeamAbbr: string;
   winningTeamColor?: string | null;
+  winningTeamLogoUrl?: string | null;
   finalPrice: number;
   lotNumber?: number | string;
   tournamentName?: string;
@@ -42,177 +44,29 @@ export function SoldPoster({
 }: SoldPosterProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
-  const [photoError, setPhotoError] = useState(false);
-
-  const apiBase = getRuntimeApiOrigin();
-  const serverPosterUrl = data.posterUrl
-    ? `${apiBase}${data.posterUrl.startsWith('/') ? '' : '/'}${data.posterUrl}`
-    : data.purchaseId
-      ? `${apiBase}/api/v1/posters/${data.purchaseId}.png`
-      : null;
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const handleDownload = async () => {
     setIsDownloading(true);
+    setDownloadError(null);
     try {
-      // 1. Prefer server-generated official 1199x1312 PNG when available for this committed purchaseId
-      if (serverPosterUrl) {
-        const res = await fetch(serverPosterUrl);
-        if (res.ok) {
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.download = `${data.playerName.replace(/\s+/g, '_')}_SOLD_${data.winningTeamAbbr}.png`;
-          link.href = url;
-          link.click();
-          URL.revokeObjectURL(url);
-          setDownloadSuccess(true);
-          setTimeout(() => setDownloadSuccess(false), 3000);
-          setIsDownloading(false);
-          return;
-        }
+      const pngBlob = await renderSoldPosterBlob(data);
+      const url = URL.createObjectURL(pngBlob);
+      try {
+        const link = document.createElement('a');
+        link.download = buildSoldPosterFilename(data);
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-
-      // 2. Fallback: render identical 1199x1312 canvas using approved Canva base plate + photo
-      const canvas = document.createElement('canvas');
-      canvas.width = 1199;
-      canvas.height = 1312;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        setIsDownloading(false);
-        return;
-      }
-
-      ctx.fillStyle = '#F4EDDE';
-      ctx.fillRect(0, 0, 1199, 1312);
-
-      const loadImg = (src: string, crossOrigin?: string) =>
-        new Promise<HTMLImageElement | null>((resolve) => {
-          const img = new Image();
-          if (crossOrigin) img.crossOrigin = crossOrigin;
-          img.onload = () => resolve(img);
-          img.onerror = () => resolve(null);
-          img.src = src;
-        });
-
-      // Draw tilted player portrait behind Polaroid cutout window (preserving original background!)
-      if (data.playerPhotoUrl) {
-        const portrait = await loadImg(data.playerPhotoUrl, 'anonymous');
-        if (portrait) {
-          ctx.save();
-          ctx.translate(310, 748);
-          ctx.rotate((-5.4 * Math.PI) / 180);
-          const bw = 435;
-          const bh = 550;
-          const scale = Math.max(bw / portrait.width, bh / portrait.height);
-          const dw = portrait.width * scale;
-          const dh = portrait.height * scale;
-          ctx.beginPath();
-          ctx.rect(-bw / 2, -bh / 2, bw, bh);
-          ctx.clip();
-          ctx.drawImage(portrait, -dw / 2, -bh / 2, dw, dh);
-          ctx.restore();
-        }
-      }
-
-      const baseImg = await loadImg('/images/posters/canva-sold-master-base.png');
-      if (baseImg) {
-        ctx.drawImage(baseImg, 0, 0, 1199, 1312);
-      }
-
-      // Category on gold brush dab
-      if (data.playerCategory) {
-        ctx.save();
-        ctx.translate(786, 512);
-        ctx.rotate((-4.5 * Math.PI) / 180);
-        ctx.fillStyle = '#540D0D';
-        ctx.font = 'bold 26px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(data.playerCategory.toUpperCase(), 0, 0);
-        ctx.restore();
-      }
-
-      // Player Name
-      ctx.save();
-      ctx.translate(820, 656);
-      ctx.rotate((-4.92 * Math.PI) / 180);
-      ctx.fillStyle = '#F9E9B8';
-      ctx.font = 'bold 84px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(40,6,6,0.65)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetY = 4;
-      const words = data.playerName.toUpperCase().split(/\s+/).filter(Boolean);
-      if (words.length <= 1) {
-        ctx.fillText(words[0] || 'PLAYER', 0, 0, 440);
-      } else {
-        const mid = Math.ceil(words.length / 2);
-        ctx.fillText(words.slice(0, mid).join(' '), 0, -46, 440);
-        ctx.fillText(words.slice(mid).join(' '), 0, 46, 440);
-      }
-      ctx.restore();
-
-      // Winning Team Shield Crest
-      ctx.save();
-      ctx.translate(682, 938);
-      ctx.fillStyle = data.winningTeamColor || '#2563EB';
-      ctx.strokeStyle = '#F9E9B8';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(0, -64);
-      ctx.lineTo(50, -46);
-      ctx.lineTo(48, 12);
-      ctx.lineTo(22, 50);
-      ctx.lineTo(0, 66);
-      ctx.lineTo(-22, 50);
-      ctx.lineTo(-48, 12);
-      ctx.lineTo(-50, -46);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 30px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText((data.winningTeamAbbr || 'WIN').toUpperCase(), 0, 4);
-      ctx.restore();
-
-      // Winning Team Name
-      ctx.save();
-      ctx.translate(900, 936);
-      ctx.rotate((-2.29 * Math.PI) / 180);
-      ctx.fillStyle = '#F6F2E4';
-      ctx.font = 'italic 900 42px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const tWords = data.winningTeamName.toUpperCase().split(/\s+/).filter(Boolean);
-      if (tWords.length <= 1) {
-        ctx.fillText(tWords[0] || 'FRANCHISE', 0, 0, 265);
-      } else {
-        const tMid = Math.ceil(tWords.length / 2);
-        ctx.fillText(tWords.slice(0, tMid).join(' '), 0, -24, 265);
-        ctx.fillText(tWords.slice(tMid).join(' '), 0, 24, 265);
-      }
-      ctx.restore();
-
-      // Final Sale Price
-      ctx.fillStyle = '#F9E9B8';
-      ctx.font = 'bold 92px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(formatInr(data.finalPrice), 580, 1182, 500);
-
-      const dataUrl = canvas.toDataURL('image/png', 1.0);
-      const link = document.createElement('a');
-      link.download = `${data.playerName.replace(/\s+/g, '_')}_SOLD_${data.winningTeamAbbr}.png`;
-      link.href = dataUrl;
-      link.click();
 
       setDownloadSuccess(true);
       setTimeout(() => setDownloadSuccess(false), 3000);
-    } catch (err) {
-      console.error('Poster download failed:', err);
+    } catch (err: any) {
+      setDownloadError(err?.message || 'Poster download failed. Please try again.');
     } finally {
       setIsDownloading(false);
     }
@@ -236,18 +90,14 @@ export function SoldPoster({
             transform: 'rotate(-5.4deg)'
           }}
         >
-          {data.playerPhotoUrl && !photoError ? (
-            <img
-              src={data.playerPhotoUrl}
-              alt={data.playerName}
-              onError={() => setPhotoError(true)}
-              className="w-full h-full object-cover object-top"
-            />
-          ) : (
-            <span className="text-4xl font-serif font-bold text-[#F9E9B8]">
-              {data.playerName?.slice(0, 2).toUpperCase() || 'CR'}
-            </span>
-          )}
+          <ResponsivePlayerImage
+            src={data.playerPhotoUrl}
+            alt={data.playerName}
+            fallbackText={data.playerName}
+            className="w-full h-full bg-[#1c263a]"
+            objectFit="cover"
+            objectPosition="top"
+          />
         </div>
 
         {/* 2. Official Canva Reference Artwork Layer (borders, GKUG + AuctionOS, SOLD, frame, wreaths, Gateway) */}
@@ -384,6 +234,12 @@ export function SoldPoster({
             </>
           )}
         </button>
+      )}
+      {downloadError && (
+        <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-[11px] font-bold text-red-900 flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 text-red-700 shrink-0" />
+          <span>{downloadError}</span>
+        </div>
       )}
     </div>
   );

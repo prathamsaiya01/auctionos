@@ -129,7 +129,11 @@ function handleError(err: any, res: Response, next: NextFunction) {
     return;
   }
   if (err?.statusCode) {
-    res.status(err.statusCode).json({ success: false, message: err.message });
+    res.status(err.statusCode).json({
+      success: false,
+      message: err.message,
+      ...(Array.isArray(err.conflicts) ? { conflicts: err.conflicts } : {})
+    });
     return;
   }
   next(err);
@@ -731,6 +735,55 @@ export class MarqueeDraftController {
       });
 
       res.json({ success: true, data });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  // =========================================================================
+  // ADMIN MARQUEE CARD PLAYER & PRICE ADMINISTRATION (A2 — ADMIN ONLY)
+  // =========================================================================
+
+  static async adminGetCardPlayers(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const category = (req.query.category as string) || undefined;
+      const access = await requireHostTournamentAccess(req, res, tournamentId, 'canConfigure');
+      if (!access) return;
+
+      const data = await MarqueeDraftService.getAdminCardPlayers(tournamentId, category);
+      res.json({ success: true, data });
+    } catch (err) {
+      handleError(err, res, next);
+    }
+  }
+
+  static async adminUpdateCardPlayer(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { draftId, cardId } = req.params;
+      const draft = await requireDraftHostAccess(req, res, draftId, 'canConfigure');
+      if (!draft) return;
+
+      const schema = z.object({
+        playerId: z.string().uuid().nullable().optional(),
+        marqueeFee: z.number().int().min(0).optional(),
+        reason: z.string().trim().max(300).optional()
+      });
+      const body = schema.parse(req.body || {});
+      const data = await MarqueeDraftService.updateAdminCardPlayerAndPrice({
+        draftId,
+        cardId,
+        actorId: req.user!.id,
+        playerId: body.playerId,
+        marqueeFee: body.marqueeFee,
+        reason: body.reason
+      });
+
+      res.json({
+        success: true,
+        message: 'Marquee card player and pricing configuration updated.',
+        data
+      });
     } catch (err) {
       handleError(err, res, next);
     }

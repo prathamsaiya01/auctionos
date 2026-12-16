@@ -490,16 +490,16 @@ export function SharedLiveChat({
       {/* Header Strip (Always visible, click toggles collapse when collapsible) */}
       <div
         onClick={() => collapsible && setIsExpanded((prev) => !prev)}
-        className={`px-4 py-3 bg-gradient-to-b from-[#FFF7E6] to-[#F4D79D]/90 rounded-t-2xl ${!isExpanded ? 'rounded-b-2xl' : ''} border-b border-[#B77B28]/45 flex items-center justify-between gap-2 ${
+        className={`px-3 sm:px-4 py-3 bg-gradient-to-b from-[#FFF7E6] to-[#F4D79D]/90 rounded-t-2xl ${!isExpanded ? 'rounded-b-2xl' : ''} border-b border-[#B77B28]/45 flex flex-wrap items-center justify-between gap-2 ${
           collapsible ? 'cursor-pointer hover:brightness-[1.02] transition-all' : ''
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-[#452016]/10 border border-[#B77B28]/60 flex items-center justify-center shrink-0">
             <MessageSquare className="w-4 h-4 text-[#8D1619]" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#452016] truncate font-display">
                 Live Auction Chat
               </h3>

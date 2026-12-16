@@ -166,8 +166,19 @@ export class AuctionController {
       const { specificLotId } = req.body;
       const snapshot = await AuctionService.nextPlayer(id, specificLotId);
       res.json({ success: true, message: 'Player announced', data: snapshot });
-    } catch (err) {
-      next(err);
+    } catch (err: any) {
+      res.status(err?.statusCode || 400).json({ success: false, message: err.message });
+    }
+  }
+
+  static async startUnsoldRound(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      if (!(await ensureHostTournamentAccess(req, res, id))) return;
+      const snapshot = await AuctionService.startUnsoldRound(id, req.user?.id);
+      res.json({ success: true, message: 'Unsold Round started.', data: snapshot });
+    } catch (err: any) {
+      res.status(err?.statusCode || 400).json({ success: false, message: err.message });
     }
   }
 

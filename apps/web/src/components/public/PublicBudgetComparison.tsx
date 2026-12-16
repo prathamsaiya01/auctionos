@@ -85,19 +85,14 @@ export function PublicBudgetComparison({
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    {team.logoUrl ? (
-                      <img
-                        src={team.logoUrl}
-                        alt={`${team.name} logo`}
-                        className="w-8 h-8 rounded-lg object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/50 shrink-0"
-                      />
-                    ) : (
-                      <TeamShield
-                        abbreviation={team.abbreviation}
-                        color={team.color}
-                        size="sm"
-                      />
-                    )}
+                    <TeamShield
+                      abbreviation={team.abbreviation}
+                      name={team.name}
+                      color={team.color}
+                      logoUrl={team.logoUrl}
+                      size="sm"
+                      customSize={{ width: 32, height: 32 }}
+                    />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h4 className="font-black text-sm sm:text-base text-[#452016] group-hover:text-[#8D1619] transition-colors font-display uppercase">

@@ -671,3 +671,5 @@ export default function PublicAuctionDisplayPage() {
     </div>
   );
 }
+                        logoUrl={highestBidderTeam?.logoUrl || currentLot.highestBidderTeamLogo}
+                    logoUrl={t.logoUrl}

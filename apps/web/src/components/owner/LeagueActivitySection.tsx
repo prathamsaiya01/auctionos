@@ -20,6 +20,7 @@ interface LeagueActivityItem {
   teamName?: string | null;
   teamAbbr?: string | null;
   teamColor?: string | null;
+  teamLogo?: string | null;
   amount?: number | null;
   timestamp: string;
 }
@@ -233,7 +234,13 @@ export function LeagueActivitySection({
                         {item.teamAbbr && item.teamColor && isSold && (
                           <TeamShield
                             abbreviation={item.teamAbbr}
+                            name={item.teamName || undefined}
                             color={item.teamColor}
+                            logoUrl={
+                              item.teamLogo ||
+                              teams.find((tm) => tm.id === item.teamId)?.logoUrl ||
+                              null
+                            }
                             size="sm"
                           />
                         )}

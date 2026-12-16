@@ -104,6 +104,7 @@ export class PosterService {
           playerCategory: purchase.player.playerCategory,
           playerPhotoUrl: purchase.player.photoUrl,
           winningTeamName: purchase.team.name,
+          winningTeamId: purchase.team.id,
           winningTeamAbbr: purchase.team.abbreviation,
           winningTeamColor: purchase.team.color,
           winningTeamLogoUrl: purchase.team.logoUrl,

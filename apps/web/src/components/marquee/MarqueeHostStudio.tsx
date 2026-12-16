@@ -1127,7 +1127,13 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                               checked={checked}
                               className="accent-[#8D1619]"
                             />
-                            <TeamShield abbreviation={team.abbreviation} color={team.color} size="sm" />
+                            <TeamShield
+                              abbreviation={team.abbreviation}
+                              name={team.name}
+                              color={team.color}
+                              logoUrl={team.logoUrl}
+                              size="sm"
+                            />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <p className="font-black text-[#452016] truncate">{team.name}</p>
@@ -1565,7 +1571,9 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                             </span>
                             <TeamShield
                               abbreviation={entry.team.abbreviation}
+                              name={entry.team.name}
                               color={entry.team.color}
+                              logoUrl={entry.team.logoUrl}
                               size="sm"
                             />
                             <div className="min-w-0">
@@ -2227,19 +2235,14 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
         {directAssignCard && draft?.currentTurnTeam && (
           <div className="space-y-4 text-[#452016]">
             <div className="p-4 rounded-2xl bg-gradient-to-r from-[#650F13] to-[#3B090D] border-2 border-[#D99A27] text-[#FFF7E6] flex items-center gap-3">
-              {draft.currentTurnTeam.logoUrl ? (
-                <img
-                  src={draft.currentTurnTeam.logoUrl}
-                  alt={draft.currentTurnTeam.name}
-                  className="w-11 h-11 rounded-xl object-contain bg-white/10 p-1 shrink-0"
-                />
-              ) : (
-                <TeamShield
-                  abbreviation={draft.currentTurnTeam.abbreviation}
-                  color={draft.currentTurnTeam.color}
-                  size="md"
-                />
-              )}
+              <TeamShield
+                abbreviation={draft.currentTurnTeam.abbreviation}
+                name={draft.currentTurnTeam.name}
+                color={draft.currentTurnTeam.color}
+                logoUrl={draft.currentTurnTeam.logoUrl}
+                size="md"
+                customSize={{ width: 44, height: 44 }}
+              />
               <div className="min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#F0C56C] block">
                   Position #{draft.currentTurnPosition} • Mystery Card #{String(directAssignCard.cardNumber).padStart(2, '0')}
@@ -2392,20 +2395,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                           <span className="px-2 py-0.5 rounded bg-[#650F13] text-[#F8E6AE] font-mono text-[10px] font-black shrink-0">
                             #{selectedOrderEntry.position}
                           </span>
-                          {selectedOrderEntry.team.logoUrl ? (
-                            <img
-                              src={selectedOrderEntry.team.logoUrl}
-                              alt={selectedOrderEntry.team.name}
-                              className="w-6 h-6 object-contain rounded shrink-0"
-                            />
-                          ) : (
-                            <TeamShield
-                              abbreviation={selectedOrderEntry.team.abbreviation}
-                              color={selectedOrderEntry.team.color}
-                              size="sm"
-                              className="w-6 h-6"
-                            />
-                          )}
+                          <TeamShield abbreviation={selectedOrderEntry.team.abbreviation} name={selectedOrderEntry.team.name} color={selectedOrderEntry.team.color} logoUrl={selectedOrderEntry.team.logoUrl} size="sm" customSize={{ width: 24, height: 24 }} />
                           <span className="text-xs font-black truncate">{selectedOrderEntry.team.name}</span>
                           {isCurrentTurnSelected && (
                             <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase shrink-0">
@@ -2448,20 +2438,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                                 <span className="w-6 h-6 rounded-lg bg-[#650F13] text-[#F8E6AE] font-mono text-[10px] font-black flex items-center justify-center shrink-0">
                                   #{entry.position}
                                 </span>
-                                {entry.team.logoUrl ? (
-                                  <img
-                                    src={entry.team.logoUrl}
-                                    alt={entry.team.name}
-                                    className="w-6 h-6 object-contain rounded shrink-0"
-                                  />
-                                ) : (
-                                  <TeamShield
-                                    abbreviation={entry.team.abbreviation}
-                                    color={entry.team.color}
-                                    size="sm"
-                                    className="w-6 h-6"
-                                  />
-                                )}
+                                <TeamShield abbreviation={entry.team.abbreviation} name={entry.team.name} color={entry.team.color} logoUrl={entry.team.logoUrl} size="sm" customSize={{ width: 24, height: 24 }} />
                                 <span className="text-xs font-black text-[#452016] truncate">
                                   {entry.team.name}
                                 </span>
@@ -2761,19 +2738,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {tm.logoUrl ? (
-                          <img
-                            src={tm.logoUrl}
-                            alt={tm.name}
-                            className="w-8 h-8 rounded-xl object-contain bg-white/80 p-0.5 shrink-0"
-                          />
-                        ) : (
-                          <TeamShield
-                            abbreviation={tm.abbreviation}
-                            color={tm.color}
-                            size="sm"
-                          />
-                        )}
+                        <TeamShield abbreviation={tm.abbreviation} name={tm.name} color={tm.color} logoUrl={tm.logoUrl} size="sm" customSize={{ width: 32, height: 32 }} />
                         <div className="min-w-0">
                           <p className="text-xs font-black truncate">{tm.name}</p>
                           <p

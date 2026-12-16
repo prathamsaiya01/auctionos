@@ -743,7 +743,8 @@ export default function AuctioneerConsolePage() {
         price: salePrice,
         teamName: winningTeam?.name || 'Selected Franchise',
         teamColor: winningTeam?.color || '#2563EB',
-        teamAbbr: winningTeam?.abbreviation || 'WIN'
+        teamAbbr: winningTeam?.abbreviation || 'WIN',
+        teamLogo: winningTeam?.logoUrl || null
       });
 
       setShowSoldConfirmModal(false);
@@ -1968,6 +1969,7 @@ export default function AuctioneerConsolePage() {
                             abbreviation={selectedTeam.abbreviation}
                             name={selectedTeam.name}
                             color={selectedTeam.color}
+                            logoUrl={selectedTeam.logoUrl}
                             size="sm"
                             className="w-4 h-5 shrink-0"
                           />
@@ -2107,7 +2109,13 @@ export default function AuctioneerConsolePage() {
                                     <div className="flex items-center gap-1.5">
                                       <TeamShield
                                         abbreviation={bAbbr}
+                                        name={b.teamName}
                                         color={bColor}
+                                        logoUrl={
+                                          teams.find((tm) => tm.teamId === b.teamId)?.logoUrl ||
+                                          b.teamLogo ||
+                                          null
+                                        }
                                         size="sm"
                                         className="w-3.5 h-4 shrink-0"
                                       />
@@ -2205,6 +2213,7 @@ export default function AuctioneerConsolePage() {
                               abbreviation={t.abbreviation}
                               name={t.name}
                               color={t.color}
+                              logoUrl={t.logoUrl}
                               size="md"
                               className="shrink-0"
                             />
@@ -2834,6 +2843,7 @@ export default function AuctioneerConsolePage() {
                             abbreviation={t.abbreviation}
                             name={t.name}
                             color={t.color}
+                            logoUrl={t.logoUrl}
                             size="lg"
                             className="shrink-0"
                           />
@@ -2984,6 +2994,7 @@ export default function AuctioneerConsolePage() {
                                   abbreviation={tMatch?.abbreviation || 'WIN'}
                                   name={s.teamName}
                                   color={tMatch?.color}
+                                  logoUrl={s.teamLogo || tMatch?.logoUrl || null}
                                   size="sm"
                                   className="shrink-0"
                                 />
@@ -3118,9 +3129,11 @@ export default function AuctioneerConsolePage() {
                         playerName: s.playerName,
                         playerRole: s.playerRole,
                         playerPhotoUrl: s.playerPhoto,
+                        winningTeamId: s.teamId,
                         winningTeamName: s.teamName,
                         winningTeamAbbr: s.teamAbbr || tMatch?.abbreviation || 'WIN',
                         winningTeamColor: s.teamColor || tMatch?.color,
+                        winningTeamLogoUrl: s.teamLogo || tMatch?.logoUrl || null,
                         finalPrice: s.soldPrice,
                         lotNumber: s.lotNumber || idx + 1,
                         tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
@@ -4140,12 +4153,14 @@ export default function AuctioneerConsolePage() {
 
             <div className="my-4 p-4 bg-[#560D12]/90 rounded-2xl border-2 border-[#B77B28] shadow-xl flex items-center justify-between">
               <div className="text-left flex items-center gap-3">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-xs shadow-md border border-[#F0C56C]/40 shrink-0"
-                  style={{ backgroundColor: lastSoldData.teamColor || '#8D1619' }}
-                >
-                  {lastSoldData.teamAbbr}
-                </div>
+                <TeamShield
+                  abbreviation={lastSoldData.teamAbbr}
+                  name={lastSoldData.teamName}
+                  color={lastSoldData.teamColor}
+                  logoUrl={lastSoldData.teamLogo}
+                  size="md"
+                  className="shrink-0"
+                />
                 <div>
                   <span className="text-[10px] uppercase font-bold text-[#E8C58E] block tracking-wider">
                     ACQUIRED BY

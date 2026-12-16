@@ -17,6 +17,7 @@ export interface SoldCelebrationData {
   winningTeamName: string;
   winningTeamAbbr: string;
   winningTeamColor?: string | null;
+  winningTeamLogoUrl?: string | null;
   soldAt?: string;
 }
 
@@ -112,6 +113,7 @@ function SoldCelebrationContent({
                   abbreviation={sale.winningTeamAbbr}
                   name={sale.winningTeamName}
                   color={sale.winningTeamColor}
+                  logoUrl={sale.winningTeamLogoUrl}
                   size="sm"
                 />
                 <span className="text-xs font-bold text-[#F4D79D] truncate">
@@ -332,6 +334,7 @@ function SoldCelebrationContent({
                   abbreviation={sale.winningTeamAbbr}
                   name={sale.winningTeamName}
                   color={sale.winningTeamColor}
+                  logoUrl={sale.winningTeamLogoUrl}
                   size="lg"
                 />
               </div>

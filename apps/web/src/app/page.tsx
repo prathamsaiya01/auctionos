@@ -360,6 +360,7 @@ export default function HomePage() {
       .filter((p: any) => p.auctionStatus === 'SOLD' || p.isSold)
       .map((p: any) => ({
         purchaseId: p.purchases?.[0]?.id,
+        teamId: p.soldToTeam?.id,
         lotId: p.lots?.[0]?.id || p.id,
         lotNumber: p.lots?.[0]?.sequenceOrder,
         playerName: p.fullName,
@@ -369,13 +370,18 @@ export default function HomePage() {
         soldPrice: Number(p.soldPrice || 0),
         teamName: p.soldToTeam?.name || 'Franchise',
         teamAbbr: p.soldToTeam?.abbreviation || 'FRN',
-        teamColor: p.soldToTeam?.color || '#B77B28'
+        teamColor: p.soldToTeam?.color || '#B77B28',
+        teamLogo:
+          p.soldToTeam?.logoUrl ||
+          teams.find((t: any) => t.id === p.soldToTeam?.id || t.name === p.soldToTeam?.name)?.logoUrl ||
+          null
       }));
 
     if (fromPlayers.length > 0) return fromPlayers;
 
     return (snapshot?.recentSoldLots || []).map((l: any) => ({
       purchaseId: l.purchaseId,
+      teamId: l.teamId,
       lotId: l.lotId || l.id,
       lotNumber: l.lotNumber || l.sequenceOrder,
       playerName: l.playerName,
@@ -385,9 +391,13 @@ export default function HomePage() {
       soldPrice: Number(l.soldPrice || 0),
       teamName: l.teamName || 'Franchise',
       teamAbbr: l.teamAbbr || 'FRN',
-      teamColor: l.teamColor || '#B77B28'
+      teamColor: l.teamColor || '#B77B28',
+      teamLogo:
+        l.teamLogo ||
+        teams.find((t: any) => t.id === l.teamId || t.name === l.teamName)?.logoUrl ||
+        null
     }));
-  }, [players, snapshot]);
+  }, [players, snapshot, teams]);
 
   // Recent bidding activity from live lot + recent bids
   const recentBids = useMemo(() => {
@@ -1290,20 +1300,14 @@ export default function HomePage() {
                   <div className="space-y-4">
                     {/* Team Header */}
                     <div className="flex items-center gap-3">
-                      {team.logoUrl ? (
-                        <img
-                          src={team.logoUrl}
-                          alt={`${team.name} logo`}
-                          className="w-10 h-10 rounded-xl object-contain bg-[#3B090D] p-1 border border-royal-borderGold/60 shrink-0"
-                        />
-                      ) : (
-                        <TeamShield
-                          abbreviation={team.abbreviation}
-                          name={team.name}
-                          color={team.color}
-                          size="md"
-                        />
-                      )}
+                      <TeamShield
+                        abbreviation={team.abbreviation}
+                        name={team.name}
+                        color={team.color}
+                        logoUrl={team.logoUrl}
+                        size="md"
+                        customSize={{ width: 40, height: 40 }}
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
                           <h4 className="font-black text-base text-royal-brown truncate">{team.name}</h4>
@@ -1417,6 +1421,7 @@ export default function HomePage() {
                   winningTeamName: lot.teamName || 'Franchise',
                   winningTeamAbbr: lot.teamAbbr || 'FRN',
                   winningTeamColor: lot.teamColor || '#B51E22',
+                  winningTeamLogoUrl: lot.teamLogo || null,
                   finalPrice: Number(lot.soldPrice || 0),
                   lotNumber: lot.lotNumber || idx + 1,
                   tournamentName: tournament.name

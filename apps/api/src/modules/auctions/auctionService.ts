@@ -1697,7 +1697,9 @@ export class AuctionService {
           lotId,
           purchaseId: txRes.purchase.id,
           teamId: txRes.teamId,
+          winningTeamId: txRes.teamId,
           teamName: txRes.teamName,
+          teamLogo: updatedTeamPurse?.logoUrl || null,
           playerName: txRes.playerName,
           soldPrice: txRes.salePrice,
           audioSegment: txRes.audioSegment

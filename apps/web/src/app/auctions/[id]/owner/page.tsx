@@ -1292,3 +1292,4 @@ export default function TeamOwnerLivePage() {
     </div>
   );
 }
+        winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,

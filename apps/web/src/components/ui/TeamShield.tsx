@@ -1,12 +1,16 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { buildProxiedImageUrl } from '@/lib/mediaUrl';
 
 interface TeamShieldProps {
   abbreviation: string;
   name?: string;
   color?: string | null;
+  logoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
+  customSize?: { width: number; height: number };
+  fill?: boolean;
   className?: string;
 }
 
@@ -14,16 +18,57 @@ export function TeamShield({
   abbreviation,
   name,
   color,
+  logoUrl,
   size = 'md',
+  customSize,
+  fill = false,
   className = ''
 }: TeamShieldProps) {
   const abbr = (abbreviation || 'WIN').toUpperCase();
+  const resolvedLogoSrc = buildProxiedImageUrl(logoUrl);
+  const [imgFailed, setImgFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedLogoSrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0) {
+      setImgFailed(true);
+    }
+  }, [resolvedLogoSrc]);
 
   const dimensions = {
     sm: { width: 32, height: 36, text: 'text-[9px]' },
     md: { width: 40, height: 46, text: 'text-[11px]' },
     lg: { width: 50, height: 58, text: 'text-sm' },
   }[size];
+  const frameSize = customSize || dimensions;
+  const frameStyle = fill
+    ? { width: '100%', height: '100%' }
+    : { width: frameSize.width, height: frameSize.height };
+
+  if (resolvedLogoSrc && !imgFailed) {
+    return (
+      <div
+        data-team-logo="true"
+        className={`relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl border border-[#B77B28]/65 bg-[#1B0305] p-0.5 shadow-md ${className}`}
+        style={frameStyle}
+        title={name || abbr}
+      >
+        <img
+          ref={imgRef}
+          key={resolvedLogoSrc}
+          src={resolvedLogoSrc}
+          alt={`${name || abbr} logo`}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-contain rounded-lg"
+        />
+      </div>
+    );
+  }
 
   // Specific crests based on official MPL franchise abbreviations
   if (abbr === 'CTN') {
@@ -31,7 +76,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(16,185,129,0.5)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Coastal Titans'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -212,7 +257,7 @@ export function TeamShield({
   return (
     <div
       className={`relative flex items-center justify-center shrink-0 drop-shadow-md ${className}`}
-      style={{ width: dimensions.width, height: dimensions.height }}
+      style={frameStyle}
       title={name || abbr}
     >
       <svg viewBox="0 0 100 115" className="w-full h-full">

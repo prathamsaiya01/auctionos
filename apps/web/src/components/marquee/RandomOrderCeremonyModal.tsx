@@ -177,19 +177,7 @@ export function RandomOrderCeremonyModal({
                   </div>
                   {isSlotRevealed ? (
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {entry.team.logoUrl ? (
-                        <img
-                          src={entry.team.logoUrl}
-                          alt={entry.team.name}
-                          className="w-8 h-8 object-contain rounded-lg bg-white/10 p-0.5 shrink-0"
-                        />
-                      ) : (
-                        <TeamShield
-                          abbreviation={entry.team.abbreviation}
-                          color={entry.team.color}
-                          size="sm"
-                        />
-                      )}
+                      <TeamShield abbreviation={entry.team.abbreviation} name={entry.team.name} color={entry.team.color} logoUrl={entry.team.logoUrl} size="sm" customSize={{ width: 32, height: 32 }} />
                       <div className="min-w-0">
                         <p className="text-sm font-black text-[#FFF7E6] truncate uppercase font-display">
                           {entry.team.name}

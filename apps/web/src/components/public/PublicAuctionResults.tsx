@@ -158,19 +158,14 @@ export function PublicAuctionResults({
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          {team.logoUrl ? (
-                            <img
-                              src={team.logoUrl}
-                              alt={`${team.name} logo`}
-                              className="w-8 h-8 rounded-lg object-contain bg-[#3B090D] p-0.5 border border-[#B77B28]/50 shrink-0"
-                            />
-                          ) : (
-                            <TeamShield
-                              abbreviation={team.abbreviation}
-                              color={team.color}
-                              size="sm"
-                            />
-                          )}
+                          <TeamShield
+                            abbreviation={team.abbreviation}
+                            name={team.name}
+                            color={team.color}
+                            logoUrl={team.logoUrl}
+                            size="sm"
+                            customSize={{ width: 32, height: 32 }}
+                          />
                           <div>
                             <span className="font-black text-[#452016] block">{team.name}</span>
                             <span className="text-[10px] text-[#6E3B1F] uppercase">

@@ -279,19 +279,7 @@ export function MarqueeSpectatorArena({
             </span>
             {draft.status === 'SELECTION_IN_PROGRESS' && draft.currentTurnTeam ? (
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                {draft.currentTurnTeam.logoUrl ? (
-                  <img
-                    src={draft.currentTurnTeam.logoUrl}
-                    alt={draft.currentTurnTeam.name}
-                    className="w-6 h-6 rounded object-contain bg-white/10 p-0.5 shrink-0"
-                  />
-                ) : (
-                  <TeamShield
-                    abbreviation={draft.currentTurnTeam.abbreviation}
-                    color={draft.currentTurnTeam.color}
-                    size="sm"
-                  />
-                )}
+                <TeamShield abbreviation={draft.currentTurnTeam.abbreviation} name={draft.currentTurnTeam.name} color={draft.currentTurnTeam.color} logoUrl={draft.currentTurnTeam.logoUrl} size="sm" customSize={{ width: 24, height: 24 }} />
                 <h3 className="text-base sm:text-xl font-black uppercase font-display text-[#FFF7E6] truncate">
                   Current Turn #{draft.currentTurnPosition}: {draft.currentTurnTeam.name}
                 </h3>
@@ -378,19 +366,7 @@ export function MarqueeSpectatorArena({
                       >
                         #{entry.position}
                       </span>
-                      {entry.team.logoUrl ? (
-                        <img
-                          src={entry.team.logoUrl}
-                          alt={entry.team.name}
-                          className="w-7 h-7 object-contain rounded bg-white/60 p-0.5 shrink-0"
-                        />
-                      ) : (
-                        <TeamShield
-                          abbreviation={entry.team.abbreviation}
-                          color={entry.team.color}
-                          size="sm"
-                        />
-                      )}
+                      <TeamShield abbreviation={entry.team.abbreviation} name={entry.team.name} color={entry.team.color} logoUrl={entry.team.logoUrl} size="sm" customSize={{ width: 28, height: 28 }} />
                       <span className="text-xs font-black truncate">{entry.team.name}</span>
                     </div>
 

@@ -62,7 +62,9 @@ export function LeagueSquadsSection({
                     <div className="flex items-center gap-3 min-w-0">
                       <TeamShield
                         abbreviation={team.abbreviation}
+                        name={team.name}
                         color={team.color}
+                        logoUrl={team.logoUrl}
                         size="lg"
                         className="shrink-0"
                       />
@@ -226,7 +228,9 @@ export function LeagueSquadsSection({
               <div className="flex items-center gap-3.5">
                 <TeamShield
                   abbreviation={selectedTeamModal.abbreviation}
+                  name={selectedTeamModal.name}
                   color={selectedTeamModal.color}
+                  logoUrl={selectedTeamModal.logoUrl}
                   size="lg"
                 />
                 <div>

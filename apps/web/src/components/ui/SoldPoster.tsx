@@ -13,6 +13,7 @@ export interface SoldPosterData {
   playerPhotoUrl?: string | null;
   playerCategory?: string | null;
   winningTeamName: string;
+  winningTeamId?: string | null;
   winningTeamAbbr: string;
   winningTeamColor?: string | null;
   winningTeamLogoUrl?: string | null;
@@ -166,7 +167,9 @@ export function SoldPoster({
             abbreviation={data.winningTeamAbbr}
             name={data.winningTeamName}
             color={data.winningTeamColor}
+            logoUrl={data.winningTeamLogoUrl}
             size="md"
+            fill={true}
             className="w-full h-full"
           />
         </div>

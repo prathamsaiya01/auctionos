@@ -386,19 +386,14 @@ export function MarqueeOwnerArena({
       {myFranchise && (
         <div className="parchment-surface rounded-3xl border-2 border-[#D99A27] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center shadow-lg">
           <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-2 min-w-0">
-            {myFranchise.logoUrl ? (
-              <img
-                src={myFranchise.logoUrl}
-                alt={myFranchise.name}
-                className="w-11 h-11 rounded-xl object-contain bg-[#3B090D]/10 p-1 border border-[#B77B28]/50 shrink-0"
-              />
-            ) : (
-              <TeamShield
-                abbreviation={myFranchise.abbreviation}
-                color={myFranchise.color}
-                size="md"
-              />
-            )}
+            <TeamShield
+              abbreviation={myFranchise.abbreviation}
+              name={myFranchise.name}
+              color={myFranchise.color}
+              logoUrl={myFranchise.logoUrl}
+              size="md"
+              customSize={{ width: 44, height: 44 }}
+            />
             <div className="min-w-0">
               <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619] block">
                 {myDirectAlloc ? 'Confirmed Direct Marquee Franchise' : 'Your Franchise • Marquee Draft Status'}
@@ -574,7 +569,9 @@ export function MarqueeOwnerArena({
                         </span>
                         <TeamShield
                           abbreviation={entry.team.abbreviation}
+                          name={entry.team.name}
                           color={entry.team.color}
+                          logoUrl={entry.team.logoUrl}
                           size="sm"
                         />
                         <div className="min-w-0">

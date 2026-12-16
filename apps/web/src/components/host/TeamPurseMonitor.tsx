@@ -17,6 +17,7 @@ import {
   type PurseAlertThresholds
 } from '@auctionos/auction-engine';
 import type { PurseSummary, TeamPurseSnapshot } from '@auctionos/shared';
+import { TeamShield } from '@/components/ui/TeamShield';
 
 const THRESHOLDS_STORAGE_KEY = 'auctionos_purse_alert_thresholds';
 
@@ -320,20 +321,14 @@ export function TeamPurseMonitor({
               {/* Team Identity + Alert Pill */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  {team.logoUrl ? (
-                    <img
-                      src={team.logoUrl}
-                      alt={team.name}
-                      className="w-7 h-7 rounded-lg object-cover border border-royal-borderGold bg-white shrink-0"
-                    />
-                  ) : (
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-black text-white border border-royal-borderGold shrink-0"
-                      style={{ backgroundColor: team.color || '#781B20' }}
-                    >
-                      {team.abbreviation || team.name.slice(0, 3).toUpperCase()}
-                    </div>
-                  )}
+                  <TeamShield
+                    abbreviation={team.abbreviation || team.name.slice(0, 3).toUpperCase()}
+                    name={team.name}
+                    color={team.color}
+                    logoUrl={team.logoUrl}
+                    size="sm"
+                    customSize={{ width: 28, height: 28 }}
+                  />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-black text-royal-brown truncate">

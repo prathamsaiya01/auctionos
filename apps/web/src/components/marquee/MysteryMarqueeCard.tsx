@@ -166,20 +166,7 @@ export function MysteryMarqueeCard({
                 {card.selectedByTeam ? (
                   <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
                     <div className="px-2.5 py-2 rounded-2xl bg-[#1A0305]/92 border-2 border-[#F0C56C] shadow-[0_8px_24px_rgba(0,0,0,0.75)] backdrop-blur-xs flex items-center gap-2 max-w-full">
-                      {card.selectedByTeam.logoUrl ? (
-                        <img
-                          src={card.selectedByTeam.logoUrl}
-                          alt={teamName}
-                          className="w-8 h-8 sm:w-9 sm:h-9 object-contain rounded-lg bg-white/10 p-0.5 shrink-0"
-                        />
-                      ) : (
-                        <TeamShield
-                          abbreviation={teamAbbr}
-                          name={teamName}
-                          color={card.selectedByTeam.color}
-                          size="sm"
-                        />
-                      )}
+                      <TeamShield abbreviation={teamAbbr} name={teamName} color={card.selectedByTeam.color} logoUrl={card.selectedByTeam.logoUrl} size="sm" customSize={{ width: 36, height: 36 }} />
                       <div className="min-w-0 text-left">
                         <p className="text-[10px] sm:text-[11px] font-black text-[#FFF7E6] uppercase tracking-tight truncate leading-tight">
                           {teamName}
@@ -298,21 +285,7 @@ export function MysteryMarqueeCard({
                         height: '11.4%'
                       }}
                     >
-                      {card.selectedByTeam.logoUrl ? (
-                        <img
-                          src={card.selectedByTeam.logoUrl}
-                          alt={teamName}
-                          className="w-full h-full object-contain drop-shadow"
-                        />
-                      ) : (
-                        <TeamShield
-                          abbreviation={teamAbbr}
-                          name={teamName}
-                          color={card.selectedByTeam.color}
-                          size="sm"
-                          className="w-full h-full"
-                        />
-                      )}
+                      <TeamShield abbreviation={teamAbbr} name={teamName} color={card.selectedByTeam.color} logoUrl={card.selectedByTeam.logoUrl} size="sm" fill />
                     </div>
                   )}
 

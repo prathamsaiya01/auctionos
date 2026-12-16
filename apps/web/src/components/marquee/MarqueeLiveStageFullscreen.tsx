@@ -444,19 +444,7 @@ export function MarqueeLiveStageFullscreen({
                         >
                           {entry.position}
                         </span>
-                        {entry.team.logoUrl ? (
-                          <img
-                            src={entry.team.logoUrl}
-                            alt={entry.team.name}
-                            className="w-6 h-6 object-contain rounded bg-white/10 p-0.5 shrink-0"
-                          />
-                        ) : (
-                          <TeamShield
-                            abbreviation={entry.team.abbreviation}
-                            color={entry.team.color}
-                            size="sm"
-                          />
-                        )}
+                        <TeamShield abbreviation={entry.team.abbreviation} name={entry.team.name} color={entry.team.color} logoUrl={entry.team.logoUrl} size="sm" customSize={{ width: 24, height: 24 }} />
                         <span className="text-xs font-black truncate text-[#FFF7E6]">
                           {entry.team.name}
                         </span>

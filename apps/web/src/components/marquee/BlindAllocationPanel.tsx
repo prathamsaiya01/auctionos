@@ -269,19 +269,7 @@ export function BlindAllocationPanel({
 
                         {assignedTeam ? (
                           <div className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/45 max-w-full min-w-0">
-                            {assignedTeam.logoUrl ? (
-                              <img
-                                src={assignedTeam.logoUrl}
-                                alt={assignedTeam.name}
-                                className="w-4 h-4 rounded object-contain shrink-0"
-                              />
-                            ) : (
-                              <TeamShield
-                                abbreviation={assignedTeam.abbreviation}
-                                color={assignedTeam.color}
-                                size="sm"
-                              />
-                            )}
+                            <TeamShield abbreviation={assignedTeam.abbreviation} name={assignedTeam.name} color={assignedTeam.color} logoUrl={assignedTeam.logoUrl} size="sm" customSize={{ width: 20, height: 20 }} />
                             <span className="text-[10px] font-black text-[#452016] truncate">
                               {assignedTeam.name}
                             </span>

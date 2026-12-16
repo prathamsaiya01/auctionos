@@ -171,7 +171,7 @@ export function OwnerOverviewSection({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <TeamShield abbreviation={t.abbreviation} color={t.color} size="sm" />
+                    <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} logoUrl={t.logoUrl} size="sm" />
                     <div className="min-w-0">
                       <span className="font-black text-xs text-[#452016] truncate block">
                         {t.name} {isMine ? '(YOU)' : ''}

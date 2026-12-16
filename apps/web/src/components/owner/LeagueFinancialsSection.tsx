@@ -215,7 +215,9 @@ export function LeagueFinancialsSection({
                   <div className="flex items-center gap-3">
                     <TeamShield
                       abbreviation={team.abbreviation}
+                      name={team.name}
                       color={team.color}
+                      logoUrl={team.logoUrl}
                       size="md"
                     />
                     <div>

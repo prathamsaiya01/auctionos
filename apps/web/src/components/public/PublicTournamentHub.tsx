@@ -865,26 +865,14 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                     <div className="shrink-0">
                       {activeLot.highestBidderTeamName ? (
                         <div className="px-4 py-2.5 rounded-2xl bg-[#075C4C] border border-[#F0C56C]/60 text-[#FFF7E6] flex items-center gap-2.5 shadow-md">
-                          {leadingTeam?.logoUrl ? (
-                            <ResponsivePlayerImage
-                              src={leadingTeam.logoUrl}
-                              alt={activeLot.highestBidderTeamName}
-                              fallbackText={activeLot.highestBidderTeamName}
-                              objectFit="contain"
-                              objectPosition="center"
-                              className="w-8 h-8 rounded-lg bg-[#2A0609] p-0.5 shrink-0"
-                            />
-                          ) : (
-                            <TeamShield
-                              abbreviation={
-                                leadingTeam?.abbreviation ||
-                                activeLot.highestBidderTeamName.slice(0, 3).toUpperCase()
-                              }
-                              name={activeLot.highestBidderTeamName}
-                              color={leadingTeam?.color || '#D99A27'}
-                              size="sm"
-                            />
-                          )}
+                          <TeamShield
+                            abbreviation={leadingTeam?.abbreviation || activeLot.highestBidderTeamName.slice(0, 3).toUpperCase()}
+                            name={activeLot.highestBidderTeamName}
+                            color={leadingTeam?.color || '#D99A27'}
+                            logoUrl={leadingTeam?.logoUrl || activeLot.highestBidderTeamLogo}
+                            size="sm"
+                            customSize={{ width: 32, height: 32 }}
+                          />
                           <div className="min-w-0">
                             <span className="text-[9px] uppercase tracking-widest text-[#F0C56C] font-black block">
                               Highest Bidder
@@ -953,23 +941,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                         className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 space-y-2.5 shadow-lg"
                       >
                         <div className="flex items-center gap-3">
-                          {t.logoUrl ? (
-                            <ResponsivePlayerImage
-                              src={t.logoUrl}
-                              alt={`${t.name} logo`}
-                              fallbackText={t.abbreviation || t.name}
-                              objectFit="contain"
-                              objectPosition="center"
-                              className="w-9 h-9 rounded-xl bg-[#3B090D] p-0.5 border border-[#B77B28]/60 shrink-0"
-                            />
-                          ) : (
-                            <TeamShield
-                              abbreviation={t.abbreviation}
-                              name={t.name}
-                              color={t.color}
-                              size="sm"
-                            />
-                          )}
+                          <TeamShield abbreviation={t.abbreviation} name={t.name} color={t.color} logoUrl={t.logoUrl} size="sm" customSize={{ width: 36, height: 36 }} />
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-1.5">

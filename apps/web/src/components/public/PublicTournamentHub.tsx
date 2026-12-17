@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { ZoomablePlayerPortrait } from '@/components/ui/ZoomablePlayerPortrait';
 import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
@@ -776,21 +777,20 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
 
                   {activeLot && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center bg-[#FFFDF7] p-4 rounded-2xl border border-[#B77B28]/50">
-                      <div className="flex items-center gap-4 min-w-0">
-                        <ResponsivePlayerImage
+                      <div className="flex flex-col sm:flex-row items-center gap-4 min-w-0">
+                        <ZoomablePlayerPortrait
                           imageId={activeLot.player.id}
                           src={activeLot.player.photoUrl}
                           alt={activeLot.player.fullName}
                           fallbackText={activeLot.player.fullName}
                           subtitle={`${activeLot.player.category || 'Player'} • ${activeLot.player.role}`}
                           priority={true}
-                          zoomable={true}
-                          objectFit="cover"
-                          objectPosition="top"
-                          className="w-20 h-24 rounded-2xl border-2 border-[#B77B28] shrink-0"
+                          showControls={true}
+                          allowFullscreenModal={true}
+                          className="w-40 h-48 rounded-2xl border-2 border-[#B77B28] shrink-0"
                         />
-                        <div className="min-w-0">
-                          <h3 className="text-lg font-black text-[#452016] font-display uppercase truncate">
+                        <div className="min-w-0 text-center sm:text-left">
+                          <h3 className="text-lg font-black text-[#452016] font-display uppercase break-words">
                             {activeLot.player.fullName}
                           </h3>
                           <p className="text-xs text-[#6E3B1F] font-semibold">
@@ -817,21 +817,20 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
               ) : activeLot ? (
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center bg-[#FFFDF7] p-4 sm:p-6 rounded-2xl border-2 border-[#B77B28]/65 shadow-inner">
                   {/* 1. Current Player & Photograph */}
-                  <div className="md:col-span-6 flex items-center gap-4 min-w-0">
-                    <ResponsivePlayerImage
+                  <div className="md:col-span-7 flex flex-col sm:flex-row items-center gap-5 min-w-0">
+                    <ZoomablePlayerPortrait
                       imageId={activeLot.player.id}
                       src={activeLot.player.photoUrl}
                       alt={activeLot.player.fullName}
                       fallbackText={activeLot.player.fullName}
                       subtitle={`${activeLot.player.category || 'Player'} • ${String(activeLot.player.role || '').replace(/_/g, ' ')}`}
                       priority={true}
-                      zoomable={true}
-                      objectFit="contain"
-                      objectPosition="center"
-                      className="w-28 h-36 sm:w-36 sm:h-44 rounded-2xl border-2 border-[#B77B28] bg-[#2A0609] p-1 shrink-0 shadow-md"
+                      showControls={true}
+                      allowFullscreenModal={true}
+                      className="w-full sm:w-52 md:w-56 h-64 sm:h-72 rounded-2xl border-2 border-[#B77B28] bg-[#2A0609] shrink-0 shadow-md"
                     />
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="min-w-0 space-y-1.5 text-center sm:text-left">
+                      <div className="flex items-center justify-center sm:justify-start gap-1.5 flex-wrap">
                         {activeLot.player.playerNumber && activeLot.player.playerNumber > 0 ? (
                           <span className="px-2.5 py-0.5 rounded-full bg-[#D99A27] text-[#452016] text-[10px] font-black uppercase">
                             PLAYER {formatPlayerNumber(activeLot.player.playerNumber)}
@@ -855,7 +854,7 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
                   </div>
 
                   {/* 2. Current Bid & Highest Bidder */}
-                  <div className="md:col-span-6 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-end lg:items-center justify-between gap-4 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[#B77B28]/35 md:pl-5">
+                  <div className="md:col-span-5 flex flex-col sm:flex-row md:flex-col lg:flex-row md:items-end lg:items-center justify-between gap-4 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[#B77B28]/35 md:pl-5">
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-[#6E3B1F] font-black block">
                         {Number(activeLot.currentBid) > 0 ? 'Current Highest Bid' : 'Opening Base Bid'}

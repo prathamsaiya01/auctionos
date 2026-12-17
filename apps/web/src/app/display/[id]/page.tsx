@@ -4,6 +4,7 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
+import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import {
   Trophy,
   Users,
@@ -24,7 +25,7 @@ import {
   VolumeX,
   MessageSquare
 } from 'lucide-react';
-import { AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
+import { AuctionStatus } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
@@ -333,99 +334,17 @@ export default function PublicAuctionDisplayPage() {
       {/* ======================================================== */}
       {/* 2. MAIN BROADCAST ARENA (Split Proportions)              */}
       {/* ======================================================== */}
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 my-4 items-stretch min-h-0 relative z-10">
-        {/* Left: Player Spotlight & Cricket Performance Matrix (5 cols) */}
-        <div className="lg:col-span-5 parchment-surface border-2 border-[#B77B28] rounded-3xl p-6 flex flex-col justify-between shadow-2xl relative overflow-hidden">
-          {player && currentLot ? (
-            <div className="space-y-4">
-              {/* Photo Showcase with Gold Royal Frame */}
-              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-gradient-to-tr from-[#3B090D] to-[#650F13] border-2 border-[#B77B28] shadow-inner flex items-center justify-center">
-                {player.photoUrl ? (
-                  <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover relative z-10" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-7xl font-black text-[#F0C56C] bg-gradient-to-tr from-[#3B090D] via-[#560D12] to-[#7B1318] relative z-10">
-                    {player.fullName.charAt(0)}
-                  </div>
-                )}
-
-                <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-[#C92328] to-[#8D1619] text-[#FFF7E6] rounded-full text-xs font-black uppercase tracking-wider shadow-lg border border-[#F0C56C]/60">
-                    <Crown className="w-3.5 h-3.5 text-[#F0C56C] fill-current" />
-                    <span>LOT #{currentLot.sequenceOrder} • {player.category || 'MARQUEE'}</span>
-                  </div>
-                  {player.playerNumber && player.playerNumber > 0 ? (
-                    <span className="px-3 py-1 bg-[#D99A27] text-[#452016] rounded-full text-xs font-black uppercase tracking-wider shadow-lg border border-[#FFF7E6]/50">
-                      PLAYER {formatPlayerNumber(player.playerNumber)}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* Player Identity */}
-              <div>
-                <h2 className="text-3xl sm:text-4xl font-black text-[#452016] leading-tight uppercase tracking-tight font-display">
-                  {player.fullName}
-                </h2>
-                <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                  <span className="px-3 py-0.5 rounded-full text-xs font-black uppercase bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/40">
-                    {player.role.replace(/_/g, ' ')}
-                  </span>
-                  <span className="text-xs text-[#6E3B1F] font-medium">
-                    • Bats: <strong className="text-[#452016]">{player.battingStyle?.replace(/_/g, ' ') || 'Right Hand'}</strong> • Bowl: <strong className="text-[#452016]">{player.bowlingStyle?.replace(/_/g, ' ') || 'Right Arm Medium'}</strong>
-                  </span>
-                </div>
-              </div>
-
-              {/* 3x2 Cricket Statistics Grid */}
-              <div className="grid grid-cols-3 gap-2 text-center pt-2">
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">MATCHES</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.matches ?? '—'}</span>
-                </div>
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">RUNS</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.runs != null ? player.stats.runs.toLocaleString() : '—'}</span>
-                </div>
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">WICKETS</span>
-                  <span className="text-xl font-black text-[#452016] tabular-nums">{player.stats?.wickets ?? '—'}</span>
-                </div>
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">AVG</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.battingAverage ?? '—'}</span>
-                </div>
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">STRIKE RATE</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.strikeRate ?? '—'}</span>
-                </div>
-                <div className="bg-[#FFFDF7] p-2.5 rounded-xl border border-[#B77B28]/50 shadow-inner">
-                  <span className="text-[9px] uppercase font-black text-[#6E3B1F] block tracking-wider">ECONOMY</span>
-                  <span className="text-lg font-black text-[#452016] tabular-nums">{player.stats?.economy ?? '—'}</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-center p-8 text-[#6E3B1F]">
-              <Trophy className="w-20 h-20 mb-3 text-[#B77B28] animate-pulse" />
-              <h3 className="text-2xl font-black text-[#452016] uppercase font-display">Live Bidding Stage</h3>
-              <p className="text-xs text-[#6E3B1F] mt-2 max-w-sm">
-                Next cricketer lot will appear on this broadcast display automatically when called by the auctioneer.
-              </p>
-            </div>
-          )}
-
-          {currentLot && (
-            <div className="mt-4 gold-base-price-box px-4 py-2.5 rounded-xl flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-[#FFF7E6]">BASE PRICE</span>
-              <span className="text-2xl font-black text-[#F0C56C] tabular-nums">
-                ₹{currentLot.basePrice.toLocaleString()}
-              </span>
-            </div>
-          )}
-        </div>
+      <main className="w-full min-w-0 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 my-4 items-stretch min-h-0 relative z-10">
+        {/* Left: Player Spotlight (5 cols) */}
+        <PlayerSpotlight
+          variant="display"
+          player={player}
+          lot={currentLot}
+          className="lg:col-span-5"
+        />
 
         {/* Right: Giant Winning Bid Scoreboard, Leading Team & Countdown (7 cols) */}
-        <div className="lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-2xl relative overflow-hidden">
+        <div className="min-w-0 w-full lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-4 sm:p-8 flex flex-col justify-between shadow-2xl relative overflow-hidden">
           {currentLot ? (
             <div className="space-y-6 flex-1 flex flex-col justify-between relative z-10 text-center">
               {/* Marquee Scoreboard Display */}
@@ -597,13 +516,13 @@ export default function PublicAuctionDisplayPage() {
       {/* ======================================================== */}
       {/* 3. RECENT ACQUISITIONS TICKER                            */}
       {/* ======================================================== */}
-      <footer className="min-h-12 py-2 bg-[#2A0609]/95 border border-[#B77B28]/60 rounded-2xl px-4 sm:px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F4D79D] relative z-10 shadow-xl overflow-hidden">
-        <div className="flex items-center gap-4 overflow-hidden">
+      <footer className="w-full min-w-0 min-h-12 py-2 bg-[#2A0609]/95 border border-[#B77B28]/60 rounded-2xl px-4 sm:px-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F4D79D] relative z-10 shadow-xl overflow-hidden">
+        <div className="flex items-center gap-4 min-w-0 max-w-full overflow-hidden">
           <span className="text-[10px] font-black uppercase tracking-widest text-[#F0C56C] shrink-0 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
             <span>RECENT HAMMER DROPS:</span>
           </span>
-          <div className="flex items-center gap-6 overflow-x-auto whitespace-nowrap">
+          <div className="flex items-center gap-6 min-w-0 overflow-x-auto whitespace-nowrap">
             {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
               snapshot.recentSoldLots.map((s) => (
                 <div key={s.purchaseId || s.lotId || s.playerId} className="flex items-center gap-2 text-xs">

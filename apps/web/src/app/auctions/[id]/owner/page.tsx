@@ -10,13 +10,13 @@ import { api } from '@/lib/api';
 import {
   AuctionStatus,
   PurseSummary,
-  formatPlayerNumber,
   formatPurseAmount
 } from '@auctionos/shared';
 import { calculatePurseState } from '@auctionos/auction-engine';
 import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { PurseOverviewPanel } from '@/components/owner/PurseOverviewPanel';
 import {
   SoldCelebrationOverlay,
@@ -297,6 +297,7 @@ export default function TeamOwnerLivePage() {
       sale: {
         purchaseId: saleKey,
         lotId: latestSold.lotId,
+        playerId: latestSold.playerId,
         lotNumber: latestSold.lotNumber ?? null,
         playerName: latestSold.playerName,
         playerRole: latestSold.playerRole,
@@ -794,72 +795,12 @@ export default function TeamOwnerLivePage() {
             {currentLot && player ? (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 {/* Left: Player Spotlight (5 cols) */}
-                <div className="lg:col-span-5 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-[#B77B28]/30">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {player.playerNumber && player.playerNumber > 0 ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#D99A27] text-[#452016] shadow-sm">
-                            PLAYER {formatPlayerNumber(player.playerNumber)}
-                          </span>
-                        ) : null}
-                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
-                          {player.category || 'MARQUEE'} • LOT #{currentLot.sequenceOrder}
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono font-bold text-[#8D1619]">
-                        Base: ₹{currentLot.basePrice.toLocaleString()}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-4 my-4">
-                      <div className="w-24 h-28 rounded-2xl overflow-hidden bg-gradient-to-tr from-[#3B090D] to-[#650F13] border-2 border-[#B77B28] shadow-md shrink-0 flex items-center justify-center">
-                        {player.photoUrl ? (
-                          <img src={player.photoUrl} alt={player.fullName} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="text-4xl font-black text-[#F0C56C]">
-                            {player.fullName.charAt(0)}
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <h2 className="text-2xl font-black text-[#452016] uppercase tracking-tight leading-tight font-display">
-                          {player.fullName}
-                        </h2>
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#075C4C] text-[#FFF7E6] mt-1">
-                          {player.role.replace(/_/g, ' ')}
-                        </span>
-                        <p className="text-xs text-[#6E3B1F] mt-1.5 font-medium">
-                          {player.city ? `${player.city} • ` : ''}Age {player.age || 28}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Stats */}
-                    {player.stats && (
-                      <div className="grid grid-cols-3 gap-2 text-center pt-2">
-                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
-                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Matches</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.matches ?? '—'}</span>
-                        </div>
-                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
-                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Runs</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.runs != null ? player.stats.runs.toLocaleString() : '—'}</span>
-                        </div>
-                        <div className="bg-[#FFFDF7] p-2 rounded-xl border border-[#B77B28]/45 shadow-inner">
-                          <span className="text-[9px] uppercase font-black text-[#6E3B1F] block">Wickets</span>
-                          <span className="text-base font-black text-[#452016] tabular-nums">{player.stats.wickets ?? '—'}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-[#B77B28]/30 flex items-center justify-between text-xs text-[#6E3B1F]">
-                    <span>Batting: <strong className="text-[#452016]">{player.battingStyle?.replace(/_/g, ' ') || 'Right Hand'}</strong></span>
-                    <span>Bowling: <strong className="text-[#452016]">{player.bowlingStyle?.replace(/_/g, ' ') || 'Right Arm Medium'}</strong></span>
-                  </div>
-                </div>
+                <PlayerSpotlight
+                  variant="owner"
+                  player={player}
+                  lot={currentLot}
+                  className="lg:col-span-5"
+                />
 
                 {/* Right: Live Bidding Stage (7 cols) */}
                 <div className="lg:col-span-7 parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl flex flex-col justify-between space-y-4">

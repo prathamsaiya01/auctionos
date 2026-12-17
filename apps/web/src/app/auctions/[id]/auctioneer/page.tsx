@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { api } from '@/lib/api';
 import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
@@ -1704,187 +1705,23 @@ export default function AuctioneerConsolePage() {
             {/* ---------------------------------------------------- */}
             {/* LEFT COLUMN: PLAYER SPOTLIGHT (3 cols / 30%)         */}
             {/* ---------------------------------------------------- */}
-            <div className="lg:col-span-3 parchment-surface rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden">
-              {player ? (
-                <div className="space-y-3.5">
-                  {/* Top Header */}
-                  <div className="flex items-center justify-between pb-1.5 border-b border-royal-borderGold/50">
-                    <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-royal-red" />
-                      <span className="text-xs font-black uppercase tracking-wider text-royal-brown">
-                        PLAYER SPOTLIGHT
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      {player.playerNumber && player.playerNumber > 0 ? (
-                        <div className="bg-royal-antique text-royal-brown border border-royal-borderGold px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-xs">
-                          PLAYER {formatPlayerNumber(player.playerNumber)}
-                        </div>
-                      ) : null}
-                      <div className="bg-royal-maroon text-royal-cream border border-royal-gold px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">
-                        LOT #{String(currentLot.sequenceOrder || 7).padStart(2, '0')}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Photo + Core Bio */}
-                  <div className="flex gap-3.5 items-stretch min-h-[165px]">
-                    <div className="w-[42%] relative rounded-xl overflow-hidden bg-gradient-to-tr from-royal-cream to-royal-parchment border-2 border-royal-gold shadow-inner flex items-center justify-center">
-                      {player.photoUrl ? (
-                        <img
-                          src={player.photoUrl}
-                          alt={player.fullName}
-                          className="w-full h-full object-cover relative z-10"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center font-display font-black text-4xl text-royal-antique bg-gradient-to-tr from-royal-maroon to-royal-burgundy relative z-10">
-                          {player.fullName.charAt(0)}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="w-[58%] flex flex-col justify-center space-y-1.5">
-                      <div className="inline-flex items-center gap-1 self-start bg-gradient-to-r from-royal-red to-royal-maroon text-royal-softCream px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border border-royal-gold/70">
-                        <Crown className="w-2.5 h-2.5 text-royal-antique fill-current" />
-                        <span>{player.category || 'MARQUEE'}</span>
-                      </div>
-
-                      <h2 className="text-xl sm:text-2xl font-black text-royal-brown leading-tight uppercase tracking-tight">
-                        {player.fullName}
-                      </h2>
-
-                      <div className="inline-flex items-center gap-1 self-start bg-royal-emerald text-royal-softCream px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border border-royal-gold/60">
-                        <Zap className="w-2.5 h-2.5 text-royal-antique fill-current" />
-                        <span>{player.role.replace(/_/g, ' ')}</span>
-                      </div>
-
-                      <div className="space-y-0.5 pt-0.5 text-[11px] text-admin-muted leading-tight">
-                        <div>
-                          Batting: <strong className="text-royal-brown font-bold">{player.battingStyle ? player.battingStyle.replace(/_/g, ' ') : 'Right Handed'}</strong>
-                        </div>
-                        <div>
-                          Bowling: <strong className="text-royal-brown font-bold">{player.bowlingStyle ? player.bowlingStyle.replace(/_/g, ' ') : 'Right Arm Medium'}</strong>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3 × 2 Cricket Performance Statistics Grid */}
-                  <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Matches
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.matches ?? '—'}
-                      </span>
-                    </div>
-
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Runs
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.runs != null ? player.stats.runs.toLocaleString() : '—'}
-                      </span>
-                    </div>
-
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Wickets
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.wickets ?? '—'}
-                      </span>
-                    </div>
-
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Average
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.battingAverage ?? '—'}
-                      </span>
-                    </div>
-
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Strike Rate
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.strikeRate ?? '—'}
-                      </span>
-                    </div>
-
-                    <div className="bg-royal-softCream border border-royal-borderGold/60 rounded-xl p-2 shadow-inner">
-                      <span className="text-[9px] uppercase font-black tracking-widest text-admin-muted block">
-                        Economy
-                      </span>
-                      <span className="text-base font-black text-royal-brown tabular-nums">
-                        {player.stats?.economy ?? '—'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Host-Only Live Auctioneer Cues & Notes */}
-                  {(hostCurrentPlayer?.stats?.auctioneerNotes ||
-                    hostCurrentPlayer?.stats?.additionalNotes ||
-                    hostCurrentPlayer?.internalAdminNotes ||
-                    hostCurrentPlayer?.stats?.achievements ||
-                    hostCurrentPlayer?.stats?.awards) && (
-                    <div className="bg-amber-50/90 border border-amber-300/80 rounded-xl p-2.5 text-left space-y-1">
-                      <div className="text-[9px] font-black uppercase tracking-wider text-amber-900">
-                        Host Cues &amp; Private Notes
-                      </div>
-                      {hostCurrentPlayer.stats?.auctioneerNotes && (
-                        <p className="text-[11px] font-semibold text-royal-brown leading-snug">
-                          Cue: {hostCurrentPlayer.stats.auctioneerNotes}
-                        </p>
-                      )}
-                      {hostCurrentPlayer.stats?.additionalNotes && (
-                        <p className="text-[11px] text-[#5C3016] leading-snug">
-                          Notes: {hostCurrentPlayer.stats.additionalNotes}
-                        </p>
-                      )}
-                      {hostCurrentPlayer.internalAdminNotes && (
-                        <p className="text-[11px] text-rose-800 leading-snug">
-                          Internal: {hostCurrentPlayer.internalAdminNotes}
-                        </p>
-                      )}
-                      {(hostCurrentPlayer.stats?.awards || hostCurrentPlayer.stats?.achievements) && (
-                        <p className="text-[11px] text-emerald-900 leading-snug">
-                          Honors: {hostCurrentPlayer.stats?.awards || hostCurrentPlayer.stats?.achievements}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 min-h-[260px]">
-                  <div className="w-16 h-16 rounded-full border-2 border-royal-emerald/50 flex items-center justify-center text-royal-emerald mb-3 bg-royal-softCream">
-                    <User className="w-9 h-9" />
-                  </div>
-                  <div className="px-4 py-1 bg-royal-maroon text-royal-softCream border border-royal-gold rounded-lg text-xs font-black uppercase tracking-wide shadow-sm mb-2">
-                    No Active Player Lot
-                  </div>
-                  <p className="text-xs font-semibold text-admin-muted max-w-[240px]">
-                    Click &ldquo;Next Player&rdquo; or &ldquo;Live Auction&rdquo; to call the next cricketer to the podium.
-                  </p>
-                </div>
-              )}
-
-              {/* Bottom Base Price Gold Glow Box */}
-              {currentLot && (
-                <div className="mt-3 gold-base-price-box px-4 py-2.5 rounded-xl flex items-center justify-between">
-                  <span className="text-xs font-black uppercase tracking-wider text-royal-antique">
-                    BASE PRICE
-                  </span>
-                  <span className="text-2xl font-black text-royal-antique tabular-nums">
-                    ₹{currentLot.basePrice.toLocaleString()}
-                  </span>
-                </div>
-              )}
-            </div>
+            <PlayerSpotlight
+              variant="auctioneer"
+              player={player}
+              lot={currentLot}
+              hostNotes={
+                hostCurrentPlayer
+                  ? {
+                      auctioneerNotes: hostCurrentPlayer.stats?.auctioneerNotes,
+                      additionalNotes: hostCurrentPlayer.stats?.additionalNotes,
+                      internalAdminNotes: hostCurrentPlayer.internalAdminNotes,
+                      awards: hostCurrentPlayer.stats?.awards,
+                      achievements: hostCurrentPlayer.stats?.achievements
+                    }
+                  : null
+              }
+              className="lg:col-span-3"
+            />
 
             {/* ---------------------------------------------------- */}
             {/* MIDDLE COLUMN: LIVE BIDDING STAGE (4 cols / 40%)     */}

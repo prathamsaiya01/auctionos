@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '@/components/ui/Modal';
-import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { ZoomablePlayerPortrait } from '@/components/ui/ZoomablePlayerPortrait';
 import { Trophy, MapPin, ShieldCheck, Briefcase, Quote } from 'lucide-react';
 
 export type PhotoOrientation = 'portrait' | 'square' | 'landscape';
@@ -18,9 +18,9 @@ export function resolvePhotoOrientation(naturalWidth?: number, naturalHeight?: n
 }
 
 const PHOTO_FRAME_CLASSES: Record<PhotoOrientation, string> = {
-  portrait: 'w-28 h-36 sm:w-32 sm:h-40',
-  square: 'w-28 h-28 sm:w-32 sm:h-32',
-  landscape: 'w-40 h-28 sm:w-44 sm:h-32'
+  portrait: 'w-44 h-56 sm:w-52 sm:h-64',
+  square: 'w-44 h-44 sm:w-52 sm:h-52',
+  landscape: 'w-56 h-40 sm:w-64 sm:h-44'
 };
 
 export interface ShowcaseConfig {
@@ -216,16 +216,17 @@ export function PlayerShowcaseModal({
         {/* Top Profile Identity Row */}
         <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-center p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#650F13] via-[#4A0B0F] to-[#2D0609] text-[#FFFDF7] border-2 border-[#B77B28]/70 shadow-lg">
           <div
-            className={`${PHOTO_FRAME_CLASSES[photoOrientation]} rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center shadow-md`}
+            className={`${PHOTO_FRAME_CLASSES[photoOrientation]} max-w-full rounded-2xl overflow-hidden bg-[#3B090D] border-2 border-[#F0C56C]/70 shrink-0 flex items-center justify-center shadow-md`}
           >
-            <ResponsivePlayerImage
+            <ZoomablePlayerPortrait
               imageId={player.id}
               src={player.photoUrl}
               alt={player.fullName}
               fallbackText={player.fullName}
               subtitle={`${player.playerCategory || 'Player'} • ${String(player.role || '').replace('_', ' ')}`}
               priority={true}
-              zoomable={true}
+              showControls={true}
+              allowFullscreenModal={false}
               objectFit="contain"
               objectPosition="center"
               className="w-full h-full"

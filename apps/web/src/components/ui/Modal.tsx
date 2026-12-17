@@ -127,7 +127,7 @@ export function Modal({
         )}
 
         {/* Content */}
-        <div className="overflow-y-auto flex-1 pr-1">{children}</div>
+        <div className="overflow-y-auto overflow-x-hidden flex-1 pr-1">{children}</div>
       </div>
     </div>
   );

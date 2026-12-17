@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { ZoomablePlayerPortrait } from '@/components/ui/ZoomablePlayerPortrait';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { RoyalStageBackdrop, RoyalDivider } from '@/components/ui/RoyalPrimitives';
 import { SoldPosterData } from '@/components/ui/SoldPoster';
@@ -785,33 +786,30 @@ export default function HomePage() {
           )}
 
           {/* Active Spotlight Card (Parchment Stage) */}
-          <div className="rounded-3xl parchment-surface border-2 border-royal-gold p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+          <div className="rounded-3xl parchment-surface border-2 border-royal-gold p-5 sm:p-7 shadow-2xl relative overflow-hidden">
             {currentLot ? (
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 {/* Player Photo & Details */}
-                <div className="md:col-span-5 flex items-center gap-4">
-                  <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-royal-cream border-2 border-royal-gold overflow-hidden shrink-0 shadow-lg relative">
-                    {currentLot.player?.photoUrl ? (
-                      <ResponsivePlayerImage
-                        imageId={currentLot.player.id}
-                        src={currentLot.player.photoUrl}
-                        alt={currentLot.player.fullName}
-                        fallbackText={currentLot.player.fullName}
-                        className="h-full w-full"
-                        objectFit="cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center bg-royal-maroon text-royal-antique font-display font-black text-3xl">
-                        {currentLot.player?.fullName?.charAt(0) || '🏏'}
-                      </div>
-                    )}
+                <div className="lg:col-span-6 flex flex-col sm:flex-row items-center gap-5 min-w-0">
+                  <div className="w-full sm:w-52 md:w-56 h-64 sm:h-72 rounded-2xl bg-royal-cream border-2 border-royal-gold overflow-hidden shrink-0 shadow-lg relative">
+                    <ZoomablePlayerPortrait
+                      imageId={currentLot.player?.id}
+                      src={currentLot.player?.photoUrl}
+                      alt={currentLot.player?.fullName || 'Live Player'}
+                      fallbackText={currentLot.player?.fullName || 'Player'}
+                      subtitle={`${(currentLot.player as any)?.category || (currentLot.player as any)?.playerCategory || 'PLAYER'} • ${currentLot.player?.role?.replace(/_/g, ' ') || ''}`}
+                      className="h-full w-full"
+                      priority={true}
+                      showControls={true}
+                      allowFullscreenModal={true}
+                    />
                   </div>
 
-                  <div className="space-y-1 min-w-0">
+                  <div className="space-y-1.5 min-w-0 text-center sm:text-left">
                     <span className="px-2.5 py-0.5 rounded-full bg-royal-maroon text-royal-cream border border-royal-gold/70 text-[10px] font-black uppercase tracking-wider inline-block">
                       LOT #{currentLot.sequenceOrder} • {(currentLot.player as any)?.category || (currentLot.player as any)?.playerCategory || 'PLAYER'}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black text-royal-brown leading-tight truncate">
+                    <h3 className="text-xl sm:text-2xl font-black text-royal-brown leading-tight break-words">
                       {currentLot.player?.fullName}
                     </h3>
                     <p className="text-xs text-admin-muted font-bold">
@@ -825,7 +823,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Live Bid Numerals */}
-                <div className="md:col-span-4 royal-emerald-banner p-5 rounded-2xl text-center">
+                <div className="lg:col-span-3 royal-emerald-banner p-5 rounded-2xl text-center">
                   <span className="text-[10px] font-black uppercase tracking-wider text-royal-antique block">
                     Current Highest Bid
                   </span>
@@ -858,7 +856,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Watch CTA */}
-                <div className="md:col-span-3 flex flex-col gap-2.5 justify-center">
+                <div className="lg:col-span-3 flex flex-col gap-2.5 justify-center">
                   <Link
                     href="/leagues"
                     className="w-full py-3.5 btn-royal-crimson font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
@@ -1557,49 +1555,19 @@ export default function HomePage() {
       />
 
       {/* ======================================================== */}
-      {/* 9. TOURNAMENT ORGANIZERS & OFFICIAL SPONSORS             */}
+      {/* 9. TOURNAMENT ORGANIZERS                                 */}
       {/* ======================================================== */}
-      <section className="relative z-10 py-10 px-4 sm:px-6 lg:px-8 border-t border-royal-gold/30">
-        <div className="max-w-5xl mx-auto space-y-6">
-          <div className="text-center">
-            <span className="text-[10px] font-black uppercase tracking-widest text-royal-antique block mb-1">
-              Presented By
-            </span>
-            <h3 className="text-lg font-serif-royal font-bold text-royal-softCream">
-              SHREE GOREGAON KVO JAIN PRAGATI MANDAL
-            </h3>
-            <p className="text-xs text-royal-parchment/90">GKUG — Goregaon Kutchi United Group</p>
-          </div>
-
-          <div className="rounded-2xl parchment-surface border-2 border-royal-gold p-4 sm:p-6 shadow-xl flex flex-col sm:flex-row items-center justify-around gap-6">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-black uppercase tracking-wider text-admin-muted">
-                Official Sponsor
-              </span>
-              <img
-                src="/images/gokul/gokul_optics.png"
-                alt="Gokul Optics"
-                className="h-10 sm:h-12 object-contain"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-            </div>
-            <div className="w-px h-8 bg-royal-borderGold/40 hidden sm:block" />
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-black uppercase tracking-wider text-admin-muted">
-                Official Sponsor
-              </span>
-              <img
-                src="/images/gokul/gokul_bags.png"
-                alt="Gokul Bags"
-                className="h-10 sm:h-12 object-contain"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
-            </div>
-          </div>
+      <section className="relative z-10 py-8 sm:py-10 px-4 sm:px-6 lg:px-8 border-t border-royal-gold/30">
+        <div className="max-w-5xl mx-auto text-center space-y-1.5">
+          <span className="text-[10px] font-black uppercase tracking-widest text-royal-antique block mb-1">
+            Presented By
+          </span>
+          <h3 className="text-lg font-serif-royal font-bold text-royal-softCream">
+            SHREE GOREGAON KVO JAIN PRAGATI MANDAL
+          </h3>
+          <p className="text-lg font-serif-royal font-bold text-royal-softCream">
+            GKUG — Goregaon Kutchi United Group
+          </p>
         </div>
       </section>
 

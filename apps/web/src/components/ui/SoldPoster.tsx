@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Download, Check, AlertTriangle } from 'lucide-react';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { TeamShield } from './TeamShield';
 import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
@@ -48,11 +49,16 @@ export function SoldPoster({
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
+  const effectiveTeamLogoUrl = resolveFranchiseLogoUrl(data.winningTeamLogoUrl, data.winningTeamId);
+
   const handleDownload = async () => {
     setIsDownloading(true);
     setDownloadError(null);
     try {
-      const pngBlob = await renderSoldPosterBlob(data);
+      const pngBlob = await renderSoldPosterBlob({
+        ...data,
+        winningTeamLogoUrl: effectiveTeamLogoUrl
+      });
       const url = URL.createObjectURL(pngBlob);
       try {
         const link = document.createElement('a');
@@ -159,19 +165,21 @@ export function SoldPoster({
         <div
           className="absolute z-20 flex items-center justify-center pointer-events-none"
           style={{
-            left: '51.8%',
-            top: '65.8%',
-            width: '10.6%',
-            height: '11.4%'
+            left: '51.3%',
+            top: '65.2%',
+            width: '11.4%',
+            height: '12.2%'
           }}
         >
           <TeamShield
             abbreviation={data.winningTeamAbbr}
             name={data.winningTeamName}
+            teamId={data.winningTeamId}
             color={data.winningTeamColor}
-            logoUrl={data.winningTeamLogoUrl}
+            logoUrl={effectiveTeamLogoUrl}
             size="md"
             fill={true}
+            variant="crest"
             className="w-full h-full"
           />
         </div>

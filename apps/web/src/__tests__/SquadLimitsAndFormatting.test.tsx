@@ -233,3 +233,90 @@ test('PublicBudgetComparison displays backend Hold Bid and Max Bid when provided
   assert.match(html, /Max Bid/);
   assert.match(html, /1,52,000/);
 });
+
+test('SoldPoster & TeamShield dynamically resolve original franchise logos across MEN, WOMEN, LEGENDS instead of fallback CHV shield', () => {
+  const chvPosterHtml = renderToStaticMarkup(
+    React.createElement(SoldPoster, {
+      data: {
+        playerId: 'p-chv-1',
+        purchaseId: 'pur-chv-1',
+        playerName: 'Aarav Mehta',
+        playerRole: 'BATSMAN',
+        playerCategory: 'MEN',
+        winningTeamId: 'e5df0c3c-1a40-4e6e-8624-093417e02c31',
+        winningTeamName: 'Chocovira Chargers',
+        winningTeamAbbr: 'CHV',
+        winningTeamColor: '#6D28D9',
+        winningTeamLogoUrl: null,
+        finalPrice: 12000,
+        lotNumber: 1,
+        tournamentName: 'GOKUL CUP SEASON 2 - MEN'
+      }
+    })
+  );
+  assert.match(chvPosterHtml, /data-team-logo="true"/);
+  assert.match(chvPosterHtml, /\/images\/franchises\/e5df0c3c-1a40-4e6e-8624-093417e02c31\.jpeg/);
+  assert.doesNotMatch(chvPosterHtml, /viewBox="0 0 100 115"/);
+  assert.doesNotMatch(chvPosterHtml, />CHV</);
+
+  const womenPosterHtml = renderToStaticMarkup(
+    React.createElement(SoldPoster, {
+      data: {
+        playerId: 'p-w-1',
+        purchaseId: 'pur-w-1',
+        playerName: 'Kavya Shah',
+        playerRole: 'ALL_ROUNDER',
+        playerCategory: 'WOMEN',
+        winningTeamId: '60bd5f67-90cf-48df-bf01-c26d45dcf16f',
+        winningTeamName: 'Sapphire Superqueens',
+        winningTeamAbbr: 'SSQ',
+        winningTeamColor: '#0EA5E9',
+        winningTeamLogoUrl: null,
+        finalPrice: 14000,
+        lotNumber: 2,
+        tournamentName: 'GOKUL CUP SEASON 2 - WOMEN'
+      }
+    })
+  );
+  assert.match(womenPosterHtml, /\/images\/franchises\/60bd5f67-90cf-48df-bf01-c26d45dcf16f\.jpeg/);
+
+  const legendsPosterHtml = renderToStaticMarkup(
+    React.createElement(SoldPoster, {
+      data: {
+        playerId: 'p-l-1',
+        purchaseId: 'pur-l-1',
+        playerName: 'Rajesh Gala',
+        playerRole: 'BOWLER',
+        playerCategory: 'LEGENDS',
+        winningTeamId: 'b14af758-2756-472e-bfcd-30469d6cd47e',
+        winningTeamName: 'Crown Warriors',
+        winningTeamAbbr: 'CRW',
+        winningTeamColor: '#D97706',
+        winningTeamLogoUrl: null,
+        finalPrice: 20000,
+        lotNumber: 3,
+        tournamentName: 'GOKUL CUP SEASON 2 - LEGENDS'
+      }
+    })
+  );
+  assert.match(legendsPosterHtml, /\/images\/franchises\/b14af758-2756-472e-bfcd-30469d6cd47e\.jpeg/);
+
+  const noLogoFallbackHtml = renderToStaticMarkup(
+    React.createElement(SoldPoster, {
+      data: {
+        playerId: 'p-custom-1',
+        purchaseId: 'pur-custom-1',
+        playerName: 'Custom Player',
+        playerRole: 'BATSMAN',
+        winningTeamId: 'custom-team-no-logo',
+        winningTeamName: 'Pending Squad',
+        winningTeamAbbr: 'PND',
+        winningTeamColor: '#452016',
+        winningTeamLogoUrl: null,
+        finalPrice: 5000
+      }
+    })
+  );
+  assert.doesNotMatch(noLogoFallbackHtml, /data-team-logo="true"/);
+  assert.match(noLogoFallbackHtml, />PND</);
+});

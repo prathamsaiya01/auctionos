@@ -514,10 +514,14 @@ export function MarqueeLiveStageFullscreen({
                 const isMine = Boolean(
                   card.selectedByTeamId && myTeamIds.includes(card.selectedByTeamId)
                 );
+                const showPublicPlayers = Boolean(
+                  draft.isRevealed || draft.selectionMode === 'DIRECT_ONLY'
+                );
                 return (
                   <MysteryMarqueeCard
                     key={card.id}
-                    card={draft.isRevealed ? card : { ...card, player: null, playerId: null }}
+                    card={showPublicPlayers ? card : { ...card, player: null, playerId: null }}
+                    showAssignedPlayer={showPublicPlayers}
                     categoryLabel={draft.categoryLabel}
                     assets={assets}
                     allocationFee={draft.allocationFee}

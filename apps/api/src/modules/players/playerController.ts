@@ -6,7 +6,15 @@ import {
   resolvePublicOrMemberTournament,
   verifyHostTournamentAccess
 } from '../../middleware/tournamentAccess';
-import { createPlayerSchema, updatePlayerSchema, LotStatus, AuctionStatus, UserRole } from '@auctionos/shared';
+import {
+  createPlayerSchema,
+  updatePlayerSchema,
+  validatePlayerBasePrice,
+  LotStatus,
+  AuctionStatus,
+  UserRole
+} from '@auctionos/shared';
+import { resolveMinBasePrice } from '@auctionos/auction-engine';
 import {
   computePlayerProfileCompletion,
   formatPlayerStatistics,
@@ -25,6 +33,32 @@ const ADMIN_PRIVILEGED_ROLES = new Set<UserRole>([
   UserRole.AUCTIONEER,
   UserRole.ASSISTANT_AUCTIONEER
 ]);
+
+async function resolveTournamentExplicitMinBasePrice(tournamentId: string): Promise<number> {
+  try {
+    const settings =
+      typeof (prisma as any).tournamentSettings?.findUnique === 'function'
+        ? await prisma.tournamentSettings.findUnique({
+            where: { tournamentId },
+            select: { minBasePrice: true, basePriceRulesJson: true }
+          })
+        : null;
+    const rule =
+      typeof (prisma as any).auctionRule?.findFirst === 'function'
+        ? await prisma.auctionRule.findFirst({
+            where: { auction: { tournamentId } },
+            select: { minBasePrice: true }
+          })
+        : null;
+    return resolveMinBasePrice({
+      auctionRuleMinBasePrice: rule?.minBasePrice ?? null,
+      tournamentMinBasePrice: settings?.minBasePrice ?? null,
+      basePriceRulesJson: settings?.basePriceRulesJson ?? null
+    });
+  } catch {
+    return 0;
+  }
+}
 
 function buildStatsPayload(s: Record<string, any> | null | undefined, mode: 'create' | 'update') {
   const src = s || {};
@@ -649,6 +683,18 @@ export class PlayerController {
       const access = await requireHostTournamentAccess(req, res, data.tournamentId, 'canManagePlayers');
       if (!access) return;
 
+      const minBasePrice = await resolveTournamentExplicitMinBasePrice(data.tournamentId);
+      const rawBasePrice = req.body?.basePrice !== undefined ? req.body.basePrice : data.basePrice;
+      const basePriceCheck = validatePlayerBasePrice(rawBasePrice, { minBasePrice });
+      if (!basePriceCheck.valid || basePriceCheck.value === null) {
+        res.status(400).json({
+          success: false,
+          message: basePriceCheck.error || 'Invalid base price.'
+        });
+        return;
+      }
+      const validatedCreateBasePrice = basePriceCheck.value;
+
       const statsCreateData = buildStatsPayload(data.stats, 'create');
 
       const player = await prisma.$transaction(async (tx) => {
@@ -679,7 +725,7 @@ export class PlayerController {
             profileStatus: data.profileStatus || 'INCOMPLETE',
             updatedById: req.user?.id || null,
             customFieldsJson: data.customFieldsJson ?? undefined,
-            basePrice: BigInt(data.basePrice),
+            basePrice: BigInt(validatedCreateBasePrice),
             isMarquee: Boolean(data.isMarquee),
             marqueeCardNo: data.isMarquee ? (data.marqueeCardNo ?? null) : null,
             isVerified: true,
@@ -835,6 +881,21 @@ export class PlayerController {
       const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
       if (!access) return;
 
+      let validatedBasePrice: number | undefined = data.basePrice;
+      if (req.body?.basePrice !== undefined || data.basePrice !== undefined) {
+        const minBasePrice = await resolveTournamentExplicitMinBasePrice(existing.tournamentId);
+        const rawBasePrice = req.body?.basePrice !== undefined ? req.body.basePrice : data.basePrice;
+        const basePriceCheck = validatePlayerBasePrice(rawBasePrice, { minBasePrice });
+        if (!basePriceCheck.valid || basePriceCheck.value === null) {
+          res.status(400).json({
+            success: false,
+            message: basePriceCheck.error || 'Invalid base price.'
+          });
+          return;
+        }
+        validatedBasePrice = basePriceCheck.value;
+      }
+
       const isSold = existing.purchases.length > 0 || existing.lots.some((l) => l.status === LotStatus.SOLD);
       const isOnStageActive = existing.lots.some((l) => l.status === LotStatus.ACTIVE);
       const hasAuctionStarted = existing.lots.some(
@@ -902,7 +963,7 @@ export class PlayerController {
             : {}),
           ...(data.profileStatus !== undefined ? { profileStatus: data.profileStatus } : {}),
           ...(data.customFieldsJson !== undefined ? { customFieldsJson: data.customFieldsJson ?? undefined } : {}),
-          ...(data.basePrice !== undefined ? { basePrice: BigInt(data.basePrice) } : {}),
+          ...(validatedBasePrice !== undefined ? { basePrice: BigInt(validatedBasePrice) } : {}),
           ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
           ...(data.isMarquee !== undefined ? { isMarquee: data.isMarquee } : {}),
           ...(data.marqueeCardNo !== undefined ? { marqueeCardNo: data.marqueeCardNo } : {})

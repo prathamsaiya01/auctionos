@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
@@ -32,6 +32,7 @@ export function MarqueeSpectatorArena({
   tournamentId,
   defaultCategoryKey
 }: MarqueeSpectatorArenaProps) {
+  const queryClient = useQueryClient();
   const [selectedCategory, setSelectedCategory] = useState<string>(
     defaultCategoryKey || ''
   );
@@ -41,7 +42,7 @@ export function MarqueeSpectatorArena({
     ? `/marquee-draft/public/tournaments/${tournamentId}/status?category=${encodeURIComponent(selectedCategory)}`
     : `/marquee-draft/public/tournaments/${tournamentId}/status`;
 
-  const { data: availability } = useQuery({
+  const { data: availability, refetch: refetchAvailability } = useQuery({
     queryKey: ['marquee-spectator-availability', tournamentId, selectedCategory || 'auto'],
     queryFn: async () => {
       const res: any = await api.get(statusPath);
@@ -72,24 +73,41 @@ export function MarqueeSpectatorArena({
   const draft: MarqueeDraftSnapshotDto | undefined = publicData?.draft;
   const context = publicData?.context;
   const activeTargetTournamentId =
-    context?.activeCategory?.targetTournamentId || draft?.tournamentId || tournamentId;
-  const effectiveCategoryKey = draft?.categoryKey || selectedCategory;
+    context?.activeCategory?.targetTournamentId ||
+    draft?.tournamentId ||
+    availability?.targetTournamentId ||
+    tournamentId;
+  const effectiveCategoryKey =
+    draft?.categoryKey || availability?.categoryKey || selectedCategory || 'MEN';
 
   const { connected } = useMarqueeDraftSocket({
-    tournamentId: draft ? activeTargetTournamentId : null,
-    categoryKey: draft ? effectiveCategoryKey : null,
-    onSnapshot: () => {
+    tournamentId: activeTargetTournamentId,
+    categoryKey: effectiveCategoryKey,
+    onSnapshot: (snap) => {
+      if (snap) {
+        queryClient.setQueryData(
+          ['marquee-spectator-state', tournamentId, selectedCategory || 'auto'],
+          (prev: any) => ({
+            ...(prev || {}),
+            draft: snap
+          })
+        );
+      }
+      refetchAvailability();
       refetch();
     },
     onCeremonyStarted: () => {
+      refetchAvailability();
       refetch();
       setShowCeremonyModal(true);
     },
     onRevealCompleted: () => {
+      refetchAvailability();
       refetch();
       confetti({ particleCount: 130, spread: 85, origin: { y: 0.55 } });
     },
     onAnyMutation: () => {
+      refetchAvailability();
       refetch();
     }
   });
@@ -407,7 +425,9 @@ export function MarqueeSpectatorArena({
                   ? 'All Marquee Players finalized & purses deducted once'
                   : draft.isRevealed
                     ? 'Cards revealed — awaiting final host commit to franchise purses'
-                    : 'Player identities stay strictly sealed until Host Grand Reveal'}
+                    : draft.selectionMode === 'DIRECT_ONLY'
+                      ? 'Public Card Lineup Live — Assigned marquee players sync in real time'
+                      : 'Player identities stay strictly sealed until Host Grand Reveal'}
               </span>
             </span>
           </div>
@@ -434,16 +454,22 @@ export function MarqueeSpectatorArena({
           )}
 
           <div className={`grid ${gridColsClass} gap-2.5 sm:gap-3.5 justify-items-center w-full min-w-0`}>
-            {draft.cards.map((card) => (
-              <MysteryMarqueeCard
-                key={card.id}
-                card={draft.isRevealed ? card : { ...card, player: null, playerId: null }}
-                categoryLabel={draft.categoryLabel}
-                assets={assets}
-                allocationFee={draft.allocationFee}
-                canSelect={false}
-              />
-            ))}
+            {draft.cards.map((card) => {
+              const showPublicPlayers = Boolean(
+                draft.isRevealed || draft.selectionMode === 'DIRECT_ONLY'
+              );
+              return (
+                <MysteryMarqueeCard
+                  key={card.id}
+                  card={showPublicPlayers ? card : { ...card, player: null, playerId: null }}
+                  showAssignedPlayer={showPublicPlayers}
+                  categoryLabel={draft.categoryLabel}
+                  assets={assets}
+                  allocationFee={draft.allocationFee}
+                  canSelect={false}
+                />
+              );
+            })}
           </div>
         </div>
       </div>

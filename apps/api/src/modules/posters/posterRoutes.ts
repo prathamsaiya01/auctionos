@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import { prisma } from '@auctionos/database';
-import { UserRole } from '@auctionos/shared';
+import { UserRole, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { authenticate, authorizeRoles, AuthenticatedRequest } from '../../middleware/auth';
 import {
   requireHostTournamentAccess,
@@ -46,29 +46,55 @@ router.get('/auction/:auctionId', async (req: Request, res: Response, next: Next
       orderBy: { soldAt: 'desc' }
     });
 
+    const purchaseIds = purchases.map((p) => p.id);
+    const outboxRows =
+      purchaseIds.length > 0 && typeof (prisma as any).outboxEvent?.findMany === 'function'
+        ? await prisma.outboxEvent.findMany({
+            where: {
+              aggregateType: 'PURCHASE',
+              aggregateId: { in: purchaseIds },
+              eventType: 'PLAYER_SOLD'
+            },
+            select: { aggregateId: true, isProcessed: true, processedAt: true }
+          })
+        : [];
+    const outboxMap = new Map(outboxRows.map((o) => [o.aggregateId, o]));
+
+    for (const p of purchases) {
+      const outputPath = PosterService.getPosterFilePath(p.id);
+      if ((p.posterStatus === 'PENDING' || !p.posterStatus) && !fs.existsSync(outputPath)) {
+        void PosterService.generatePosterForPurchase(p.id);
+      }
+    }
+
     res.json({
       success: true,
-      data: purchases.map((p) => ({
-        purchaseId: p.id,
-        lotId: p.lotId,
-        lotNumber: p.lot?.sequenceOrder ?? null,
-        playerName: p.player.fullName,
-        playerRole: p.player.role,
-        playerCategory: p.player.playerCategory,
-        playerPhotoUrl: p.player.photoUrl,
-        winningTeamId: p.team.id,
-        winningTeamName: p.team.name,
-        winningTeamAbbr: p.team.abbreviation,
-        winningTeamColor: p.team.color,
-        winningTeamLogoUrl: p.team.logoUrl,
-        finalPrice: Number(p.purchasePrice),
-        soldAt: p.soldAt.toISOString(),
-        posterStatus: p.posterStatus || 'PENDING',
-        posterUrl: p.posterUrl,
-        posterTemplateRef: p.posterTemplateRef,
-        posterGeneratedAt: p.posterGeneratedAt?.toISOString() || null,
-        posterError: p.posterError
-      }))
+      data: purchases.map((p) => {
+        const ob = outboxMap.get(p.id);
+        return {
+          purchaseId: p.id,
+          lotId: p.lotId,
+          lotNumber: p.lot?.sequenceOrder ?? null,
+          playerId: p.player.id,
+          playerName: p.player.fullName,
+          playerRole: p.player.role,
+          playerCategory: p.player.playerCategory,
+          playerPhotoUrl: p.player.photoUrl,
+          winningTeamId: p.team.id,
+          winningTeamName: p.team.name,
+          winningTeamAbbr: p.team.abbreviation,
+          winningTeamColor: p.team.color,
+          winningTeamLogoUrl: resolveFranchiseLogoUrl(p.team.logoUrl, p.team.id),
+          finalPrice: Number(p.purchasePrice),
+          soldAt: p.soldAt.toISOString(),
+          posterStatus: p.posterStatus || 'PENDING',
+          outboxStatus: ob ? (ob.isProcessed ? 'PROCESSED' : 'PENDING') : p.posterStatus === 'READY' ? 'PROCESSED' : 'PENDING',
+          posterUrl: p.posterUrl,
+          posterTemplateRef: p.posterTemplateRef,
+          posterGeneratedAt: p.posterGeneratedAt?.toISOString() || null,
+          posterError: p.posterError
+        };
+      })
     });
   } catch (err) {
     next(err);
@@ -100,7 +126,11 @@ router.get('/:purchaseId.png', async (req: Request, res: Response, next: NextFun
       return;
     }
 
-    const filePath = PosterService.getPosterFilePath(purchase.id);
+    let filePath = PosterService.getPosterFilePath(purchase.id);
+    if (!fs.existsSync(filePath)) {
+      const generated = await PosterService.generatePosterForPurchase(purchase.id, false);
+      if (generated) filePath = generated;
+    }
     if (!fs.existsSync(filePath)) {
       res.status(404).json({ success: false, message: 'Poster has not been generated yet.' });
       return;
@@ -143,6 +173,7 @@ router.post('/:purchaseId/retry', authenticate, hostControls, async (req: Reques
       data: {
         purchaseId: purchase.id,
         posterStatus: 'READY',
+        outboxStatus: 'PROCESSED',
         posterUrl: `/api/v1/posters/${purchase.id}.png`
       }
     });

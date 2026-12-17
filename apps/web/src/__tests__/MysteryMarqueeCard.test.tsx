@@ -112,3 +112,60 @@ test('MysteryMarqueeCard renders REVEALED player identity and franchise allocati
   assert.match(revealedHtml, /BATSMAN/);
   assert.match(revealedHtml, /CARD 02/);
 });
+
+test('MysteryMarqueeCard displays assigned player photo, name, number, and category in DIRECT_ONLY showcase mode', () => {
+  const showcaseHtml = renderToStaticMarkup(
+    React.createElement(MysteryMarqueeCard, {
+      card: {
+        id: 'c4',
+        cardNumber: 1,
+        status: 'AVAILABLE',
+        playerId: 'p2',
+        marqueeFee: 30000,
+        player: {
+          id: 'p2',
+          playerNumber: 18,
+          fullName: 'Smriti Showcase',
+          role: 'BATSMAN',
+          playerCategory: 'WOMEN',
+          basePrice: 2000,
+          allocationStatus: 'AVAILABLE',
+          photoUrl: 'https://example.com/smriti.jpg'
+        }
+      },
+      categoryLabel: 'WOMEN',
+      assets: defaultAssets,
+      showAssignedPlayer: true,
+      canSelect: false
+    })
+  );
+
+  assert.match(showcaseHtml, /MARQUEE PLAYER/);
+  assert.match(showcaseHtml, /WOMEN/);
+  assert.match(showcaseHtml, /#018/);
+  assert.match(showcaseHtml, /Smriti Showcase/);
+  assert.match(showcaseHtml, /smriti\.jpg/);
+  assert.match(showcaseHtml, /ASSIGNED/);
+});
+
+test('MysteryMarqueeCard displays obvious UNASSIGNED state when showcase card has no player', () => {
+  const unassignedHtml = renderToStaticMarkup(
+    React.createElement(MysteryMarqueeCard, {
+      card: {
+        id: 'c5',
+        cardNumber: 4,
+        status: 'AVAILABLE',
+        playerId: null,
+        player: null
+      },
+      categoryLabel: 'LEGENDS',
+      assets: defaultAssets,
+      showAssignedPlayer: true,
+      canSelect: false
+    })
+  );
+
+  assert.match(unassignedHtml, /UNASSIGNED/);
+  assert.match(unassignedHtml, /No Player Assigned/);
+  assert.match(unassignedHtml, /CARD 04/);
+});

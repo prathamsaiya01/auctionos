@@ -21,7 +21,7 @@ import {
   Info,
   ShieldAlert
 } from 'lucide-react';
-import { formatPlayerNumber } from '@auctionos/shared';
+import { formatPlayerNumber, validatePlayerBasePrice } from '@auctionos/shared';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 
 type EditorTab = 'BASIC' | 'STATS' | 'PROFILE' | 'AUCTION' | 'PREVIEW';
@@ -277,9 +277,9 @@ export default function PlayerDetailsEditorPage() {
       return;
     }
 
-    const parsedBase = Number(form.basePrice);
-    if (!Number.isFinite(parsedBase) || parsedBase < 0) {
-      setFeedback({ type: 'err', text: 'Base Price must be a valid non-negative number.' });
+    const basePriceCheck = validatePlayerBasePrice(form.basePrice);
+    if (!basePriceCheck.valid || basePriceCheck.value === null) {
+      setFeedback({ type: 'err', text: basePriceCheck.error || 'Base Price must be a valid non-negative integer.' });
       setActiveTab('AUCTION');
       return;
     }
@@ -346,7 +346,7 @@ export default function PlayerDetailsEditorPage() {
 
       if (!isSoldLocked) {
         payload.playerCategory = form.playerCategory;
-        payload.basePrice = Math.round(parsedBase);
+        payload.basePrice = basePriceCheck.value;
         const num = toNullInt(form.playerNumber);
         if (num && num > 0 && num !== player.playerNumber) {
           payload.playerNumber = num;
@@ -1039,6 +1039,7 @@ export default function PlayerDetailsEditorPage() {
                         <input
                           type="number"
                           min={0}
+                          step={1}
                           disabled={isSoldLocked}
                           value={form.basePrice}
                           onChange={(e) => updateField('basePrice', e.target.value)}

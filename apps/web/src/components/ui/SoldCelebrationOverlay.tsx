@@ -113,6 +113,7 @@ function SoldCelebrationContent({
                 <TeamShield
                   abbreviation={sale.winningTeamAbbr}
                   name={sale.winningTeamName}
+                  teamId={sale.winningTeamId}
                   color={sale.winningTeamColor}
                   logoUrl={sale.winningTeamLogoUrl}
                   size="sm"
@@ -331,6 +332,7 @@ function SoldCelebrationContent({
                 <TeamShield
                   abbreviation={sale.winningTeamAbbr}
                   name={sale.winningTeamName}
+                  teamId={sale.winningTeamId}
                   color={sale.winningTeamColor}
                   logoUrl={sale.winningTeamLogoUrl}
                   size="lg"

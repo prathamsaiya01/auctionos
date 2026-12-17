@@ -175,6 +175,7 @@ export default function PublicAuctionDisplayPage() {
     setSoldCelebration({
       purchaseId: saleKey,
       lotId: latestSold.lotId,
+      playerId: latestSold.playerId,
       lotNumber: latestSold.lotNumber ?? null,
       playerName: latestSold.playerName,
       playerRole: latestSold.playerRole,
@@ -184,6 +185,7 @@ export default function PublicAuctionDisplayPage() {
       winningTeamName: latestSold.teamName,
       winningTeamAbbr: latestSold.teamAbbr || winningTeam?.abbreviation || 'WIN',
       winningTeamColor: latestSold.teamColor || winningTeam?.color || null,
+      winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,
       soldAt: latestSold.soldAt
     });
 
@@ -603,8 +605,8 @@ export default function PublicAuctionDisplayPage() {
           </span>
           <div className="flex items-center gap-6 overflow-x-auto whitespace-nowrap">
             {snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
-              snapshot.recentSoldLots.map((s, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-xs">
+              snapshot.recentSoldLots.map((s) => (
+                <div key={s.purchaseId || s.lotId || s.playerId} className="flex items-center gap-2 text-xs">
                   <span className="font-black text-[#FFF7E6] uppercase">{s.playerName}</span>
                   <span className="text-emerald-300 font-black tabular-nums">₹{s.soldPrice.toLocaleString()}</span>
                   <span className="text-[#E8C58E]">to <strong className="text-[#FFF7E6]">{s.teamName}</strong></span>

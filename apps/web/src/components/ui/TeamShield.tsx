@@ -1,31 +1,37 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { buildProxiedImageUrl } from '@/lib/mediaUrl';
 
 interface TeamShieldProps {
   abbreviation: string;
   name?: string;
+  teamId?: string | null;
   color?: string | null;
   logoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
   customSize?: { width: number; height: number };
   fill?: boolean;
+  variant?: 'badge' | 'crest';
   className?: string;
 }
 
 export function TeamShield({
   abbreviation,
   name,
+  teamId,
   color,
   logoUrl,
   size = 'md',
   customSize,
   fill = false,
+  variant = 'badge',
   className = ''
 }: TeamShieldProps) {
   const abbr = (abbreviation || 'WIN').toUpperCase();
-  const resolvedLogoSrc = buildProxiedImageUrl(logoUrl, name || abbr);
+  const effectiveLogoUrl = resolveFranchiseLogoUrl(logoUrl, teamId);
+  const resolvedLogoSrc = buildProxiedImageUrl(effectiveLogoUrl, teamId || name || abbr);
   const [imgFailed, setImgFailed] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
@@ -54,7 +60,11 @@ export function TeamShield({
     return (
       <div
         data-team-logo="true"
-        className={`relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl border border-[#B77B28]/65 bg-[#1B0305] p-0.5 shadow-md ${className}`}
+        className={
+          variant === 'crest'
+            ? `relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl bg-transparent ${className}`
+            : `relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl border border-[#B77B28]/65 bg-[#1B0305] p-0.5 shadow-md ${className}`
+        }
         style={frameStyle}
         title={name || abbr}
       >
@@ -64,7 +74,11 @@ export function TeamShield({
           src={resolvedLogoSrc}
           alt={`${name || abbr} logo`}
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain rounded-lg"
+          className={
+            variant === 'crest'
+              ? 'w-full h-full object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.45)] rounded-xl'
+              : 'w-full h-full object-contain rounded-lg'
+          }
         />
       </div>
     );

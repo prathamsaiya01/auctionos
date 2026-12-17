@@ -8,7 +8,7 @@ import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { api } from '@/lib/api';
-import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber } from '@auctionos/shared';
+import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import confetti from 'canvas-confetti';
 import {
   playSoldSound,
@@ -81,7 +81,9 @@ import {
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
-import { SoldPoster } from '@/components/ui/SoldPoster';
+import { SoldPoster, type SoldPosterData } from '@/components/ui/SoldPoster';
+import { renderSoldPosterBlob, buildSoldPosterFilename } from '@/lib/soldPosterRenderer';
+import { createZipBlob } from '@/lib/zipExport';
 import { RoyalStageBackdrop } from '@/components/ui/RoyalPrimitives';
 import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
 import { MobileRemoteModal } from '@/components/host/MobileRemoteModal';
@@ -331,17 +333,131 @@ export default function AuctioneerConsolePage() {
       const res: any = await api.get(`/posters/auction/${auctionId}`);
       return res.data || [];
     },
-    enabled: !!auctionId && activeTab === 'POSTERS'
+    enabled: !!auctionId && activeTab === 'POSTERS',
+    refetchInterval: (query) => {
+      const list = Array.isArray(query.state.data) ? query.state.data : [];
+      return activeTab === 'POSTERS' && list.some((p: any) => p.posterStatus === 'PENDING')
+        ? 2500
+        : false;
+    }
   });
 
   const [retryingPosterId, setRetryingPosterId] = useState<string | null>(null);
+  const [posterRetryFeedback, setPosterRetryFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [hostZipBusy, setHostZipBusy] = useState(false);
+  const [hostZipProgress, setHostZipProgress] = useState<{ done: number; total: number } | null>(null);
+  const [hostZipError, setHostZipError] = useState<string | null>(null);
+
+  const hostPosterEntries: SoldPosterData[] = useMemo(() => {
+    if (auctionPosters.length > 0) {
+      return auctionPosters.map((p: any, idx: number) => {
+        const tMatch = (snapshot?.teams || []).find(
+          (t) => t.teamId === p.winningTeamId || t.name === p.winningTeamName
+        );
+        return {
+          playerId: p.playerId,
+          purchaseId: p.purchaseId,
+          playerName: p.playerName,
+          playerRole: p.playerRole,
+          playerCategory: p.playerCategory,
+          playerPhotoUrl: p.playerPhotoUrl,
+          winningTeamId: p.winningTeamId,
+          winningTeamName: p.winningTeamName,
+          winningTeamAbbr: p.winningTeamAbbr,
+          winningTeamColor: p.winningTeamColor,
+          winningTeamLogoUrl:
+            resolveFranchiseLogoUrl(p.winningTeamLogoUrl, p.winningTeamId) ||
+            tMatch?.logoUrl ||
+            null,
+          finalPrice: p.finalPrice,
+          lotNumber: p.lotNumber || idx + 1,
+          posterUrl: p.posterUrl,
+          tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
+        };
+      });
+    }
+    return (snapshot?.recentSoldLots || []).map((s: any, idx: number) => {
+      const tMatch = (snapshot?.teams || []).find((t) => t.teamId === s.teamId || t.name === s.teamName);
+      return {
+        playerId: s.playerId,
+        purchaseId: s.purchaseId,
+        playerName: s.playerName,
+        playerRole: s.playerRole,
+        playerPhotoUrl: s.playerPhoto,
+        winningTeamId: s.teamId,
+        winningTeamName: s.teamName,
+        winningTeamAbbr: s.teamAbbr || tMatch?.abbreviation || 'WIN',
+        winningTeamColor: s.teamColor || tMatch?.color,
+        winningTeamLogoUrl: s.teamLogo || tMatch?.logoUrl || null,
+        finalPrice: s.soldPrice,
+        lotNumber: s.lotNumber || idx + 1,
+        tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
+      };
+    });
+  }, [auctionPosters, snapshot]);
+
+  const handleDownloadHostPostersZip = async () => {
+    if (hostZipBusy || hostPosterEntries.length === 0) return;
+    setHostZipBusy(true);
+    setHostZipError(null);
+    setHostZipProgress({ done: 0, total: hostPosterEntries.length });
+    try {
+      const files: Array<{ name: string; data: Uint8Array }> = [];
+      const failedNames: string[] = [];
+      for (let i = 0; i < hostPosterEntries.length; i++) {
+        const entry = hostPosterEntries[i];
+        try {
+          const blob = await renderSoldPosterBlob(entry);
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          files.push({ name: buildSoldPosterFilename(entry), data: buf });
+        } catch (err: any) {
+          failedNames.push(`${entry.playerName}: ${err?.message || 'failed'}`);
+        }
+        setHostZipProgress({ done: i + 1, total: hostPosterEntries.length });
+      }
+      if (files.length === 0) {
+        throw new Error(failedNames[0] || 'Unable to generate poster images.');
+      }
+      const zipBlob = createZipBlob(files);
+      const url = URL.createObjectURL(zipBlob);
+      try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${String(snapshot?.tournamentName || 'AuctionOS').replace(/[^a-zA-Z0-9]+/g, '_')}_SOLD_Posters.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      if (failedNames.length > 0) {
+        setHostZipError(`Exported ${files.length}/${hostPosterEntries.length} posters. Failed: ${failedNames.join('; ')}`);
+      }
+    } catch (err: any) {
+      setHostZipError(err?.message || 'Batch ZIP poster download failed.');
+    } finally {
+      setHostZipBusy(false);
+    }
+  };
+
   const handleRetryPoster = async (purchaseId: string) => {
     setRetryingPosterId(purchaseId);
+    setPosterRetryFeedback(null);
     try {
-      await api.post(`/posters/${purchaseId}/retry`);
+      const res: any = await api.post(`/posters/${purchaseId}/retry`);
       await refetchPosters();
+      setPosterRetryFeedback({
+        type: 'ok',
+        text: res?.message || 'SOLD poster generated cleanly and ready for PNG/ZIP download.'
+      });
     } catch (err: any) {
-      alert(err.message || 'Poster regeneration failed');
+      setPosterRetryFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Poster regeneration failed.'
+      });
     } finally {
       setRetryingPosterId(null);
     }
@@ -1030,6 +1146,11 @@ export default function AuctioneerConsolePage() {
       setPlayerCrudError('Player Number must be a positive whole integer.');
       return;
     }
+    const basePriceCheck = validatePlayerBasePrice(crudBasePrice);
+    if (!basePriceCheck.valid || basePriceCheck.value === null) {
+      setPlayerCrudError(basePriceCheck.error || 'Invalid base price.');
+      return;
+    }
     setPlayerCrudSaving(true);
     setPlayerCrudError('');
     try {
@@ -1038,7 +1159,7 @@ export default function AuctioneerConsolePage() {
           fullName: crudFullName.trim(),
           role: crudRole,
           playerCategory: crudCategory,
-          basePrice: Number(crudBasePrice),
+          basePrice: basePriceCheck.value,
           age: Number(crudAge),
           city: crudCity.trim() || undefined
         };
@@ -1053,7 +1174,7 @@ export default function AuctioneerConsolePage() {
           fullName: crudFullName.trim(),
           role: crudRole,
           playerCategory: crudCategory,
-          basePrice: Number(crudBasePrice),
+          basePrice: basePriceCheck.value,
           age: Number(crudAge),
           city: crudCity.trim() || undefined
         });
@@ -3056,66 +3177,119 @@ export default function AuctioneerConsolePage() {
                   <span>OFFICIAL SOLD POSTERS MANAGEMENT &amp; EXPORT</span>
                 </h3>
                 <p className="text-xs text-[#6E3B1F] mt-0.5">
-                  High-resolution social media graphics generated automatically upon hammer drop. Ready for 1-click PNG download.
+                  High-resolution social media graphics generated automatically upon hammer drop. Ready for 1-click PNG or Batch ZIP download.
                 </p>
               </div>
-              <span className="px-3 py-1 rounded-full text-xs font-black bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50">
-                {auctionPosters.filter((p: any) => p.posterStatus === 'READY').length} / {auctionPosters.length} Posters Ready
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1 rounded-full text-xs font-black bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50">
+                  {auctionPosters.filter((p: any) => p.posterStatus === 'READY').length} / {hostPosterEntries.length} Posters Ready
+                </span>
+                {hostPosterEntries.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={hostZipBusy}
+                    onClick={handleDownloadHostPostersZip}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#C92328] to-[#8D1619] hover:brightness-110 disabled:opacity-50 text-[#FFF7E6] border border-[#F0C56C]/60 text-xs font-black uppercase tracking-wider cursor-pointer shadow-md"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>
+                      {hostZipBusy && hostZipProgress
+                        ? `Zipping ${hostZipProgress.done}/${hostZipProgress.total}...`
+                        : `Download All (${hostPosterEntries.length}) as ZIP`}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {hostZipError && (
+              <div className="rounded-xl bg-rose-950/90 border border-rose-500/70 px-4 py-2.5 text-xs font-semibold text-rose-100">
+                {hostZipError}
+              </div>
+            )}
+
+            {posterRetryFeedback && (
+              <div
+                className={`rounded-xl px-4 py-2.5 text-xs font-semibold border ${
+                  posterRetryFeedback.type === 'ok'
+                    ? 'bg-emerald-950/90 border-emerald-400/70 text-emerald-100'
+                    : 'bg-rose-950/90 border-rose-500/70 text-rose-100'
+                }`}
+              >
+                {posterRetryFeedback.text}
+              </div>
+            )}
 
             {auctionPosters.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {auctionPosters.map((p: any) => (
-                  <div key={p.purchaseId} className="space-y-2">
-                    <div className="flex items-center justify-between px-3 py-1.5 rounded-xl parchment-surface border border-[#B77B28] text-[11px]">
-                      <span className="font-bold text-[#452016]">
-                        {p.posterStatus === 'READY'
-                          ? 'Official PNG Ready'
-                          : p.posterStatus === 'FAILED'
-                            ? 'Generation Failed'
-                            : 'Queued in Outbox'}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                            p.posterStatus === 'READY'
-                              ? 'bg-[#075C4C] text-[#FFF7E6]'
-                              : p.posterStatus === 'FAILED'
-                                ? 'bg-[#B51E22] text-[#FFF7E6]'
-                                : 'bg-[#D99A27] text-[#452016]'
-                          }`}
-                        >
-                          {p.posterStatus}
+                {auctionPosters.map((p: any) => {
+                  const tMatch = teams.find(
+                    (t) => t.teamId === p.winningTeamId || t.name === p.winningTeamName
+                  );
+                  const resolvedTeamLogoUrl =
+                    resolveFranchiseLogoUrl(p.winningTeamLogoUrl, p.winningTeamId) ||
+                    tMatch?.logoUrl ||
+                    null;
+
+                  return (
+                    <div key={p.purchaseId} className="space-y-2">
+                      <div className="flex items-center justify-between px-3 py-1.5 rounded-xl parchment-surface border border-[#B77B28] text-[11px]">
+                        <span className="font-bold text-[#452016]">
+                          {p.posterStatus === 'READY'
+                            ? 'Official PNG Ready'
+                            : p.posterStatus === 'FAILED'
+                              ? 'Generation Failed'
+                              : 'Queued in Outbox'}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRetryPoster(p.purchaseId)}
-                          disabled={retryingPosterId === p.purchaseId}
-                          className="px-2.5 py-0.5 rounded-lg bg-[#8D1619] hover:bg-[#B51E22] text-[#FFF7E6] font-bold text-[10px] cursor-pointer disabled:opacity-50"
-                        >
-                          {retryingPosterId === p.purchaseId ? 'Rendering...' : 'Render / Retry'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                              p.posterStatus === 'READY'
+                                ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                : p.posterStatus === 'FAILED'
+                                  ? 'bg-[#B51E22] text-[#FFF7E6]'
+                                  : 'bg-[#D99A27] text-[#452016]'
+                            }`}
+                          >
+                            {p.posterStatus}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRetryPoster(p.purchaseId)}
+                            disabled={retryingPosterId === p.purchaseId}
+                            className="px-2.5 py-0.5 rounded-lg bg-[#8D1619] hover:bg-[#B51E22] text-[#FFF7E6] font-bold text-[10px] cursor-pointer disabled:opacity-50"
+                          >
+                            {retryingPosterId === p.purchaseId ? 'Rendering...' : 'Render / Retry'}
+                          </button>
+                        </div>
                       </div>
+                      {p.posterError && p.posterStatus === 'FAILED' && (
+                        <div className="px-3 py-1.5 rounded-xl bg-rose-950/90 border border-rose-500/60 text-[11px] text-rose-100">
+                          {p.posterError}
+                        </div>
+                      )}
+                      <SoldPoster
+                        data={{
+                          playerId: p.playerId,
+                          purchaseId: p.purchaseId,
+                          playerName: p.playerName,
+                          playerRole: p.playerRole,
+                          playerCategory: p.playerCategory,
+                          playerPhotoUrl: p.playerPhotoUrl,
+                          winningTeamId: p.winningTeamId,
+                          winningTeamName: p.winningTeamName,
+                          winningTeamAbbr: p.winningTeamAbbr,
+                          winningTeamColor: p.winningTeamColor,
+                          winningTeamLogoUrl: resolvedTeamLogoUrl,
+                          finalPrice: p.finalPrice,
+                          lotNumber: p.lotNumber,
+                          posterUrl: p.posterUrl,
+                          tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
+                        }}
+                      />
                     </div>
-                    <SoldPoster
-                      data={{
-                        purchaseId: p.purchaseId,
-                        playerName: p.playerName,
-                        playerRole: p.playerRole,
-                        playerCategory: p.playerCategory,
-                        playerPhotoUrl: p.playerPhotoUrl,
-                        winningTeamName: p.winningTeamName,
-                        winningTeamAbbr: p.winningTeamAbbr,
-                        winningTeamColor: p.winningTeamColor,
-                        finalPrice: p.finalPrice,
-                        lotNumber: p.lotNumber,
-                        posterUrl: p.posterUrl,
-                        tournamentName: snapshot?.tournamentName || 'GOKUL CUP 2027'
-                      }}
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : snapshot?.recentSoldLots && snapshot.recentSoldLots.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -3123,8 +3297,9 @@ export default function AuctioneerConsolePage() {
                   const tMatch = teams.find((t) => t.teamId === s.teamId || t.name === s.teamName);
                   return (
                     <SoldPoster
-                      key={s.purchaseId || s.lotId || idx}
+                      key={s.purchaseId || s.lotId || s.playerId}
                       data={{
+                        playerId: s.playerId,
                         purchaseId: s.purchaseId,
                         playerName: s.playerName,
                         playerRole: s.playerRole,
@@ -4351,8 +4526,8 @@ export default function AuctioneerConsolePage() {
               <input
                 type="number"
                 required
-                min="100"
-                step="500"
+                min={0}
+                step={1}
                 value={crudBasePrice}
                 onChange={(e) => setCrudBasePrice(Number(e.target.value))}
                 className="w-full px-3 py-2 bg-[#2A0609] border border-[#B77B28]/50 rounded-xl text-xs font-semibold text-[#FFF7E6] focus:outline-none"

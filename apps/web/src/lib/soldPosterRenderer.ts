@@ -1,4 +1,5 @@
 import type { SoldPosterData } from '@/components/ui/SoldPoster';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { getImageSourceCandidates } from './mediaUrl';
 
 function formatInr(val: number): string {
@@ -117,13 +118,14 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     }
 
     // 2. Load Base Plate & Optional Team Logo in parallel
+    const effectiveLogoUrl = resolveFranchiseLogoUrl(data.winningTeamLogoUrl, data.winningTeamId);
     const [baseRes, teamLogoRes] = await Promise.all([
       loadUntaintedImage('/images/posters/canva-sold-master-base.png', undefined, {
         required: true,
         label: 'official SOLD poster template plate'
       }),
-      data.winningTeamLogoUrl
-        ? loadUntaintedImage(data.winningTeamLogoUrl, undefined, { required: false })
+      effectiveLogoUrl
+        ? loadUntaintedImage(effectiveLogoUrl, data.winningTeamId || undefined, { required: false })
         : Promise.resolve(null)
     ]);
     if (baseRes) cleanups.push(baseRes.cleanup);
@@ -202,12 +204,14 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     ctx.save();
     ctx.translate(682, 938);
     if (teamLogoRes?.image) {
-      const maxDim = 116;
-      const s = Math.min(maxDim / teamLogoRes.image.width, maxDim / teamLogoRes.image.height);
+      const s = Math.min(130 / teamLogoRes.image.width, 142 / teamLogoRes.image.height);
       const w = teamLogoRes.image.width * s;
       const h = teamLogoRes.image.height * s;
-      const radius = Math.min(20, w * 0.18, h * 0.18);
+      const radius = Math.min(18, w * 0.14, h * 0.14);
       ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') {
         ctx.roundRect(-w / 2, -h / 2, w, h, radius);
@@ -216,17 +220,6 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
       }
       ctx.clip();
       ctx.drawImage(teamLogoRes.image, -w / 2, -h / 2, w, h);
-      ctx.restore();
-      ctx.save();
-      ctx.strokeStyle = '#F9E9B8';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(-w / 2, -h / 2, w, h, radius);
-      } else {
-        ctx.rect(-w / 2, -h / 2, w, h);
-      }
-      ctx.stroke();
       ctx.restore();
     } else {
       ctx.fillStyle = data.winningTeamColor || '#2563EB';

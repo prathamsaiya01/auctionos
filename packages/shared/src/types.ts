@@ -212,6 +212,7 @@ export interface AuctionSnapshot {
   recentSoldLots: Array<{
     purchaseId?: string;
     lotId: string;
+    playerId: string;
     lotNumber?: number | null;
     playerNumber?: number | null;
     playerName: string;

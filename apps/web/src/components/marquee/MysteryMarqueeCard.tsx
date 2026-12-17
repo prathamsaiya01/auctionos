@@ -21,6 +21,7 @@ export interface MysteryMarqueeCardProps {
   isMySelection?: boolean;
   isSelectingBusy?: boolean;
   showManualBadge?: boolean;
+  showAssignedPlayer?: boolean;
   onSelectCard?: (card: MarqueeDraftCardDto) => void;
   size?: 'default' | 'compact';
 }
@@ -43,12 +44,14 @@ export function MysteryMarqueeCard({
   isMySelection = false,
   isSelectingBusy = false,
   showManualBadge = false,
+  showAssignedPlayer = false,
   onSelectCard,
   size = 'default'
 }: MysteryMarqueeCardProps) {
   const [photoError, setPhotoError] = useState(false);
 
-  const isRevealed = card.status === 'REVEALED' && Boolean(card.player);
+  const isRevealed = (card.status === 'REVEALED' || Boolean(showAssignedPlayer)) && Boolean(card.player);
+  const isUnassignedShowcase = Boolean(showAssignedPlayer) && !card.player;
   const isSelected = card.status === 'SELECTED' || isRevealed;
   const isInteractive = card.status === 'AVAILABLE' && canSelect && !isSelectingBusy;
   const isManuallyAllocated =
@@ -138,6 +141,21 @@ export function MysteryMarqueeCard({
               <div className="absolute inset-0 rounded-2xl border-2 border-transparent group-hover:border-[#F0C56C]/80 group-hover:shadow-[inset_0_0_18px_rgba(240,197,108,0.3)] transition-all pointer-events-none" />
             )}
 
+            {isUnassignedShowcase && card.status !== 'SELECTED' && (
+              <>
+                <div className="absolute top-2 right-2 z-10">
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#2A0609]/95 text-[#F4D79D] border border-dashed border-[#D99A27] shadow">
+                    UNASSIGNED
+                  </span>
+                </div>
+                <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
+                  <div className="px-3 py-1.5 rounded-xl bg-[#1A0305]/90 border border-dashed border-[#F0C56C]/70 text-[#F4D79D] text-[10px] font-black uppercase tracking-wider text-center">
+                    No Player Assigned
+                  </div>
+                </div>
+              </>
+            )}
+
             {/* Selected State Overlay: Lock / Assigned Badge + Optional Franchise Logo */}
             {card.status === 'SELECTED' && (
               <>
@@ -204,8 +222,12 @@ export function MysteryMarqueeCard({
             >
               {/* Subtle Royal Top & Bottom Header/Footer Accent Strip preserving 1199x1312 Plate without distortion */}
               <div className="w-full px-2.5 py-1 flex items-center justify-between gap-1 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-[#F8E6AE] bg-[#2D0509]/95 border-b border-[#D4AF37]/45 shrink-0">
-                <span className="truncate">MARQUEE PLAYER • {categoryLabel}</span>
-                <span className="font-mono text-[#D4AF37] shrink-0">#{cardNumPadded}</span>
+                <span className="truncate">
+                  MARQUEE PLAYER • {card.player?.playerCategory || categoryLabel}
+                </span>
+                <span className="font-mono text-[#D4AF37] shrink-0">
+                  {card.player?.playerNumber ? `#${String(card.player.playerNumber).padStart(3, '0')} • ` : ''}#{cardNumPadded}
+                </span>
               </div>
 
               {/* Faithful 1199x1312 Canva Template Plate (Zero stretch, zero crop) */}
@@ -383,16 +405,19 @@ export function MysteryMarqueeCard({
 
         <span className="text-[10px] font-black uppercase tracking-wider truncate">
           {isRevealed
-            ? teamAbbr || 'REVEALED'
-            : isMySelection
-              ? 'YOUR PICK'
-              : isSelected
-                ? isManuallyAllocated
-                  ? `${teamAbbr} • MANUAL`
-                  : teamAbbr || 'SELECTED'
-                : isInteractive
-                  ? 'SELECT CARD'
-                  : 'AVAILABLE'}
+            ? card.selectedByTeam?.abbreviation ||
+              (card.player?.playerNumber ? `#${String(card.player.playerNumber).padStart(3, '0')} ASSIGNED` : 'ASSIGNED')
+            : isUnassignedShowcase
+              ? 'UNASSIGNED'
+              : isMySelection
+                ? 'YOUR PICK'
+                : isSelected
+                  ? isManuallyAllocated
+                    ? `${teamAbbr} • MANUAL`
+                    : teamAbbr || 'SELECTED'
+                  : isInteractive
+                    ? 'SELECT CARD'
+                    : 'AVAILABLE'}
         </span>
       </div>
     </div>

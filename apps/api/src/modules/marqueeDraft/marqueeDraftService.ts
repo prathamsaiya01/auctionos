@@ -372,8 +372,9 @@ export class MarqueeDraftService {
 
     const isRevealed = draft.status === 'REVEALED' || draft.status === 'COMPLETED';
     const isFinalized = draft.status === 'COMPLETED' || Boolean(draft.finalizedAt);
-    // CRITICAL SECURITY RULE: Neither Host, Owner, nor Spectator ever sees hidden player mappings pre-reveal.
-    const canSeePrivatePlayers = isRevealed;
+    // Blind mystery mode (HIDDEN_CARDS) seals player mappings pre-reveal;
+    // Public Showcase mode (DIRECT_ONLY) renders assigned card players live to spectators as soon as saved.
+    const canSeePrivatePlayers = isRevealed || draft.selectionMode === 'DIRECT_ONLY';
     const effectiveRole: 'HOST' | 'OWNER' | 'SPECTATOR' | 'REVEAL' = isRevealed ? 'REVEAL' : viewerRole;
 
     const configuredIds = Array.isArray(draft.participatingTeamIds)
@@ -1032,6 +1033,7 @@ export class MarqueeDraftService {
             id: c.player.id,
             playerNumber: c.player.playerNumber,
             fullName: c.player.fullName,
+            photoUrl: c.player.photoUrl || null,
             playerCategory: c.player.playerCategory,
             role: c.player.role,
             basePrice: Number(c.player.basePrice),
@@ -1053,6 +1055,7 @@ export class MarqueeDraftService {
         id: p.id,
         playerNumber: p.playerNumber,
         fullName: p.fullName,
+        photoUrl: p.photoUrl || null,
         playerCategory: p.playerCategory,
         role: p.role,
         isMarquee: p.isMarquee,
@@ -1068,6 +1071,10 @@ export class MarqueeDraftService {
       context: ctx,
       draftId: draft?.id || null,
       draftStatus: draft?.status || 'NOT_CONFIGURED',
+      selectionMode: draft?.selectionMode || 'HIDDEN_CARDS',
+      isPublicVisible: draft?.isPublicVisible ?? true,
+      isRevealed: draft?.status === 'REVEALED' || draft?.status === 'COMPLETED',
+      isFinalized: draft?.status === 'COMPLETED' || Boolean(draft?.finalizedAt),
       defaultAllocationFee: draft ? Number(draft.allocationFee) : 0,
       cards,
       directAllocations: (draft?.directAllocations || []).map((d) => ({
@@ -1079,6 +1086,7 @@ export class MarqueeDraftService {
           id: d.player.id,
           playerNumber: d.player.playerNumber,
           fullName: d.player.fullName,
+          photoUrl: d.player.photoUrl || null,
           marqueePrice:
             d.player.marqueePrice !== null && d.player.marqueePrice !== undefined
               ? Number(d.player.marqueePrice)
@@ -1102,6 +1110,13 @@ export class MarqueeDraftService {
     reason?: string;
   }) {
     const cleanReason = String(params.reason || '').trim();
+    if (
+      params.marqueeFee !== undefined &&
+      (!Number.isInteger(params.marqueeFee) || params.marqueeFee < 0)
+    ) {
+      throw httpError(400, 'Configured marquee price must be a non-negative integer.');
+    }
+
     const res = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "MarqueeDraftCard" WHERE id = ${params.cardId} FOR UPDATE`;
@@ -1117,13 +1132,13 @@ export class MarqueeDraftService {
       if (
         draft.status === 'COMPLETED' ||
         draft.finalizedAt !== null ||
-        draft.status === 'REVEALED' ||
         draft.status === 'REVEAL_IN_PROGRESS' ||
+        draft.status === 'REVEALED' ||
         draft.revealedAt !== null
       ) {
         throw httpError(
           409,
-          'Cannot replace marquee card player or price via pre-reveal editor after reveal or finalization.'
+          'Cannot replace marquee card player or price during or after Grand Reveal or after finalization.'
         );
       }
 
@@ -1184,12 +1199,12 @@ export class MarqueeDraftService {
 
       const nextFee =
         params.marqueeFee !== undefined
-          ? Math.max(0, Math.round(Number(params.marqueeFee)))
+          ? params.marqueeFee
           : nextPlayerRow?.marqueePrice !== null && nextPlayerRow?.marqueePrice !== undefined && params.playerId !== undefined
             ? Number(nextPlayerRow.marqueePrice)
             : previousFee;
 
-      if (!Number.isFinite(nextFee) || nextFee < 0) {
+      if (!Number.isInteger(nextFee) || nextFee < 0) {
         throw httpError(400, 'Configured marquee price must be a non-negative integer.');
       }
 
@@ -1226,12 +1241,31 @@ export class MarqueeDraftService {
       });
 
       return {
+        draftId: draft.id,
+        cardId: card.id,
+        cardNumber: card.cardNumber,
+        playerId: nextPlayerId,
+        marqueeFee: nextFee,
         tournamentId: draft.tournamentId,
         categoryKey: draft.categoryKey
       };
     });
 
-    await MarqueeDraftService.broadcastPublicState(res.tournamentId, res.categoryKey);
+    const publicSnap = await MarqueeDraftService.broadcastPublicState(res.tournamentId, res.categoryKey);
+    MarqueeDraftService.emitRoomsEvent(
+      MarqueeDraftService.getRooms(res.tournamentId, res.categoryKey),
+      SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED,
+      {
+        draftId: res.draftId,
+        tournamentId: res.tournamentId,
+        categoryKey: res.categoryKey,
+        cardId: res.cardId,
+        cardNumber: res.cardNumber,
+        playerId: res.playerId,
+        marqueeFee: res.marqueeFee,
+        selectionMode: publicSnap?.selectionMode || 'HIDDEN_CARDS'
+      }
+    );
     return MarqueeDraftService.getAdminCardPlayers(res.tournamentId, res.categoryKey);
   }
 
@@ -2820,8 +2854,12 @@ export class MarqueeDraftService {
       await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
       const draft = await tx.marqueeDraft.findUnique({ where: { id: params.draftId } });
       if (!draft) throw httpError(404, 'Marquee draft not found.');
-      if (draft.status !== 'NOT_CONFIGURED' && draft.status !== 'CONFIGURATION_IN_PROGRESS') {
-        throw httpError(409, `Cannot change selection mode after configuration is locked (${draft.status}).`);
+      if (
+        draft.status === 'COMPLETED' ||
+        draft.finalizedAt !== null ||
+        draft.status === 'REVEAL_IN_PROGRESS'
+      ) {
+        throw httpError(409, `Cannot change selection mode after reveal in progress or finalization (${draft.status}).`);
       }
 
       const next = await tx.marqueeDraft.update({

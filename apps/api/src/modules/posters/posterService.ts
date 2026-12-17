@@ -1,10 +1,38 @@
 import fs from 'fs';
 import path from 'path';
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import { prisma } from '@auctionos/database';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
 
 const execFileAsync = promisify(execFile);
+
+let cachedPythonBin: string | null = null;
+
+export function resolvePythonExecutable(): string {
+  if (cachedPythonBin) return cachedPythonBin;
+  const candidates = [
+    process.env.PYTHON_BIN,
+    process.platform === 'win32' ? 'py' : 'python3',
+    'python3',
+    'python',
+    'py'
+  ].filter((v): v is string => Boolean(v && v.trim()));
+
+  for (const bin of Array.from(new Set(candidates))) {
+    try {
+      execFileSync(bin, ['-c', 'import PIL.Image'], {
+        stdio: 'ignore',
+        timeout: 4000
+      });
+      cachedPythonBin = bin;
+      return bin;
+    } catch {
+      // Try next Python candidate
+    }
+  }
+  return process.env.PYTHON_BIN || (process.platform === 'win32' ? 'py' : 'python3');
+}
 
 function resolveRepoRoot(): string {
   let dir = __dirname;
@@ -97,6 +125,11 @@ export class PosterService {
 
         fs.mkdirSync(POSTERS_DIR, { recursive: true });
 
+        const resolvedTeamLogoUrl = resolveFranchiseLogoUrl(
+          purchase.team.logoUrl,
+          purchase.team.id
+        );
+
         const payload = {
           purchaseId: purchase.id,
           lotNumber: purchase.lot?.sequenceOrder ?? null,
@@ -107,13 +140,14 @@ export class PosterService {
           winningTeamId: purchase.team.id,
           winningTeamAbbr: purchase.team.abbreviation,
           winningTeamColor: purchase.team.color,
-          winningTeamLogoUrl: purchase.team.logoUrl,
+          winningTeamLogoUrl: resolvedTeamLogoUrl,
           finalPrice: Number(purchase.purchasePrice),
           tournamentName: purchase.player.tournament?.name || 'Gokul Cup 2027'
         };
 
+        const pythonBin = resolvePythonExecutable();
         await execFileAsync(
-          process.env.PYTHON_BIN || 'python',
+          pythonBin,
           [
             SCRIPT_PATH,
             '--base-plate',
@@ -125,7 +159,7 @@ export class PosterService {
             '--input-json',
             JSON.stringify(payload)
           ],
-          { timeout: 20000 }
+          { timeout: 25000 }
         );
 
         const posterUrl = `/api/v1/posters/${purchase.id}.png`;
@@ -139,6 +173,23 @@ export class PosterService {
             posterError: null
           }
         });
+
+        if (typeof (prisma as any).outboxEvent?.updateMany === 'function') {
+          await prisma.outboxEvent
+            .updateMany({
+              where: {
+                aggregateType: 'PURCHASE',
+                aggregateId: purchase.id,
+                eventType: 'PLAYER_SOLD',
+                isProcessed: false
+              },
+              data: {
+                isProcessed: true,
+                processedAt: new Date()
+              }
+            })
+            .catch(() => {});
+        }
 
         return outputPath;
       } catch (err: any) {

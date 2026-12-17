@@ -20,6 +20,7 @@ import { formatPlayerStatistics } from '../players/playerSerializer';
 import { ChatService } from '../chat/chatService';
 import { ReactionService } from '../chat/reactionService';
 import { AuctionSequenceService } from './auctionSequenceService';
+import { PosterService } from '../posters/posterService';
 import {
   buildTeamPurseSnapshot,
   resolveTeamSquadLimits,
@@ -516,6 +517,7 @@ export class AuctionService {
     const recentSoldLots = purchases.map((p) => ({
       purchaseId: p.id,
       lotId: p.lotId || p.id,
+      playerId: p.playerId,
       lotNumber: p.lot?.sequenceOrder ?? null,
       playerNumber: p.player.playerNumber ?? null,
       playerName: p.player.fullName,
@@ -1688,6 +1690,8 @@ export class AuctionService {
       };
     }).then(async (txRes) => {
       AuctionService.stopTimer(auctionId);
+      // Kick off immediate idempotent poster generation (outboxWorker remains durable safety net)
+      void PosterService.generatePosterForPurchase(txRes.purchase.id);
       const snapshot = await AuctionService.broadcastSnapshot(auctionId);
       try {
         const io = getIO();

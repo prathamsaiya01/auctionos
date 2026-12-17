@@ -33,7 +33,7 @@ import {
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
-import { MarqueeDraftSnapshotDto } from '@auctionos/shared';
+import { MarqueeDraftSnapshotDto, formatPlayerNumber } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
@@ -43,12 +43,13 @@ import { MarqueeLiveStageFullscreen } from './MarqueeLiveStageFullscreen';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 
 interface MarqueeHostStudioProps {
   tournamentId: string;
 }
 
-type HostSubTab = 'STAGE' | 'SETUP' | 'HISTORY';
+type HostSubTab = 'STAGE' | 'SETUP' | 'CARDS' | 'HISTORY';
 
 export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const { token } = useAuthStore();
@@ -134,22 +135,47 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
   const finalizationConflicts: any[] = workspace?.finalizationConflicts || [];
   const activeTargetTournamentId = context?.activeCategory?.targetTournamentId || tournamentId;
 
-  // Admin-only card player replacement & individual fee modal (never loaded during normal blind view)
+  // Admin-only card player replacement & individual fee studio/modal
   const [showAdminCardModal, setShowAdminCardModal] = useState(false);
   const [adminCardsData, setAdminCardsData] = useState<{
     draftId: string | null;
+    draftStatus?: string;
+    selectionMode?: string;
     isRevealed?: boolean;
     isFinalized?: boolean;
     cards: any[];
-    candidates: any[];
+    candidatePlayers?: any[];
+    candidates?: any[];
     directAllocations?: any[];
   } | null>(null);
   const [adminCardsLoading, setAdminCardsLoading] = useState(false);
+  const [selectedAdminCardId, setSelectedAdminCardId] = useState<string | null>(null);
   const [adminCardEdits, setAdminCardEdits] = useState<
     Record<string, { playerId: string; marqueeFee: string; reason: string }>
   >({});
   const [adminCardSavingId, setAdminCardSavingId] = useState<string | null>(null);
+  const [adminCardStatusMap, setAdminCardStatusMap] = useState<
+    Record<string, { status: 'saving' | 'saved' | 'error'; message: string }>
+  >({});
   const [adminCardError, setAdminCardError] = useState<string | null>(null);
+  const [displayModeSaving, setDisplayModeSaving] = useState(false);
+
+  const syncAdminCardState = (payload: any) => {
+    setAdminCardsData(payload || null);
+    const cardsList: any[] = payload?.cards || [];
+    const nextEdits: Record<string, { playerId: string; marqueeFee: string; reason: string }> = {};
+    for (const c of cardsList) {
+      nextEdits[c.id] = {
+        playerId: c.player?.id || '',
+        marqueeFee: String(c.marqueeFee ?? c.player?.marqueePrice ?? draft?.allocationFee ?? 30000),
+        reason: ''
+      };
+    }
+    setAdminCardEdits(nextEdits);
+    setSelectedAdminCardId((prev) =>
+      prev && cardsList.some((c) => c.id === prev) ? prev : cardsList[0]?.id || null
+    );
+  };
 
   const loadAdminCardPlayers = async () => {
     setAdminCardsLoading(true);
@@ -158,17 +184,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       const res: any = await api.get(
         `/marquee-draft/admin/tournaments/${activeTargetTournamentId}/cards?category=${encodeURIComponent(selectedCategory)}`
       );
-      const payload = res?.data;
-      setAdminCardsData(payload || null);
-      const nextEdits: Record<string, { playerId: string; marqueeFee: string; reason: string }> = {};
-      for (const c of payload?.cards || []) {
-        nextEdits[c.id] = {
-          playerId: c.player?.id || '',
-          marqueeFee: String(c.marqueeFee ?? c.player?.marqueePrice ?? draft?.allocationFee ?? 30000),
-          reason: ''
-        };
-      }
-      setAdminCardEdits(nextEdits);
+      syncAdminCardState(res?.data);
     } catch (err: any) {
       setAdminCardError(err?.response?.data?.message || err.message || 'Unable to load admin marquee card details.');
     } finally {
@@ -176,40 +192,110 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     }
   };
 
-  const handleSaveAdminCard = async (cardId: string) => {
+  const handleSaveAdminCard = async (cardId: string, opts?: { unassign?: boolean }) => {
     if (!adminCardsData?.draftId) return;
     const edit = adminCardEdits[cardId];
-    if (!edit?.playerId) {
+    const targetPlayerId = opts?.unassign ? null : edit?.playerId || '';
+    if (!opts?.unassign && !targetPlayerId) {
       setAdminCardError('Please select a player before saving.');
+      setAdminCardStatusMap((prev) => ({
+        ...prev,
+        [cardId]: { status: 'error', message: 'Select a player before saving.' }
+      }));
       return;
     }
-    const numericFee = Number(edit.marqueeFee);
-    if (!Number.isFinite(numericFee) || numericFee < 0) {
-      setAdminCardError('Marquee fee must be a valid non-negative number.');
+    const feeInput = edit?.marqueeFee.trim() || '';
+    const numericFee = Number(feeInput);
+    if (!feeInput || !Number.isInteger(numericFee) || numericFee < 0) {
+      setAdminCardError('Marquee fee must be a valid non-negative integer.');
+      setAdminCardStatusMap((prev) => ({
+        ...prev,
+        [cardId]: { status: 'error', message: 'Enter a valid non-negative marquee fee.' }
+      }));
       return;
     }
+
     setAdminCardSavingId(cardId);
     setAdminCardError(null);
+    setAdminCardStatusMap((prev) => ({
+      ...prev,
+      [cardId]: { status: 'saving', message: 'Saving assignment to database...' }
+    }));
     try {
       const res: any = await api.patch(
         `/marquee-draft/admin/drafts/${adminCardsData.draftId}/cards/${cardId}/player`,
         {
-          playerId: edit.playerId,
-          marqueeFee: Math.round(numericFee),
-          reason: edit.reason?.trim() || 'Admin marquee card player/pricing update'
+          playerId: targetPlayerId,
+          marqueeFee: numericFee,
+          reason:
+            edit?.reason?.trim() ||
+            (opts?.unassign ? 'Admin cleared player from marquee card' : 'Admin marquee card player/pricing update')
         }
       );
       if (res?.data) {
-        setAdminCardsData(res.data);
+        syncAdminCardState(res.data);
       }
       await refetch();
-      setFeedback({ type: 'ok', text: 'Admin marquee card player & pricing updated cleanly.' });
+      setAdminCardStatusMap((prev) => ({
+        ...prev,
+        [cardId]: {
+          status: 'saved',
+          message: opts?.unassign
+            ? 'Player unassigned and saved to database.'
+            : 'Player assignment saved and synced live.'
+        }
+      }));
+      setFeedback({
+        type: 'ok',
+        text: opts?.unassign
+          ? 'Marquee card unassigned cleanly and synced.'
+          : 'Marquee card player & pricing saved to database and synced.'
+      });
     } catch (err: any) {
-      setAdminCardError(err?.response?.data?.message || err.message || 'Failed to update card player/price.');
+      const msg = err?.response?.data?.message || err.message || 'Failed to update card player/price.';
+      setAdminCardError(msg);
+      setAdminCardStatusMap((prev) => ({
+        ...prev,
+        [cardId]: { status: 'error', message: msg }
+      }));
     } finally {
       setAdminCardSavingId(null);
     }
   };
+
+  const handleSwitchSpectatorDisplayMode = async (mode: 'DIRECT_ONLY' | 'HIDDEN_CARDS') => {
+    const activeDraftId = adminCardsData?.draftId || draft?.id;
+    if (!activeDraftId) return;
+    setDisplayModeSaving(true);
+    setAdminCardError(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${activeDraftId}/confirm-rules`, {
+        selectionMode: mode,
+        reason:
+          mode === 'DIRECT_ONLY'
+            ? 'Admin switched marquee cards to live Public Showcase mode'
+            : 'Admin switched marquee cards to Blind Mystery hidden mode'
+      });
+      await Promise.all([loadAdminCardPlayers(), refetch()]);
+      setFeedback({
+        type: 'ok',
+        text:
+          mode === 'DIRECT_ONLY'
+            ? 'Spectator Public Showcase enabled — assigned players are now visible live on spectator cards.'
+            : 'Blind Mystery mode enabled — card players stay hidden until Grand Reveal.'
+      });
+    } catch (err: any) {
+      setAdminCardError(err?.response?.data?.message || err.message || 'Unable to switch spectator display mode.');
+    } finally {
+      setDisplayModeSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'CARDS' || showAdminCardModal) {
+      loadAdminCardPlayers();
+    }
+  }, [subTab, showAdminCardModal, activeTargetTournamentId, selectedCategory]);
 
   // Hydrate setup display metadata whenever draft or category changes (zero hidden player state)
   useEffect(() => {
@@ -896,6 +982,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'STAGE', label: 'Live Draft Stage', icon: Sparkles },
+              { id: 'CARDS', label: 'Card Players', icon: Crown },
               { id: 'SETUP', label: 'Blind Allocation', icon: Lock },
               { id: 'HISTORY', label: 'History & Corrections', icon: History }
             ].map((t) => {
@@ -1673,6 +1760,34 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-TAB: VISUAL CARD-TO-PLAYER ASSIGNMENT & PRICING STUDIO        */}
+      {/* ================================================================= */}
+      {subTab === 'CARDS' && (
+        <div className="parchment-surface rounded-3xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B77B28]/35 pb-3">
+            <div>
+              <h3 className="text-base font-black uppercase text-[#452016] font-display">
+                Marquee Card Player Assignment — {draft?.categoryLabel || selectedCategory}
+              </h3>
+              <p className="text-xs text-[#6E3B1F]">
+                Select any marquee card below, assign or swap an eligible player, save to the database, and sync with the spectator board.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={loadAdminCardPlayers}
+              isLoading={adminCardsLoading}
+            >
+              Refresh Cards
+            </Button>
+          </div>
+          {renderCardPlayerAssignmentStudio()}
         </div>
       )}
 
@@ -2861,144 +2976,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
         title={`Admin Marquee Players & Individual Pricing — ${draft?.categoryLabel || selectedCategory}`}
       >
         <div className="space-y-4 text-[#452016]">
-          <div className="p-3 rounded-xl bg-[#FFF7E6] border border-[#B77B28]/60 text-xs text-[#6E3B1F] space-y-1">
-            <p className="font-black text-[#8D1619] uppercase">Authorized Admin Management Only</p>
-            <p>
-              Replace or verify the approved marquee player and individual fee behind each mystery card before Grand Reveal / Finalization. Spectators and unauthorized viewers remain strictly blind until Grand Reveal.
-            </p>
-          </div>
-
-          {adminCardError && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-bold text-red-900">
-              {adminCardError}
-            </div>
-          )}
-
-          {adminCardsLoading ? (
-            <div className="py-8 text-center text-xs font-bold text-[#6E3B1F]">
-              Loading authorized admin card assignments...
-            </div>
-          ) : !adminCardsData || (adminCardsData.cards || []).length === 0 ? (
-            <div className="py-8 text-center text-xs font-bold text-[#6E3B1F]">
-              No mystery cards prepared yet for {selectedCategory}. Prepare cards first in Blind Allocation.
-            </div>
-          ) : (
-            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
-              {(adminCardsData.cards || []).map((c: any) => {
-                const edit = adminCardEdits[c.id] || {
-                  playerId: c.player?.id || '',
-                  marqueeFee: String(c.marqueeFee ?? 30000),
-                  reason: ''
-                };
-                const assignedPlayerIds = new Set(
-                  (adminCardsData.cards || [])
-                    .filter((other: any) => other.id !== c.id && other.player?.id)
-                    .map((other: any) => other.player.id)
-                );
-                const editable = !adminCardsData.isRevealed && !adminCardsData.isFinalized;
-
-                return (
-                  <div
-                    key={c.id}
-                    className="p-3.5 rounded-2xl bg-[#FFFDF7] border-2 border-[#B77B28]/50 space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#650F13] text-[#F0C56C] text-[10px] font-black">
-                          CARD #{String(c.cardNumber).padStart(2, '0')}
-                        </span>
-                        <span className="text-xs font-black text-[#452016]">
-                          {c.selectedByTeam ? `Franchise: ${c.selectedByTeam.name}` : 'Unassigned to Franchise'}
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-mono font-bold text-[#075C4C]">
-                        Active Fee: ₹{Number(c.marqueeFee ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                      <div className="sm:col-span-5">
-                        <label className="block text-[10px] font-black uppercase text-[#6E3B1F] mb-1">
-                          Assigned Marquee Player
-                        </label>
-                        <select
-                          disabled={!editable || adminCardSavingId === c.id}
-                          value={edit.playerId}
-                          onChange={(e) =>
-                            setAdminCardEdits((prev) => ({
-                              ...prev,
-                              [c.id]: { ...edit, playerId: e.target.value }
-                            }))
-                          }
-                          className="w-full px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs font-bold text-[#452016]"
-                        >
-                          <option value="">-- Select Eligible Player --</option>
-                          {(adminCardsData.candidates || []).map((cand: any) => {
-                            const takenElsewhere = assignedPlayerIds.has(cand.id);
-                            return (
-                              <option key={cand.id} value={cand.id} disabled={takenElsewhere}>
-                                {cand.playerNumber ? `#${cand.playerNumber} ` : ''}
-                                {cand.fullName}
-                                {cand.isApprovedMarquee ? ' ★' : ''}
-                                {takenElsewhere ? ' (Assigned to other card)' : ''}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </div>
-
-                      <div className="sm:col-span-3">
-                        <label className="block text-[10px] font-black uppercase text-[#6E3B1F] mb-1">
-                          Individual Price (₹)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          disabled={!editable || adminCardSavingId === c.id}
-                          value={edit.marqueeFee}
-                          onChange={(e) =>
-                            setAdminCardEdits((prev) => ({
-                              ...prev,
-                              [c.id]: { ...edit, marqueeFee: e.target.value }
-                            }))
-                          }
-                          className="w-full px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs font-bold text-[#452016] tabular-nums"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-4 flex items-center gap-2">
-                        <input
-                          type="text"
-                          disabled={!editable || adminCardSavingId === c.id}
-                          value={edit.reason}
-                          onChange={(e) =>
-                            setAdminCardEdits((prev) => ({
-                              ...prev,
-                              [c.id]: { ...edit, reason: e.target.value }
-                            }))
-                          }
-                          placeholder="Audit reason..."
-                          className="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs text-[#452016]"
-                        />
-                        {editable && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            isLoading={adminCardSavingId === c.id}
-                            onClick={() => handleSaveAdminCard(c.id)}
-                          >
-                            Save
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
+          {renderCardPlayerAssignmentStudio()}
           <div className="flex justify-end pt-2 border-t border-[#B77B28]/35">
             <Button type="button" variant="outline" size="sm" onClick={() => setShowAdminCardModal(false)}>
               Close
@@ -3008,4 +2986,368 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       </Modal>
     </div>
   );
+
+  function renderCardPlayerAssignmentStudio() {
+    const cardsList: any[] = adminCardsData?.cards || [];
+    const candidateList: any[] =
+      adminCardsData?.candidatePlayers || adminCardsData?.candidates || [];
+    const activeSelectionMode =
+      adminCardsData?.selectionMode || draft?.selectionMode || 'HIDDEN_CARDS';
+    const isDirectShowcase = activeSelectionMode === 'DIRECT_ONLY';
+    const editable =
+      !adminCardsData?.isRevealed &&
+      !adminCardsData?.isFinalized &&
+      adminCardsData?.draftStatus !== 'REVEALED' &&
+      adminCardsData?.draftStatus !== 'REVEAL_IN_PROGRESS' &&
+      adminCardsData?.draftStatus !== 'COMPLETED';
+    const assignedCount = cardsList.filter((c) => Boolean(c.player)).length;
+    const unassignedCount = Math.max(0, cardsList.length - assignedCount);
+    const activeCard =
+      cardsList.find((c) => c.id === selectedAdminCardId) || cardsList[0] || null;
+
+    const assignedPlayerIdsForOtherCards = new Set(
+      cardsList
+        .filter((other) => other.id !== activeCard?.id && other.player?.id)
+        .map((other) => other.player.id)
+    );
+
+    const activeEdit = activeCard
+      ? adminCardEdits[activeCard.id] || {
+          playerId: activeCard.player?.id || '',
+          marqueeFee: String(activeCard.marqueeFee ?? 30000),
+          reason: ''
+        }
+      : null;
+
+    const activeSaveState = activeCard ? adminCardStatusMap[activeCard.id] : undefined;
+
+    return (
+      <div className="space-y-4 text-[#452016]">
+        {/* Mode & Summary Bar */}
+        <div className="p-3.5 rounded-2xl bg-[#FFF7E6] border border-[#B77B28]/60 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-black text-[#8D1619] uppercase">
+                Spectator Visibility Mode:
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                  isDirectShowcase
+                    ? 'bg-[#075C4C] text-[#FFF7E6]'
+                    : 'bg-[#650F13] text-[#F0C56C]'
+                }`}
+              >
+                {isDirectShowcase ? 'Public Showcase (Live Assigned Players)' : 'Blind Mystery (Hidden Until Reveal)'}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white border border-[#B77B28]/50 text-[10px] font-black text-[#452016]">
+                {assignedCount} Assigned • {unassignedCount} Unassigned
+              </span>
+            </div>
+            <p className="text-[11px] text-[#6E3B1F]">
+              {isDirectShowcase
+                ? 'Assigned players, photos, numbers, and categories appear immediately on the Spectator view when saved.'
+                : 'Assigned players stay hidden from Spectators until Grand Reveal (switch to Public Showcase to display assignments live).'}
+            </p>
+          </div>
+
+          {adminCardsData?.draftId && editable && (
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={displayModeSaving || isDirectShowcase}
+                onClick={() => handleSwitchSpectatorDisplayMode('DIRECT_ONLY')}
+                className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer transition-all ${
+                  isDirectShowcase
+                    ? 'bg-[#075C4C] text-[#FFF7E6] border-[#075C4C]'
+                    : 'bg-white text-[#075C4C] border-[#075C4C]/60 hover:bg-[#075C4C]/10'
+                }`}
+              >
+                Show Live to Spectators
+              </button>
+              <button
+                type="button"
+                disabled={displayModeSaving || !isDirectShowcase}
+                onClick={() => handleSwitchSpectatorDisplayMode('HIDDEN_CARDS')}
+                className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer transition-all ${
+                  !isDirectShowcase
+                    ? 'bg-[#650F13] text-[#F0C56C] border-[#650F13]'
+                    : 'bg-white text-[#650F13] border-[#650F13]/50 hover:bg-[#650F13]/10'
+                }`}
+              >
+                Keep Mystery Sealed
+              </button>
+            </div>
+          )}
+        </div>
+
+        {adminCardError && (
+          <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-xs font-bold text-red-900">
+            {adminCardError}
+          </div>
+        )}
+
+        {adminCardsLoading && cardsList.length === 0 ? (
+          <div className="py-8 text-center text-xs font-bold text-[#6E3B1F]">
+            Loading marquee card assignments...
+          </div>
+        ) : cardsList.length === 0 ? (
+          <div className="py-8 text-center space-y-3 rounded-2xl bg-[#FFFDF7] border border-dashed border-[#B77B28]/70 p-6">
+            <p className="text-xs font-bold text-[#6E3B1F]">
+              No marquee cards prepared yet for {selectedCategory}. Prepare cards first to begin assigning players.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              isLoading={busyAction === 'prepare-cards'}
+              onClick={async () => {
+                await handlePrepareBlindCards();
+                await loadAdminCardPlayers();
+              }}
+            >
+              Prepare Marquee Cards for {selectedCategory}
+            </Button>
+          </div>
+        ) : (
+          <>
+            {/* Visual Card Selection Grid — Obvious Assigned vs Unassigned States */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {cardsList.map((c: any) => {
+                const isSelected = activeCard?.id === c.id;
+                const assignedPlayer = c.player;
+                const cardNumStr = String(c.cardNumber).padStart(2, '0');
+                const cardStatus = adminCardStatusMap[c.id];
+
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedAdminCardId(c.id)}
+                    data-testid={`admin-marquee-card-${c.cardNumber}`}
+                    className={`text-left rounded-2xl p-2.5 transition-all cursor-pointer flex flex-col gap-2 border-2 ${
+                      assignedPlayer
+                        ? 'bg-[#FFFDF7] border-[#D99A27] shadow-sm'
+                        : 'bg-[#FFF7E6]/75 border-dashed border-[#B77B28]/80'
+                    } ${
+                      isSelected
+                        ? 'ring-2 ring-[#8D1619] ring-offset-2 ring-offset-[#F4EDDE] scale-[1.01] shadow-lg'
+                        : 'hover:border-[#8D1619]/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 w-full">
+                      <span className="px-2 py-0.5 rounded-full bg-[#650F13] text-[#F0C56C] text-[10px] font-black">
+                        CARD #{cardNumStr}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                          assignedPlayer
+                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-400'
+                            : 'bg-amber-100 text-amber-900 border border-dashed border-amber-400'
+                        }`}
+                      >
+                        {assignedPlayer ? 'ASSIGNED' : 'UNASSIGNED'}
+                      </span>
+                    </div>
+
+                    {assignedPlayer ? (
+                      <div className="space-y-1.5 w-full">
+                        <div className="relative h-28 w-full rounded-xl overflow-hidden bg-[#260406] border border-[#D4AF37]/50">
+                          <ResponsivePlayerImage
+                            imageId={assignedPlayer.id}
+                            src={assignedPlayer.photoUrl}
+                            alt={assignedPlayer.fullName}
+                            fallbackText={assignedPlayer.fullName}
+                            subtitle={assignedPlayer.playerCategory || selectedCategory}
+                            objectFit="contain"
+                            objectPosition="top"
+                            className="w-full h-full bg-[#260406]"
+                          />
+                        </div>
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-xs font-black text-[#452016] truncate leading-tight">
+                            {assignedPlayer.fullName}
+                          </p>
+                          <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+                            <span className="font-mono text-[#8D1619]">
+                              {assignedPlayer.playerNumber
+                                ? formatPlayerNumber(assignedPlayer.playerNumber)
+                                : 'No #'}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#650F13]/10 text-[#650F13] uppercase truncate">
+                              {assignedPlayer.playerCategory || selectedCategory}
+                            </span>
+                          </div>
+                          <p className="text-[10px] font-mono font-black text-[#075C4C]">
+                            ₹{Number(c.marqueeFee ?? 0).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="h-36 w-full rounded-xl border border-dashed border-[#B77B28]/70 bg-[#FFF7E6] flex flex-col items-center justify-center text-center px-2 gap-1">
+                        <span className="text-[10px] font-black uppercase text-[#8D1619]">
+                          Unassigned Card
+                        </span>
+                        <span className="text-[10px] font-medium text-[#6E3B1F]">
+                          Click to select &amp; assign a player
+                        </span>
+                      </div>
+                    )}
+
+                    {cardStatus?.status === 'saved' && (
+                      <span className="text-[9px] font-black text-[#075C4C]">✓ Saved</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Selected Card Editor Panel */}
+            {activeCard && activeEdit && (
+              <div
+                data-testid="selected-marquee-card-editor"
+                className="p-4 rounded-2xl bg-[#FFFDF7] border-2 border-[#8D1619]/75 shadow-md space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B77B28]/35 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-full bg-[#650F13] text-[#F0C56C] text-xs font-black">
+                      SELECTED: CARD #{String(activeCard.cardNumber).padStart(2, '0')}
+                    </span>
+                    <span className="text-xs font-black text-[#452016]">
+                      {activeCard.player
+                        ? `Currently Assigned: ${
+                            activeCard.player.playerNumber
+                              ? `${formatPlayerNumber(activeCard.player.playerNumber)} `
+                              : ''
+                          }${activeCard.player.fullName} (${activeCard.player.playerCategory || selectedCategory})`
+                        : 'Status: Unassigned — Choose a player to assign to this card'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-[#075C4C]">
+                    {activeCard.selectedByTeam
+                      ? `Franchise: ${activeCard.selectedByTeam.name}`
+                      : 'Franchise Not Picked Yet'}
+                  </span>
+                </div>
+
+                {activeSaveState && (
+                  <div
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border ${
+                      activeSaveState.status === 'saved'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                        : activeSaveState.status === 'error'
+                          ? 'bg-red-50 border-red-300 text-red-900'
+                          : 'bg-amber-50 border-amber-300 text-amber-900'
+                    }`}
+                  >
+                    {activeSaveState.message}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor={`card-player-select-${activeCard.id}`}
+                      className="block text-[10px] font-black uppercase text-[#6E3B1F] mb-1"
+                    >
+                      Assign Player to Card #{String(activeCard.cardNumber).padStart(2, '0')}
+                    </label>
+                    <select
+                      id={`card-player-select-${activeCard.id}`}
+                      disabled={!editable || adminCardSavingId === activeCard.id}
+                      value={activeEdit.playerId}
+                      onChange={(e) =>
+                        setAdminCardEdits((prev) => ({
+                          ...prev,
+                          [activeCard.id]: { ...activeEdit, playerId: e.target.value }
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs font-bold text-[#452016]"
+                    >
+                      <option value="">-- Select Eligible Player --</option>
+                      {candidateList.map((cand: any) => {
+                        const duplicateCard = cardsList.find(
+                          (other) => other.id !== activeCard.id && other.player?.id === cand.id
+                        );
+                        const takenElsewhere = assignedPlayerIdsForOtherCards.has(cand.id);
+                        return (
+                          <option key={cand.id} value={cand.id} disabled={takenElsewhere}>
+                            {cand.playerNumber ? `#${cand.playerNumber} ` : ''}
+                            {cand.fullName} ({cand.playerCategory || selectedCategory})
+                            {cand.isMarquee ? ' ★' : ''}
+                            {duplicateCard
+                              ? ` — Assigned to Card #${String(duplicateCard.cardNumber).padStart(2, '0')}`
+                              : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label className="block text-[10px] font-black uppercase text-[#6E3B1F] mb-1">
+                      Individual Price (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      disabled={!editable || adminCardSavingId === activeCard.id}
+                      value={activeEdit.marqueeFee}
+                      onChange={(e) =>
+                        setAdminCardEdits((prev) => ({
+                          ...prev,
+                          [activeCard.id]: { ...activeEdit, marqueeFee: e.target.value }
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs font-bold text-[#452016] tabular-nums"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4 flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      disabled={!editable || adminCardSavingId === activeCard.id}
+                      value={activeEdit.reason}
+                      onChange={(e) =>
+                        setAdminCardEdits((prev) => ({
+                          ...prev,
+                          [activeCard.id]: { ...activeEdit, reason: e.target.value }
+                        }))
+                      }
+                      placeholder="Audit note (optional)..."
+                      className="flex-1 min-w-[110px] px-2.5 py-2 rounded-xl border border-[#B77B28]/60 bg-white text-xs text-[#452016]"
+                    />
+                    {editable && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          isLoading={adminCardSavingId === activeCard.id}
+                          onClick={() => handleSaveAdminCard(activeCard.id)}
+                        >
+                          {activeCard.player ? 'Save Assignment' : 'Assign Player'}
+                        </Button>
+                        {activeCard.player && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={adminCardSavingId === activeCard.id}
+                            onClick={() => handleSaveAdminCard(activeCard.id, { unassign: true })}
+                          >
+                            Unassign
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 }

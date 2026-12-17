@@ -10,6 +10,7 @@ import {
   resolveUnifiedLifecyclePhase
 } from '@auctionos/shared';
 import { config } from '../config/env';
+import { closeRedisClients } from '../config/redis';
 import { AuctionService } from '../modules/auctions/auctionService';
 import { ChatService } from '../modules/chat/chatService';
 import { TournamentService } from '../modules/tournaments/tournamentService';
@@ -687,4 +688,8 @@ test('A2 & A9: Admin marquee player/price update keeps spectators blind, and Leg
     (prisma.marqueeDirectAllocation as any).findMany = origDirectFindMany;
     (MarqueeDraftService as any).broadcastPublicState = origBroadcast;
   }
+});
+
+test.after(async () => {
+  await closeRedisClients().catch(() => {});
 });

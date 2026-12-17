@@ -28,10 +28,10 @@ export async function processOutboxEvents() {
           auctionId: string;
         };
 
-        // Asynchronous non-blocking SOLD poster generation strictly keyed to committed purchaseId
+        // Deterministic SOLD poster generation strictly keyed to committed purchaseId
         const committedPurchaseId = payload.purchaseId || event.aggregateId;
         if (committedPurchaseId) {
-          void PosterService.generatePosterForPurchase(committedPurchaseId);
+          await PosterService.generatePosterForPurchase(committedPurchaseId);
         }
 
         const player = await prisma.player.findUnique({

@@ -10,6 +10,7 @@ import io
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
@@ -52,6 +53,13 @@ def load_image_from_source(src: str | None, web_public_dir: str) -> Image.Image 
         return None
     src = src.strip()
     try:
+        # Unwrap same-origin media-proxy URLs when passed directly
+        if "/api/media-proxy" in src and "url=" in src:
+            parsed = urllib.parse.urlparse(src)
+            qs = urllib.parse.parse_qs(parsed.query)
+            if qs.get("url") and qs["url"][0]:
+                src = qs["url"][0].strip()
+
         # Map localhost/public relative paths cleanly to disk first
         for prefix in ("http://localhost:3000/", "https://localhost:3000/", "/"):
             if src.startswith(prefix) and not src.startswith("//"):
@@ -244,7 +252,17 @@ def render_poster(data: dict, base_plate_path: str, web_public_dir: str, output_
     # 5. Winning Franchise Logo inside left wreath slot (x=618..748, y=868..1018)
     team_logo = load_image_from_source(data.get("winningTeamLogoUrl"), web_public_dir)
     if team_logo is not None:
-        team_logo.thumbnail((126, 140), Image.Resampling.LANCZOS)
+        team_logo.thumbnail((130, 144), Image.Resampling.LANCZOS)
+        # Apply gentle rounded corners only for fully opaque JPEGs; preserve transparent PNGs intact
+        alpha_band = team_logo.getchannel("A")
+        min_alpha, _ = alpha_band.getextrema()
+        if min_alpha == 255:
+            lw, lh = team_logo.size
+            rad = min(18, int(min(lw, lh) * 0.14))
+            mask = Image.new("L", (lw, lh), 0)
+            md = ImageDraw.Draw(mask)
+            md.rounded_rectangle([(0, 0), (lw - 1, lh - 1)], radius=rad, fill=255)
+            team_logo.putalpha(mask)
         logo_img = team_logo
     else:
         logo_img = draw_team_shield_badge(

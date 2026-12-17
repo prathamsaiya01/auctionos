@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
-import { formatPlayerNumber } from '@auctionos/shared';
+import { formatPlayerNumber, validatePlayerBasePrice } from '@auctionos/shared';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   Users,
@@ -116,6 +116,14 @@ export default function PlayersPage() {
     return merged.map((name) => ({ value: name, label: name }));
   }, [tournamentInfo, rawPlayers]);
 
+  const effectiveMinBasePrice = useMemo(() => {
+    const rawMin =
+      tournamentInfo?.settings?.minBasePrice ??
+      (tournamentInfo?.settings?.basePriceRulesJson as Record<string, unknown> | undefined)?.minBasePrice;
+    const num = Number(rawMin);
+    return Number.isFinite(num) && num > 0 ? Math.trunc(num) : 0;
+  }, [tournamentInfo]);
+
   const auctionStarted = useMemo(() => {
     const aucs = tournamentInfo?.auctions || [];
     return aucs.some((a: any) => ['LIVE', 'PAUSED', 'COMPLETED'].includes(a.status));
@@ -190,6 +198,11 @@ export default function PlayersPage() {
       setFormError('Player Number must be a positive whole integer (e.g. 1, 27).');
       return;
     }
+    const basePriceCheck = validatePlayerBasePrice(basePrice, { minBasePrice: effectiveMinBasePrice });
+    if (!basePriceCheck.valid || basePriceCheck.value === null) {
+      setFormError(basePriceCheck.error || 'Invalid base price.');
+      return;
+    }
 
     setIsSubmitting(true);
     setFormError('');
@@ -202,7 +215,7 @@ export default function PlayersPage() {
           battingStyle,
           bowlingStyle,
           playerCategory: category,
-          basePrice: Number(basePrice),
+          basePrice: basePriceCheck.value,
           age: Number(age),
           city: city.trim() || undefined,
           mobileNumber: mobileNumber.trim() || undefined
@@ -224,7 +237,7 @@ export default function PlayersPage() {
           battingStyle,
           bowlingStyle,
           playerCategory: category,
-          basePrice: Number(basePrice),
+          basePrice: basePriceCheck.value,
           age: Number(age),
           city: city.trim() || undefined,
           mobileNumber: mobileNumber.trim() || undefined
@@ -1044,8 +1057,8 @@ export default function PlayersPage() {
                   label="Base Price (₹)"
                   type="number"
                   required
-                  min="100"
-                  step="500"
+                  min={effectiveMinBasePrice}
+                  step={1}
                   value={basePrice}
                   onChange={(e) => setBasePrice(Number(e.target.value))}
                 />

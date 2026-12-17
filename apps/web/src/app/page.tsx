@@ -1630,6 +1630,17 @@ export default function HomePage() {
             >
               Spectator Directory
             </Link>
+            <span className="text-royal-gold/50">•</span>
+            <a
+              href="https://www.instagram.com/auctionos?knvt=MXN2d2JhZDVlOXpocw=="
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="AuctionOS on Instagram"
+              className="inline-flex items-center gap-1 hover:text-royal-antique transition-colors"
+            >
+              AuctionOS Instagram
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
           </div>
         </div>
 

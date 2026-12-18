@@ -12,9 +12,14 @@ export function getSocket(token?: string, teamId?: string): Socket {
       : typeof window !== 'undefined'
         ? localStorage.getItem('auctionos_token') || ''
         : '';
-  const normalizedTeamId = teamId || '';
+  const hasExplicitTeamId = teamId !== undefined;
+  const normalizedTeamId = hasExplicitTeamId ? teamId || '' : activeTeamId || '';
 
-  if (socket && (activeToken !== savedToken || activeTeamId !== normalizedTeamId)) {
+  if (
+    socket &&
+    (activeToken !== savedToken ||
+      (hasExplicitTeamId && normalizedTeamId !== (activeTeamId || '')))
+  ) {
     socket.removeAllListeners();
     socket.disconnect();
     socket = null;
@@ -26,7 +31,7 @@ export function getSocket(token?: string, teamId?: string): Socket {
     socket = io(getRuntimeSocketUrl(), {
       auth: {
         token: savedToken,
-        teamId: teamId || undefined
+        teamId: normalizedTeamId || undefined
       },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 20,

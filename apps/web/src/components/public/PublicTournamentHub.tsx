@@ -12,6 +12,8 @@ import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { ZoomablePlayerPortrait } from '@/components/ui/ZoomablePlayerPortrait';
 import { PublicTeamSquadModal } from '@/components/public/PublicTeamSquadModal';
+import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
+import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
@@ -214,6 +216,17 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
   });
 
   const snapshot = socketSnapshot || publicSnapshotData;
+
+  const {
+    announcement: resultAnnouncement,
+    dismiss: dismissResultAnnouncement
+  } = useAuctionResultAnnouncement({
+    auctionId,
+    snapshot,
+    token,
+    autoDismissMs: 6500,
+    triggerConfettiOnSold: false
+  });
 
   const soldCountTotal = useMemo(() => {
     return teams.reduce(
@@ -1101,6 +1114,13 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
           }}
         />
       )}
+
+      <SoldCelebrationOverlay
+        sale={resultAnnouncement}
+        variant="broadcast"
+        showAdminActions={false}
+        onDismiss={dismissResultAnnouncement}
+      />
     </div>
   );
 }

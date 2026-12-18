@@ -394,7 +394,9 @@ export default function OwnerOnboardingPage() {
                     <div className="flex items-center gap-3.5">
                       <TeamShield
                         abbreviation={team.abbreviation}
+                        name={team.teamName}
                         color={team.color}
+                        logoUrl={(team as any).logoUrl}
                         size="md"
                       />
                       <div>
@@ -436,7 +438,9 @@ export default function OwnerOnboardingPage() {
             <div className="bg-royal-softCream rounded-2xl border border-royal-borderGold/70 p-4 flex items-center justify-center gap-3.5">
               <TeamShield
                 abbreviation={pendingMembership.abbreviation}
+                name={pendingMembership.teamName}
                 color={pendingMembership.color}
+                logoUrl={(pendingMembership as any).logoUrl}
                 size="md"
               />
               <div className="text-left">
@@ -520,7 +524,9 @@ export default function OwnerOnboardingPage() {
                           <div className="flex items-center justify-between gap-2">
                             <TeamShield
                               abbreviation={f.abbreviation}
+                              name={f.name}
                               color={f.color}
+                              logoUrl={(f as any).logoUrl}
                               size="md"
                             />
                             <span

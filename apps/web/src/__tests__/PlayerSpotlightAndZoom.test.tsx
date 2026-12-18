@@ -127,10 +127,14 @@ test('PlayerSpotlight omits statistics grid across MEN, WOMEN, and LEGENDS and a
   }
 });
 
-test('Public landing page matches GKUG typography to organizer title, removes sponsors bar, and reuses ZoomablePlayerPortrait', () => {
+test('Public landing page matches GKUG typography to organizer title, removes sponsors bar, and PublicTournamentHub reuses ZoomablePlayerPortrait', () => {
   const pageSrc = fs.readFileSync(path.join(__dirname, '../app/page.tsx'), 'utf8');
   const hubSrc = fs.readFileSync(
     path.join(__dirname, '../components/public/PublicTournamentHub.tsx'),
+    'utf8'
+  );
+  const spotlightSrc = fs.readFileSync(
+    path.join(__dirname, '../components/players/PlayerSpotlight.tsx'),
     'utf8'
   );
 
@@ -142,6 +146,6 @@ test('Public landing page matches GKUG typography to organizer title, removes sp
   assert.doesNotMatch(pageSrc, /Official Sponsor/);
   assert.doesNotMatch(pageSrc, /Gokul Optics/);
   assert.doesNotMatch(pageSrc, /Gokul Bags/);
-  assert.match(pageSrc, /<ZoomablePlayerPortrait/);
+  assert.match(spotlightSrc, /<ZoomablePlayerPortrait/);
   assert.match(hubSrc, /<ZoomablePlayerPortrait/);
 });

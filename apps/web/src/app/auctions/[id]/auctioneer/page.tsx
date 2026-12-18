@@ -7,10 +7,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { api } from '@/lib/api';
 import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
-import confetti from 'canvas-confetti';
+import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
+import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import {
   playSoldSound,
   playBidChime,
@@ -137,7 +139,6 @@ export default function AuctioneerConsolePage() {
   const [countdown, setCountdown] = useState<number>(15);
   const [bidRejectionError, setBidRejectionError] = useState<BidRejectionNotice | null>(null);
   const [isTimeExpired, setIsTimeExpired] = useState<boolean>(false);
-  const [showSoldModal, setShowSoldModal] = useState(false);
   const [showUndoModal, setShowUndoModal] = useState(false);
   const [undoTargetLot, setUndoTargetLot] = useState<{ lotId: string; summary: string } | null>(null);
   const [isReversingUndo, setIsReversingUndo] = useState(false);
@@ -147,7 +148,18 @@ export default function AuctioneerConsolePage() {
   const [ruleMaxSquadInput, setRuleMaxSquadInput] = useState<number>(15);
   const [ruleMinBaseInput, setRuleMinBaseInput] = useState<number>(1000);
   const [undoReason, setUndoReason] = useState('Auctioneer correction');
-  const [lastSoldData, setLastSoldData] = useState<any>(null);
+
+  const {
+    announcement: resultAnnouncement,
+    dismiss: dismissResultAnnouncement,
+    triggerLocalAnnouncement
+  } = useAuctionResultAnnouncement({
+    auctionId,
+    snapshot,
+    token,
+    autoDismissMs: 6500,
+    triggerConfettiOnSold: true
+  });
 
   const prevBidTrackRef = useRef<{ lotId: string | null; bidsCount: number }>({ lotId: null, bidsCount: 0 });
   const lastWarningTickRef = useRef<string | null>(null);
@@ -603,26 +615,6 @@ export default function AuctioneerConsolePage() {
     }
   }, [countdown, snapshot?.currentLot?.lotId, snapshot?.status, snapshot?.isPaused, isSoundMuted]);
 
-  // Auto-dismiss broadcast sold overlay after 4.5s
-  useEffect(() => {
-    if (showSoldModal) {
-      const timer = setTimeout(() => {
-        setShowSoldModal(false);
-      }, 4500);
-      return () => clearTimeout(timer);
-    }
-  }, [showSoldModal]);
-
-  // Trigger celebratory confetti on SOLD
-  const triggerConfetti = () => {
-    confetti({
-      particleCount: 160,
-      spread: 90,
-      origin: { y: 0.6 },
-      colors: ['#B51E22', '#D99A27', '#F0C56C', '#075C4C', '#FFF0CB']
-    });
-  };
-
   // Actions
   const handleStart = async () => {
     try {
@@ -853,27 +845,32 @@ export default function AuctioneerConsolePage() {
       setCustomBidAmount('');
       setShowCustomInput(false);
 
-      setLastSoldData({
+      const confirmedPurchaseId = soldRes?.data?.purchaseId || snapshot.currentLot.lotId;
+      triggerLocalAnnouncement({
+        outcome: 'SOLD',
+        eventId: confirmedPurchaseId,
+        purchaseId: confirmedPurchaseId,
+        lotId: snapshot.currentLot.lotId,
+        playerId: snapshot.currentLot.player.id,
+        lotNumber: snapshot.currentLot.sequenceOrder ?? null,
         playerName: snapshot.currentLot.player.fullName,
-        playerPhoto: snapshot.currentLot.player.photoUrl,
         playerRole: snapshot.currentLot.player.role,
-        price: salePrice,
-        teamName: winningTeam?.name || 'Selected Franchise',
-        teamColor: winningTeam?.color || '#2563EB',
-        teamAbbr: winningTeam?.abbreviation || 'WIN',
-        teamLogo: winningTeam?.logoUrl || null
+        playerCategory: (snapshot.currentLot.player as any)?.playerCategory || null,
+        playerPhotoUrl: snapshot.currentLot.player.photoUrl,
+        finalPrice: salePrice,
+        winningTeamId: buyerTeamId,
+        winningTeamName: winningTeam?.name || 'Selected Franchise',
+        winningTeamAbbr: winningTeam?.abbreviation || 'WIN',
+        winningTeamColor: winningTeam?.color || '#8D1619',
+        winningTeamLogoUrl: winningTeam?.logoUrl || null
       });
 
       setShowSoldConfirmModal(false);
-      setShowSoldModal(true);
 
       // Enqueue authoritative 4-second sequential SOLD audio clip (deduped against Socket.IO PLAYER_SOLD)
       if (soldRes?.data?.audioSegment) {
         getSoldAudioController(auctionId).enqueue(soldRes.data.audioSegment, { force: true });
       }
-
-      // Fire celebratory broadcast confetti
-      triggerConfetti();
 
       // Refresh squad and player state immediately
       refetchTeams();
@@ -887,12 +884,35 @@ export default function AuctioneerConsolePage() {
 
   const handleUnsold = async () => {
     if (!snapshot?.currentLot || isSubmittingUnsold) return;
+    const lotSnap = snapshot.currentLot;
     setIsSubmittingUnsold(true);
     try {
-      await api.post(`/auctions/${auctionId}/unsold`, {
-        lotId: snapshot.currentLot.lotId
+      const unsoldRes: any = await api.post(`/auctions/${auctionId}/unsold`, {
+        lotId: lotSnap.lotId
       });
       setShowUnsoldConfirmModal(false);
+
+      const serverUnsold = unsoldRes?.data?.unsoldEvent;
+      const unsoldEventId = serverUnsold?.eventId || `unsold_${lotSnap.lotId}_local`;
+      triggerLocalAnnouncement({
+        outcome: 'UNSOLD',
+        eventId: unsoldEventId,
+        purchaseId: unsoldEventId,
+        lotId: lotSnap.lotId,
+        playerId: serverUnsold?.playerId || lotSnap.player?.id,
+        lotNumber: serverUnsold?.lotNumber ?? lotSnap.sequenceOrder ?? null,
+        playerName: serverUnsold?.playerName || lotSnap.player?.fullName || 'Player',
+        playerRole: serverUnsold?.playerRole ?? lotSnap.player?.role ?? null,
+        playerCategory:
+          serverUnsold?.playerCategory ?? (lotSnap.player as any)?.playerCategory ?? null,
+        playerPhotoUrl: serverUnsold?.playerPhotoUrl ?? lotSnap.player?.photoUrl ?? null,
+        finalPrice: Number(serverUnsold?.basePrice ?? lotSnap.basePrice ?? 0),
+        basePrice: Number(serverUnsold?.basePrice ?? lotSnap.basePrice ?? 0),
+        winningTeamId: '',
+        winningTeamName: 'UNSOLD',
+        winningTeamAbbr: 'UNSOLD'
+      });
+
       refetchTeams();
       refetchPlayers();
       refetchSequence();
@@ -1284,14 +1304,14 @@ export default function AuctioneerConsolePage() {
   );
 
   return (
-    <div className={`min-h-screen royal-stage-bg text-royal-softCream flex flex-col justify-between select-none overflow-x-hidden relative font-sans ${activeTab === 'LIVE' ? 'pb-40 lg:pb-8' : 'pb-8'}`}>
+    <div className={`min-h-screen royal-stage-bg text-royal-softCream flex flex-col select-none overflow-x-hidden relative font-sans ${activeTab === 'LIVE' ? 'pb-40 lg:pb-6' : 'pb-6'}`}>
       <RoyalStageBackdrop />
 
-      <div className="relative z-10 flex flex-col min-h-screen justify-between px-3 sm:px-6 lg:px-8 max-w-[1700px] mx-auto w-full">
+      <div className="relative z-10 flex flex-col px-3 sm:px-6 lg:px-8 max-w-[1700px] mx-auto w-full">
         {/* ======================================================== */}
         {/* 1. TOP HEADER — ROYAL TOURNAMENT BRANDING               */}
         {/* ======================================================== */}
-        <header className="pt-2.5 sm:pt-3.5 pb-2.5 sm:pb-3 flex flex-col xl:flex-row items-center justify-between gap-2.5 sm:gap-3.5 border-b border-royal-gold/45">
+        <header className="pt-2 sm:pt-2.5 pb-2 flex flex-col xl:flex-row items-center justify-between gap-2 sm:gap-3 border-b border-royal-gold/45">
           {!snapshot?.tournamentId || snapshot.tournamentName?.toLowerCase().includes('gokul') ? (
             <>
               {/* LEFT: Organization Stamp Card (Gokul Cup) */}
@@ -1450,7 +1470,7 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {/* HOST CONTROL CENTRE MAIN PARCHMENT NAVIGATION BAR        */}
         {/* ======================================================== */}
-        <nav className="my-2.5 parchment-surface rounded-2xl p-1.5 flex items-center justify-between gap-1 overflow-x-auto no-scrollbar select-none">
+        <nav className="my-1.5 parchment-surface rounded-2xl p-1 flex items-center justify-between gap-1 overflow-x-auto no-scrollbar select-none">
           <div className="flex items-center gap-1 shrink-0">
             <button
               onClick={() => setActiveTab('LIVE')}
@@ -1558,7 +1578,7 @@ export default function AuctioneerConsolePage() {
         {activeTab === 'LIVE' && (
           <>
             {/* 2. PARCHMENT CONTROL STRIP */}
-            <section className="my-2 parchment-surface rounded-2xl px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
+            <section className="my-1.5 parchment-surface rounded-2xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
           {/* Left: Mode Buttons & Team Quick Select Pills */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -1700,8 +1720,8 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {/* 3. MAIN 3-COLUMN PARCHMENT AUCTION DASHBOARD             */}
         {/* ======================================================== */}
-        <main className="rounded-3xl p-2 sm:p-3 border-2 border-royal-gold/75 bg-royal-burgundy/45 shadow-2xl relative">
-          <div className="grid grid-cols-1 lg:grid-cols-10 gap-3.5 items-stretch">
+        <main className="rounded-3xl p-2 sm:p-2.5 border-2 border-royal-gold/75 bg-royal-burgundy/45 shadow-2xl relative">
+          <div className="grid grid-cols-1 lg:grid-cols-10 gap-2.5 xl:gap-3 items-start">
             {/* ---------------------------------------------------- */}
             {/* LEFT COLUMN: PLAYER SPOTLIGHT (3 cols / 30%)         */}
             {/* ---------------------------------------------------- */}
@@ -1726,18 +1746,18 @@ export default function AuctioneerConsolePage() {
             {/* ---------------------------------------------------- */}
             {/* MIDDLE COLUMN: LIVE BIDDING STAGE (4 cols / 40%)     */}
             {/* ---------------------------------------------------- */}
-            <div className="lg:col-span-4 parchment-surface rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden">
+            <div className="lg:col-span-4 parchment-surface rounded-2xl p-3 flex flex-col relative overflow-hidden">
               {currentLot ? (
-                <div className="space-y-3 flex-1 flex flex-col justify-between relative z-10">
+                <div className="space-y-2 flex flex-col relative z-10">
                   {/* 1. TOP MARQUEE SCOREBOARD WITH BULBS */}
-                  <div className="relative pt-2.5 flex flex-col items-center">
-                    <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 px-5 py-0.5 royal-emerald-banner rounded-full text-[10px] font-black uppercase tracking-[0.2em] shadow-md">
+                  <div className="relative pt-1.5 flex flex-col items-center">
+                    <div className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 px-4 py-0.5 royal-emerald-banner rounded-full text-[9px] font-black uppercase tracking-[0.2em] shadow-md">
                       CURRENT HIGHEST BID
                     </div>
 
                     {/* Marquee Red-Maroon Box with Warm Gold Bulbs */}
-                    <div className="scoreboard-marquee w-full rounded-2xl px-3 py-3.5 flex items-center justify-between relative shadow-xl">
-                      <div className="flex flex-col justify-between h-20 py-1 shrink-0">
+                    <div className="scoreboard-marquee w-full rounded-xl px-2.5 py-2 flex items-center justify-between relative shadow-xl">
+                      <div className="flex flex-col justify-between h-14 py-0.5 shrink-0">
                         <div className="scoreboard-bulb" />
                         <div className="scoreboard-bulb" style={{ animationDelay: '0.3s' }} />
                         <div className="scoreboard-bulb" style={{ animationDelay: '0.6s' }} />
@@ -1747,7 +1767,7 @@ export default function AuctioneerConsolePage() {
 
                       <div className="flex-1 flex flex-col items-center justify-center px-2">
                         <div className="flex items-center justify-center gap-2">
-                          <svg viewBox="0 0 40 80" className="w-5 sm:w-7 h-10 sm:h-14 text-royal-antique fill-current shrink-0 opacity-90">
+                          <svg viewBox="0 0 40 80" className="w-5 sm:w-6 h-9 sm:h-11 text-royal-antique fill-current shrink-0 opacity-90">
                             <path d="M35,75 C25,60 15,40 20,10 C22,7 26,9 24,12 C18,30 22,50 30,65 Z" />
                             <path d="M22,20 C10,22 5,15 10,8 C15,10 18,15 22,20 Z" />
                             <path d="M18,34 C6,34 2,27 8,20 C13,22 15,28 18,34 Z" />
@@ -1755,11 +1775,11 @@ export default function AuctioneerConsolePage() {
                             <path d="M22,62 C11,58 9,51 15,46 C19,48 20,55 22,62 Z" />
                           </svg>
 
-                          <div className="text-3xl sm:text-5xl font-black tracking-tight text-royal-softCream tabular-nums drop-shadow-[0_3px_10px_rgba(0,0,0,0.8)]">
+                          <div className="text-3xl sm:text-4xl xl:text-[44px] font-black tracking-tight text-royal-softCream tabular-nums drop-shadow-[0_3px_10px_rgba(0,0,0,0.8)] leading-none">
                             ₹{(currentLot.currentBid || currentLot.basePrice).toLocaleString()}
                           </div>
 
-                          <svg viewBox="0 0 40 80" className="w-5 sm:w-7 h-10 sm:h-14 text-royal-antique fill-current transform scale-x-[-1] shrink-0 opacity-90">
+                          <svg viewBox="0 0 40 80" className="w-5 sm:w-6 h-9 sm:h-11 text-royal-antique fill-current transform scale-x-[-1] shrink-0 opacity-90">
                             <path d="M35,75 C25,60 15,40 20,10 C22,7 26,9 24,12 C18,30 22,50 30,65 Z" />
                             <path d="M22,20 C10,22 5,15 10,8 C15,10 18,15 22,20 Z" />
                             <path d="M18,34 C6,34 2,27 8,20 C13,22 15,28 18,34 Z" />
@@ -1769,7 +1789,7 @@ export default function AuctioneerConsolePage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-col justify-between h-20 py-1 shrink-0">
+                      <div className="flex flex-col justify-between h-14 py-0.5 shrink-0">
                         <div className="scoreboard-bulb" style={{ animationDelay: '0.15s' }} />
                         <div className="scoreboard-bulb" style={{ animationDelay: '0.45s' }} />
                         <div className="scoreboard-bulb" style={{ animationDelay: '0.75s' }} />
@@ -1779,15 +1799,17 @@ export default function AuctioneerConsolePage() {
                     </div>
 
                     {/* Winning Team Pill */}
-                    <div className="mt-2">
+                    <div className="mt-1.5">
                       {currentLot.highestBidderTeamName ? (
-                        <div className="inline-flex items-center gap-2 px-3 py-0.5 bg-royal-emerald rounded-full border border-royal-gold shadow-md">
-                          <Crown className="w-3.5 h-3.5 text-royal-antique fill-current" />
+                        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-royal-emerald rounded-full border border-royal-gold shadow-md">
+                          <Crown className="w-3 h-3 text-royal-antique fill-current" />
                           <TeamShield
                             abbreviation={highestBidderTeam?.abbreviation || 'WIN'}
+                            name={highestBidderTeam?.name || currentLot.highestBidderTeamName || undefined}
                             color={highestBidderTeam?.color || currentLot.highestBidderTeamColor}
+                            logoUrl={highestBidderTeam?.logoUrl || currentLot.highestBidderTeamLogo}
                             size="sm"
-                            className="w-4 h-5"
+                            customSize={{ width: 18, height: 18 }}
                           />
                           <span className="text-xs font-bold text-royal-softCream">
                             {currentLot.highestBidderTeamName}
@@ -1795,7 +1817,7 @@ export default function AuctioneerConsolePage() {
                         </div>
                       ) : (
                         <div className="inline-flex items-center gap-2 px-3 py-0.5 bg-royal-softCream rounded-full border border-royal-borderGold">
-                          <span className="text-[11px] text-admin-muted font-bold">
+                          <span className="text-[10px] text-admin-muted font-bold">
                             Opening Base Price • Awaiting First Bid
                           </span>
                         </div>
@@ -1804,22 +1826,22 @@ export default function AuctioneerConsolePage() {
                   </div>
 
                   {/* 2. NEXT MIN BID | TIMER | INCREMENT */}
-                  <div className="grid grid-cols-1 xs:grid-cols-3 sm:grid-cols-3 gap-3 sm:gap-2 items-center bg-royal-softCream p-3 rounded-2xl border border-royal-borderGold/70 text-center">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2 items-center bg-royal-softCream px-2 sm:px-3 py-1.5 rounded-xl border border-royal-borderGold/70 text-center">
                     <div className="flex flex-col items-center justify-center min-w-0">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-admin-muted block">
+                      <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-admin-muted block truncate max-w-full">
                         NEXT MINIMUM BID
                       </span>
-                      <div className="text-base sm:text-xl font-black text-royal-brown tabular-nums tracking-tight mt-0.5">
+                      <div className="text-sm sm:text-lg font-black text-royal-brown tabular-nums tracking-tight leading-tight mt-0.5">
                         ₹{snapshot.nextBidAmount.toLocaleString()}
                       </div>
-                      <span className="text-[9px] text-admin-muted italic">
+                      <span className="text-[8px] text-admin-muted italic leading-none">
                         (or higher valid)
                       </span>
                     </div>
 
                     <div className="flex flex-col items-center justify-center shrink-0">
-                      <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
-                        <svg viewBox="0 0 60 60" className="w-16 h-16 transform -rotate-90 block">
+                      <div className="relative w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center">
+                        <svg viewBox="0 0 60 60" className="w-full h-full transform -rotate-90 block">
                           <circle
                             cx="30"
                             cy="30"
@@ -1848,39 +1870,39 @@ export default function AuctioneerConsolePage() {
                           />
                         </svg>
                         <div className="absolute flex flex-col items-center leading-none">
-                          <span className={`text-base font-black tabular-nums ${countdown <= 5 && !snapshot.isPaused ? 'text-royal-red animate-pulse' : 'text-royal-brown'}`}>
+                          <span className={`text-sm sm:text-base font-black tabular-nums ${countdown <= 5 && !snapshot.isPaused ? 'text-royal-red animate-pulse' : 'text-royal-brown'}`}>
                             {snapshot.isPaused ? 'PAUSE' : `${countdown}s`}
                           </span>
-                          <span className="text-[7px] font-black uppercase tracking-widest text-admin-muted mt-0.5">
+                          <span className="text-[6.5px] font-black uppercase tracking-widest text-admin-muted mt-0.5">
                             REMAINING
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-center justify-center">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-admin-muted block">
+                    <div className="flex flex-col items-center justify-center min-w-0">
+                      <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-admin-muted block">
                         INCREMENT
                       </span>
-                      <div className="text-lg sm:text-xl font-black text-royal-emerald tabular-nums tracking-tight mt-0.5">
+                      <div className="text-sm sm:text-lg font-black text-royal-emerald tabular-nums tracking-tight leading-tight mt-0.5">
                         + ₹{Math.max(1000, snapshot.nextBidAmount - (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}
                       </div>
                     </div>
                   </div>
 
-                  {/* 3. QUICK-TAP FRANCHISE PADDLES (Mobile & Tablet One-Thumb Select) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
+                  {/* 3. QUICK-TAP FRANCHISE PADDLES (Compact Responsive Grid) */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[9px] font-black uppercase tracking-wider text-royal-brown">
                         TAP FRANCHISE PADDLE ({teams.length})
                       </span>
                       {snapshot.nextLots?.[0] && (
-                        <span className="text-[9px] font-bold text-admin-muted truncate max-w-[180px]">
+                        <span className="text-[9px] font-bold text-admin-muted truncate max-w-[200px]">
                           Up Next: #{snapshot.nextLots[0].sequenceOrder} {snapshot.nextLots[0].playerName}
                         </span>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-5 gap-1.5">
                       {teams.map((t) => {
                         const isSelected = selectedTeamId === t.teamId;
                         const isLeading = currentLot?.highestBidderTeamId === t.teamId;
@@ -1889,22 +1911,22 @@ export default function AuctioneerConsolePage() {
                             key={t.teamId}
                             type="button"
                             onClick={() => setSelectedTeamId(t.teamId)}
-                            className={`px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer active:scale-95 flex items-center justify-between gap-1.5 min-h-[44px] ${
+                            className={`px-2 py-1.5 rounded-lg border text-left transition-all cursor-pointer active:scale-95 flex items-center justify-between gap-1 min-h-[36px] ${
                               isSelected
                                 ? 'bg-gradient-to-b from-[#650F13] to-[#3B090D] text-[#FFF7E6] border-[#D99A27] shadow-md'
                                 : 'bg-royal-softCream hover:bg-white text-royal-brown border-royal-borderGold/70'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="flex items-center gap-1 min-w-0">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/50"
+                                className="w-2 h-2 rounded-full shrink-0 border border-white/50"
                                 style={{ backgroundColor: t.color || '#8D1619' }}
                               />
-                              <span className="text-[11px] font-black uppercase truncate">
+                              <span className="text-[10px] font-black uppercase truncate">
                                 {t.abbreviation}
                               </span>
                             </div>
-                            <span className={`text-[10px] font-bold tabular-nums shrink-0 ${
+                            <span className={`text-[9px] font-bold tabular-nums shrink-0 ${
                               isSelected ? 'text-[#F0C56C]' : isLeading ? 'text-[#075C4C]' : 'text-admin-muted'
                             }`}>
                               ₹{Math.round(Number(t.remainingPurse) / 1000)}k
@@ -1915,13 +1937,13 @@ export default function AuctioneerConsolePage() {
                     </div>
                   </div>
 
-                  {/* 4. BIDDING CONTROLS ROW + QUICK INCREMENT CHIPS */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
-                    <div className="space-y-1">
+                  {/* 4. BIDDING CONTROLS ROW */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                    <div className="space-y-0.5">
                       <label className="text-[9px] font-black uppercase tracking-wider text-royal-brown block">
                         BIDDING TEAM
                       </label>
-                      <div className="flex items-center gap-2 bg-royal-softCream border border-royal-borderGold rounded-xl px-2.5 py-2 min-h-[40px]">
+                      <div className="flex items-center gap-2 bg-royal-softCream border border-royal-borderGold rounded-xl px-2.5 h-[38px]">
                         {selectedTeam && (
                           <TeamShield
                             abbreviation={selectedTeam.abbreviation}
@@ -1929,13 +1951,13 @@ export default function AuctioneerConsolePage() {
                             color={selectedTeam.color}
                             logoUrl={selectedTeam.logoUrl}
                             size="sm"
-                            className="w-4 h-5 shrink-0"
+                            customSize={{ width: 20, height: 20 }}
                           />
                         )}
                         <select
                           value={selectedTeamId || ''}
                           onChange={(e) => setSelectedTeamId(e.target.value)}
-                          className="w-full bg-transparent text-xs font-bold text-royal-brown appearance-none cursor-pointer focus:outline-none pr-3 truncate"
+                          className="w-full bg-transparent text-xs font-bold text-royal-brown appearance-none cursor-pointer focus:outline-none pr-2 truncate"
                         >
                           {teams.map((t) => (
                             <option key={t.teamId} value={t.teamId} className="bg-royal-softCream text-royal-brown">
@@ -1947,7 +1969,7 @@ export default function AuctioneerConsolePage() {
                       </div>
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       <label className="text-[9px] font-black uppercase tracking-wider text-royal-brown block">
                         CUSTOM BID (₹)
                       </label>
@@ -1960,18 +1982,18 @@ export default function AuctioneerConsolePage() {
                           value={customBidAmount}
                           onChange={(e) => setCustomBidAmount(e.target.value ? Number(e.target.value) : '')}
                           placeholder={`Next min: ₹${snapshot.nextBidAmount.toLocaleString()}`}
-                          className="w-full bg-royal-softCream border border-royal-borderGold rounded-xl pl-6 pr-2.5 py-2 min-h-[40px] text-xs font-bold text-royal-brown placeholder-admin-muted/70 focus:outline-none focus:ring-2 focus:ring-royal-gold focus:bg-white"
+                          className="w-full bg-royal-softCream border border-royal-borderGold rounded-xl pl-6 pr-2.5 h-[38px] text-xs font-bold text-royal-brown placeholder-admin-muted/70 focus:outline-none focus:ring-2 focus:ring-royal-gold focus:bg-white"
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* Quick Jump Increment Chips (Great for Phone/Touch) */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  {/* Quick Jump Increment Chips (Single Compact Row on Desktop/Tablet) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     <button
                       type="button"
                       onClick={() => setCustomBidAmount('')}
-                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] ${
+                      className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] whitespace-nowrap truncate ${
                         !customBidAmount
                           ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/60'
                           : 'bg-royal-softCream text-royal-brown border-royal-borderGold/70 hover:bg-white'
@@ -1990,7 +2012,7 @@ export default function AuctioneerConsolePage() {
                             const base = currentLot.currentBid > 0 ? currentLot.currentBid : currentLot.basePrice;
                             setCustomBidAmount(Math.max(snapshot.nextBidAmount, base + jump));
                           }}
-                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] ${
+                          className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] whitespace-nowrap ${
                             isActiveJump
                               ? 'bg-[#8D1619] text-[#FFF7E6] border-[#F0C56C]/60'
                               : 'bg-royal-softCream text-royal-brown border-royal-borderGold/70 hover:bg-white'
@@ -2008,7 +2030,7 @@ export default function AuctioneerConsolePage() {
                       if (selectedTeamId) handleRegisterPaddleBid(selectedTeamId, effectiveRaiseAmount);
                     }}
                     disabled={!selectedTeamId || isSubmitting || snapshot.isPaused}
-                    className="w-full btn-royal-crimson py-3 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-lg min-h-[46px]"
+                    className="w-full btn-royal-crimson py-2 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-lg min-h-[42px]"
                   >
                     <Gavel className="w-4 h-4 shrink-0 text-royal-antique" />
                     <span>
@@ -2016,9 +2038,9 @@ export default function AuctioneerConsolePage() {
                     </span>
                   </button>
 
-                  {/* 5. LIVE BID HISTORY TABLE */}
-                  <div className="bg-royal-softCream rounded-2xl border border-royal-borderGold/70 p-2.5 overflow-hidden">
-                    <div className="flex items-center gap-1.5 mb-1.5 pb-1 border-b border-royal-borderGold/40">
+                  {/* 6. LIVE BID HISTORY TABLE */}
+                  <div className="bg-royal-softCream rounded-xl border border-royal-borderGold/70 p-2 overflow-hidden">
+                    <div className="flex items-center gap-1.5 mb-1 pb-1 border-b border-royal-borderGold/40">
                       <Radio className="w-3 h-3 text-royal-red animate-pulse" />
                       <span className="text-[9px] font-black uppercase tracking-wider text-royal-brown">
                         LIVE BID HISTORY
@@ -2029,16 +2051,16 @@ export default function AuctioneerConsolePage() {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-[8px] font-black uppercase tracking-wider text-admin-muted border-b border-royal-borderGold/40">
-                            <th className="text-left py-1 px-1.5 font-black">#</th>
-                            <th className="text-left py-1 px-1.5 font-black">TEAM</th>
-                            <th className="text-left py-1 px-1.5 font-black">BID AMOUNT</th>
-                            <th className="text-right py-1 px-1.5 font-black">TIME</th>
+                            <th className="text-left py-0.5 px-1.5 font-black">#</th>
+                            <th className="text-left py-0.5 px-1.5 font-black">TEAM</th>
+                            <th className="text-left py-0.5 px-1.5 font-black">BID AMOUNT</th>
+                            <th className="text-right py-0.5 px-1.5 font-black">TIME</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-royal-borderGold/25">
                           {currentLot.bidHistory.length === 0 ? (
                             <tr>
-                              <td colSpan={4} className="py-3 text-center text-admin-muted italic text-[11px]">
+                              <td colSpan={4} className="py-1.5 text-center text-admin-muted italic text-[11px]">
                                 No bids placed for this lot yet.
                               </td>
                             </tr>
@@ -2060,10 +2082,10 @@ export default function AuctioneerConsolePage() {
                                       : 'text-royal-brown/85 hover:bg-royal-cream/60'
                                   }`}
                                 >
-                                  <td className="py-1 px-1.5 font-mono text-[10px] text-admin-muted">
+                                  <td className="py-0.5 px-1.5 font-mono text-[10px] text-admin-muted">
                                     {currentLot.bidHistory.length - idx}
                                   </td>
-                                  <td className="py-1 px-1.5">
+                                  <td className="py-0.5 px-1.5">
                                     <div className="flex items-center gap-1.5">
                                       <TeamShield
                                         abbreviation={bAbbr}
@@ -2075,17 +2097,17 @@ export default function AuctioneerConsolePage() {
                                           null
                                         }
                                         size="sm"
-                                        className="w-3.5 h-4 shrink-0"
+                                        customSize={{ width: 18, height: 18 }}
                                       />
                                       <span className="truncate max-w-[120px] font-bold text-royal-brown text-[11px]">
                                         {b.teamName}
                                       </span>
                                     </div>
                                   </td>
-                                  <td className="py-1 px-1.5 font-black text-royal-emerald tabular-nums text-[11px]">
+                                  <td className="py-0.5 px-1.5 font-black text-royal-emerald tabular-nums text-[11px]">
                                     ₹{b.bidAmount.toLocaleString()}
                                   </td>
-                                  <td className="py-1 px-1.5 text-right font-mono text-[9px] text-admin-muted">
+                                  <td className="py-0.5 px-1.5 text-right font-mono text-[9px] text-admin-muted">
                                     {bidTime}
                                   </td>
                                 </tr>
@@ -2098,7 +2120,7 @@ export default function AuctioneerConsolePage() {
                   </div>
                 </div>
               ) : (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 sm:p-8 min-h-[260px]">
+                <div className="flex flex-col items-center justify-center text-center p-5 min-h-[240px]">
                   <img
                     src="/images/auctionos-sold-emblem.png"
                     alt="AuctionOS Gavel"
@@ -2114,7 +2136,7 @@ export default function AuctioneerConsolePage() {
                   </p>
                   <button
                     onClick={handleStart}
-                    className="mt-5 btn-royal-crimson px-7 py-3 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+                    className="mt-4 btn-royal-crimson px-7 py-2.5 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current text-royal-antique" />
                     <span>START LIVE AUCTION</span>
@@ -2126,22 +2148,22 @@ export default function AuctioneerConsolePage() {
             {/* ---------------------------------------------------- */}
             {/* RIGHT COLUMN: FRANCHISE TEAMS (3 cols / 30%)         */}
             {/* ---------------------------------------------------- */}
-            <div className="lg:col-span-3 parchment-surface rounded-2xl p-4 flex flex-col justify-between">
+            <div className="lg:col-span-3 parchment-surface rounded-2xl p-3 flex flex-col">
               <div>
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-royal-borderGold/50">
-                  <div className="px-3 py-1 bg-royal-maroon text-royal-softCream border border-royal-gold rounded-xl flex items-center gap-1.5 shadow-xs">
+                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-royal-borderGold/50">
+                  <div className="px-2.5 py-0.5 bg-royal-maroon text-royal-softCream border border-royal-gold rounded-xl flex items-center gap-1.5 shadow-xs">
                     <Users className="w-3.5 h-3.5 text-royal-antique" />
-                    <span className="font-black text-[11px] uppercase tracking-wider">
+                    <span className="font-black text-[10px] uppercase tracking-wider">
                       FRANCHISE TEAMS ({teams.length || 4})
                     </span>
                   </div>
                   <span className="text-[10px] text-admin-muted font-bold">
-                    {snapshot?.categoryLabel?.toLowerCase() === 'men' ? 'Keys 1-9, 0 select teams · P bids +₹2,000' : 'Select a franchise'}
+                    {snapshot?.categoryLabel?.toLowerCase() === 'men' ? 'Keys 1-9, 0 select · P +₹2k' : 'Select a franchise'}
                   </span>
                 </div>
 
                 {/* Team Cards Stacked */}
-                <div className="space-y-2.5">
+                <div className="space-y-1.5">
                   {teams.map((t, idx) => {
                     const isSelected = selectedTeamId === t.teamId;
                     const maxSquad = t.maxSquadLimit ?? snapshot?.maxSquadLimit ?? 0;
@@ -2151,7 +2173,7 @@ export default function AuctioneerConsolePage() {
                       <div
                         key={t.teamId}
                         onClick={() => setSelectedTeamId(t.teamId)}
-                        className={`p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden ${
+                        className={`p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden ${
                           isSelected
                             ? 'team-card-selected-red'
                             : 'bg-royal-softCream border-royal-borderGold/70 hover:border-royal-gold hover:bg-white'
@@ -2162,8 +2184,8 @@ export default function AuctioneerConsolePage() {
                         )}
 
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs font-mono font-bold text-admin-muted w-4 shrink-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[11px] font-mono font-bold text-admin-muted w-4 shrink-0">
                               [{snapshot?.categoryLabel?.toLowerCase() === 'men' && idx === 9 ? '0' : idx + 1}]
                             </span>
 
@@ -2172,40 +2194,42 @@ export default function AuctioneerConsolePage() {
                               name={t.name}
                               color={t.color}
                               logoUrl={t.logoUrl}
-                              size="md"
+                              size="sm"
                               className="shrink-0"
                             />
 
                             <div className="truncate min-w-0">
-                              <h4 className="font-black text-xs sm:text-sm text-royal-brown leading-tight uppercase truncate">
+                              <h4 className="font-black text-xs text-royal-brown leading-tight uppercase truncate">
                                 {t.name}
                               </h4>
-                              <p className="text-[10px] text-admin-muted font-semibold">
-                                Squad: <strong className="text-royal-brown">{t.squadCount || 0}</strong>/{maxSquad}
-                              </p>
-                              <div className="w-24 h-1.5 bg-royal-parchment rounded-full overflow-hidden mt-1 border border-royal-borderGold/40">
-                                <div
-                                  className="h-full rounded-full transition-all duration-300"
-                                  style={{
-                                    width: `${squadPct}%`,
-                                    backgroundColor: t.color || '#075C4C'
-                                  }}
-                                />
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="text-[10px] text-admin-muted font-semibold shrink-0">
+                                  Squad: <strong className="text-royal-brown">{t.squadCount || 0}</strong>/{maxSquad}
+                                </span>
+                                <div className="w-16 h-1.5 bg-royal-parchment rounded-full overflow-hidden border border-royal-borderGold/40">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{
+                                      width: `${squadPct}%`,
+                                      backgroundColor: t.color || '#075C4C'
+                                    }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </div>
 
                           <div className="text-right shrink-0">
-                            <span className="text-[8px] uppercase font-black text-admin-muted block tracking-wider">
+                            <span className="text-[8px] uppercase font-black text-admin-muted block tracking-wider leading-none">
                               PURSE
                             </span>
-                            <span className="text-xs sm:text-sm font-black text-royal-emerald tabular-nums">
+                            <span className="text-xs font-black text-royal-emerald tabular-nums">
                               ₹{Number(t.remainingPurse).toLocaleString()}
                             </span>
                           </div>
                         </div>
 
-                        <div className="mt-2 pt-1.5 border-t border-royal-borderGold/35 flex items-center gap-2">
+                        <div className="mt-1.5 pt-1 border-t border-royal-borderGold/35 flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -2213,10 +2237,10 @@ export default function AuctioneerConsolePage() {
                               setViewSquadTeam(t);
                               setSquadRoleFilter('ALL');
                             }}
-                            className="flex-1 py-1 px-2 rounded-lg bg-royal-emerald hover:bg-royal-forest text-royal-softCream border border-royal-gold/70 text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
+                            className="flex-1 py-0.5 px-2 rounded-lg bg-royal-emerald hover:bg-royal-forest text-royal-softCream border border-royal-gold/70 text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
                             title={`View ${t.name} purchased squad`}
                           >
-                            <Users className="w-3 h-3 text-royal-antique" />
+                            <Users className="w-2.5 h-2.5 text-royal-antique" />
                             <span>VIEW SQUAD</span>
                           </button>
 
@@ -2226,10 +2250,10 @@ export default function AuctioneerConsolePage() {
                               e.stopPropagation();
                               setShowPlayersModal(true);
                             }}
-                            className="flex-1 py-1 px-2 rounded-lg bg-royal-cream hover:bg-white text-royal-brown border border-royal-borderGold hover:border-royal-red text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
+                            className="flex-1 py-0.5 px-2 rounded-lg bg-royal-cream hover:bg-white text-royal-brown border border-royal-borderGold hover:border-royal-red text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
                             title="Browse all tournament players directory"
                           >
-                            <User className="w-3 h-3 text-royal-red" />
+                            <User className="w-2.5 h-2.5 text-royal-red" />
                             <span>VIEW PLAYERS</span>
                           </button>
                         </div>
@@ -2240,7 +2264,7 @@ export default function AuctioneerConsolePage() {
               </div>
 
               {/* Bottom Summary Bar */}
-              <div className="mt-3 pt-2.5 border-t border-royal-borderGold/50 flex items-center justify-between text-xs font-bold text-admin-muted">
+              <div className="mt-2 pt-2 border-t border-royal-borderGold/50 flex items-center justify-between text-xs font-bold text-admin-muted">
                 <div className="flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-royal-brown" />
                   <span>Remaining Lots: <strong className="text-royal-brown">{snapshot?.nextLots?.length ?? 7}</strong></span>
@@ -2258,7 +2282,7 @@ export default function AuctioneerConsolePage() {
         {/* LIVE TEAM PURSE & SPARE MONITOR                          */}
         {/* ======================================================== */}
         {activeTab === 'LIVE' && snapshot?.teams && snapshot.teams.length > 0 && (
-          <div className="mt-3.5">
+          <div className="mt-2.5">
             <TeamPurseMonitor
               teams={snapshot.teams}
               currentBidderTeamId={snapshot.currentLot?.highestBidderTeamId}
@@ -2278,7 +2302,7 @@ export default function AuctioneerConsolePage() {
         {/* SHARED LIVE TOURNAMENT CHAT DRAWER + REACTIONS           */}
         {/* ======================================================== */}
         {snapshot?.tournamentId && (
-          <section className="mt-3.5 space-y-2.5">
+          <section className="mt-2.5 space-y-2">
             <ReactionLeaderboardBar tournamentId={snapshot.tournamentId} />
             <SharedLiveChat
               tournamentId={snapshot.tournamentId}
@@ -2295,7 +2319,7 @@ export default function AuctioneerConsolePage() {
         {/* ======================================================== */}
         {/* 4. DEDICATED SPONSORS SECTION — BELOW DASHBOARD         */}
         {/* ======================================================== */}
-        <section className="mt-5 mb-2 flex flex-col items-center">
+        <section className="mt-3.5 mb-2 flex flex-col items-center">
           <div className="flex items-center justify-center gap-3 mb-2">
             <span className="text-royal-antique font-black tracking-widest text-sm">◆</span>
             <h3 className="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-royal-cream">
@@ -2650,11 +2674,7 @@ export default function AuctioneerConsolePage() {
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3.5 min-w-0">
                         {p.photoUrl ? (
-                          <img
-                            src={p.photoUrl}
-                            alt={p.fullName}
-                            className="w-14 h-14 rounded-2xl object-cover border-2 border-[#B77B28] shadow-xs shrink-0"
-                          />
+                          <ResponsivePlayerImage imageId={p.id} src={p.photoUrl} alt={p.fullName} fallbackText={p.fullName} className="h-14 w-14 shrink-0 rounded-2xl border-2 border-[#B77B28] shadow-xs" />
                         ) : (
                           <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#650F13] to-[#8D1619] text-[#F0C56C] font-black text-xl flex items-center justify-center shrink-0 border-2 border-[#B77B28]">
                             {p.fullName?.charAt(0) || 'P'}
@@ -3712,11 +3732,7 @@ export default function AuctioneerConsolePage() {
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         {p.photoUrl ? (
-                          <img
-                            src={p.photoUrl}
-                            alt={p.fullName}
-                            className="w-12 h-12 rounded-xl object-cover border border-[#B77B28] shadow-xs shrink-0"
-                          />
+                          <ResponsivePlayerImage imageId={p.id} src={p.photoUrl} alt={p.fullName} fallbackText={p.fullName} className="h-12 w-12 shrink-0 rounded-xl border border-[#B77B28] shadow-xs" />
                         ) : (
                           <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3B090D] to-[#650F13] text-[#F0C56C] font-black text-lg flex items-center justify-center shrink-0 border border-[#B77B28]/50">
                             {p.fullName?.charAt(0) || 'P'}
@@ -3927,11 +3943,7 @@ export default function AuctioneerConsolePage() {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           {p.photoUrl ? (
-                            <img
-                              src={p.photoUrl}
-                              alt={p.fullName}
-                              className="w-12 h-12 rounded-xl object-cover border border-[#B77B28] shadow-xs shrink-0"
-                            />
+                            <ResponsivePlayerImage imageId={p.id} src={p.photoUrl} alt={p.fullName} fallbackText={p.fullName} className="h-12 w-12 shrink-0 rounded-xl border border-[#B77B28] shadow-xs" />
                           ) : (
                             <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3B090D] to-[#650F13] text-[#F0C56C] font-black text-lg flex items-center justify-center shrink-0 border border-[#B77B28]/50">
                               {p.fullName?.charAt(0) || 'P'}
@@ -4032,11 +4044,7 @@ export default function AuctioneerConsolePage() {
               <div className="flex items-center justify-between pb-2.5 border-b border-[#B77B28]/30">
                 <div className="flex items-center gap-3">
                   {player?.photoUrl ? (
-                    <img
-                      src={player.photoUrl}
-                      alt={player.fullName}
-                      className="w-12 h-12 rounded-xl object-cover border border-[#B77B28]"
-                    />
+                    <ResponsivePlayerImage imageId={player.id} src={player.photoUrl} alt={player.fullName} fallbackText={player.fullName} className="h-12 w-12 shrink-0 rounded-xl border border-[#B77B28]" />
                   ) : (
                     <div className="w-12 h-12 rounded-xl bg-[#2A0609] text-[#F0C56C] font-black text-lg flex items-center justify-center border border-[#B77B28]/50">
                       {player?.fullName.charAt(0)}
@@ -4135,89 +4143,15 @@ export default function AuctioneerConsolePage() {
       </Modal>
 
       {/* ======================================================== */}
-      {/* 9. CELEBRATORY BROADCAST SOLD OVERLAY                    */}
+      {/* 9. UNIFIED BROADCAST SOLD / UNSOLD OVERLAY               */}
       {/* ======================================================== */}
-      <Modal
-        isOpen={showSoldModal}
-        onClose={() => setShowSoldModal(false)}
-        maxWidth="md"
-        showCloseButton={true}
-        theme="dark"
-      >
-        {lastSoldData && (
-          <div className="text-center p-2 relative overflow-hidden">
-            {/* Signature Official AuctionOS Gavel Emblem */}
-            <div className="w-28 h-28 mx-auto flex items-center justify-center mb-2 relative">
-              <img
-                src="/images/auctionos-sold-emblem.png"
-                alt="AuctionOS Official Sold Gavel"
-                className="w-28 h-28 object-contain drop-shadow-[0_0_24px_rgba(240,197,108,0.65)] animate-scale-up"
-              />
-            </div>
-
-            <div className="inline-block px-4 py-1 rounded-full bg-gradient-to-r from-[#C92328] to-[#8D1619] text-[#FFF7E6] text-[11px] font-black uppercase tracking-[0.25em] shadow-lg border border-[#F0C56C]/60 mb-2">
-              PLAYER OFFICIALLY SOLD
-            </div>
-
-            <h3 className="text-2xl sm:text-3xl font-black text-[#FFF7E6] tracking-tight drop-shadow-md font-display uppercase">
-              {lastSoldData.playerName}
-            </h3>
-
-            <div className="my-4 p-4 bg-[#560D12]/90 rounded-2xl border-2 border-[#B77B28] shadow-xl flex items-center justify-between">
-              <div className="text-left flex items-center gap-3">
-                <TeamShield
-                  abbreviation={lastSoldData.teamAbbr}
-                  name={lastSoldData.teamName}
-                  color={lastSoldData.teamColor}
-                  logoUrl={lastSoldData.teamLogo}
-                  size="md"
-                  className="shrink-0"
-                />
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-[#E8C58E] block tracking-wider">
-                    ACQUIRED BY
-                  </span>
-                  <span className="text-sm sm:text-base font-black text-[#FFF7E6]">{lastSoldData.teamName}</span>
-                </div>
-              </div>
-
-              <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-[#E8C58E] block tracking-wider">
-                  FINAL PRICE
-                </span>
-                <span className="text-xl sm:text-2xl font-black text-[#F0C56C] tabular-nums">
-                  ₹{Number(lastSoldData.price).toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-[#E8C58E] mb-4">
-              Automated notifications queued for tournament ledger and franchise records.
-            </p>
-
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="md"
-                className="flex-1 bg-[#2A0609] text-[#FFF7E6] border-[#B77B28]/50 hover:bg-[#560D12]"
-                onClick={() => setShowSoldModal(false)}
-              >
-                Close
-              </Button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSoldModal(false);
-                  handleNextPlayer();
-                }}
-                className="flex-1 py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-[#FFF7E6] bg-gradient-to-b from-[#075C4C] to-[#073D35] border border-[#F0C56C]/60 hover:brightness-110 shadow-lg active:scale-[0.98] transition-all cursor-pointer"
-              >
-                Next Player [N] &gt;&gt;
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <SoldCelebrationOverlay
+        sale={resultAnnouncement}
+        variant="broadcast"
+        showAdminActions={true}
+        onNextPlayer={handleNextPlayer}
+        onDismiss={dismissResultAnnouncement}
+      />
 
       {/* Undo Action Confirmation Modal */}
       <Modal

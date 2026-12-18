@@ -1,20 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Trophy, Sparkles, X, CheckCircle2, Info } from 'lucide-react';
+import { Trophy, Sparkles, X, CheckCircle2, PauseCircle } from 'lucide-react';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { TeamShield } from './TeamShield';
-import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 
 export interface SoldCelebrationData {
+  outcome?: 'SOLD' | 'UNSOLD';
+  eventId?: string;
   purchaseId: string;
   lotId: string;
   playerId?: string;
   lotNumber?: number | null;
   playerName: string;
   playerRole?: string | null;
+  playerCategory?: string | null;
   playerPhotoUrl?: string | null;
   finalPrice: number;
+  basePrice?: number;
   winningTeamId: string;
   winningTeamName: string;
   winningTeamAbbr: string;
@@ -26,6 +30,8 @@ export interface SoldCelebrationData {
 interface SoldCelebrationOverlayProps {
   sale: SoldCelebrationData | null;
   variant?: 'broadcast' | 'owner-win' | 'owner-info';
+  showAdminActions?: boolean;
+  onNextPlayer?: () => void;
   onDismiss?: () => void;
 }
 
@@ -67,121 +73,78 @@ const GOLD_PARTICLES = [
 function SoldCelebrationContent({
   sale,
   variant = 'broadcast',
+  showAdminActions = false,
+  onNextPlayer,
   onDismiss
 }: SoldCelebrationOverlayProps) {
   const prefersReducedMotion = useReducedMotion();
   const [emblemError, setEmblemError] = useState(false);
 
+  useEffect(() => {
+    if (!sale || !onDismiss) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onDismiss();
+      } else if (showAdminActions && onNextPlayer && (e.key === 'n' || e.key === 'N')) {
+        e.preventDefault();
+        onDismiss();
+        onNextPlayer();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [sale, onDismiss, onNextPlayer, showAdminActions]);
+
   if (!sale) return null;
 
-  // Compact informative notice for non-winning franchise owners
-  if (variant === 'owner-info') {
-    return (
-      <motion.div
-        key={`owner-info-${sale.purchaseId}`}
-        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -18, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -14, scale: 0.97 }}
-        transition={{ duration: prefersReducedMotion ? 0.15 : 0.35, ease: 'easeOut' }}
-        role="status"
-        aria-live="polite"
-        className="fixed top-20 right-4 left-4 sm:left-auto sm:w-[410px] z-50 pointer-events-auto"
-      >
-        <div className="relative overflow-hidden rounded-2xl bg-[#3B090D]/95 backdrop-blur-xl border border-[#D99A27]/60 shadow-[0_18px_45px_rgba(0,0,0,0.75)] p-3.5">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 shrink-0 flex items-center justify-center relative">
-              {!emblemError ? (
-                <img
-                  src="/images/auctionos-sold-emblem.png"
-                  alt="AuctionOS Official Sold Gavel"
-                  onError={() => setEmblemError(true)}
-                  className="w-12 h-12 object-contain drop-shadow-[0_0_14px_rgba(240,197,108,0.55)]"
-                />
-              ) : (
-                <Trophy className="w-7 h-7 text-[#F0C56C]" />
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-[#F0C56C]">
-                <Info className="w-3 h-3 shrink-0" />
-                <span>Lot Sold Update</span>
-                {sale.lotNumber ? <span className="text-[#E8C58E]">· #{sale.lotNumber}</span> : null}
-              </div>
-              <p className="text-sm font-black text-[#FFF7E6] truncate mt-0.5">{sale.playerName}</p>
-              <div className="flex items-center gap-2 mt-1">
-                <TeamShield
-                  abbreviation={sale.winningTeamAbbr}
-                  name={sale.winningTeamName}
-                  teamId={sale.winningTeamId}
-                  color={sale.winningTeamColor}
-                  logoUrl={sale.winningTeamLogoUrl}
-                  size="sm"
-                />
-                <span className="text-xs font-bold text-[#F4D79D] truncate">
-                  {sale.winningTeamName}
-                </span>
-                <span className="ml-auto text-sm font-black text-emerald-300 tabular-nums shrink-0">
-                  ₹{Number(sale.finalPrice).toLocaleString()}
-                </span>
-              </div>
-            </div>
-
-            {onDismiss && (
-              <button
-                type="button"
-                onClick={onDismiss}
-                aria-label="Dismiss sold update"
-                className="p-1.5 rounded-lg text-[#E8C58E] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
-
-  const isOwnerWin = variant === 'owner-win';
-  const teamAccent = sale.winningTeamColor || '#D99A27';
+  const isUnsold = sale.outcome === 'UNSOLD';
+  const isOwnerWin = !isUnsold && variant === 'owner-win';
+  const resolvedTeamLogo = resolveFranchiseLogoUrl(sale.winningTeamLogoUrl, sale.winningTeamId);
+  const priceDisplay = isUnsold ? Number(sale.basePrice ?? sale.finalPrice ?? 0) : Number(sale.finalPrice ?? 0);
 
   return (
     <motion.div
-      key={`celebration-${sale.purchaseId}`}
+      key={`auction-result-${sale.outcome || 'SOLD'}-${sale.eventId || sale.purchaseId}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: prefersReducedMotion ? 0.15 : 0.35 }}
+      transition={{ duration: prefersReducedMotion ? 0.12 : 0.28 }}
       role="dialog"
       aria-modal="true"
-      aria-label={`${sale.playerName} sold to ${sale.winningTeamName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#1C0407]/88 backdrop-blur-lg overflow-hidden"
+      aria-label={
+        isUnsold
+          ? `${sale.playerName} marked UNSOLD`
+          : `${sale.playerName} sold to ${sale.winningTeamName}`
+      }
+      data-testid={isUnsold ? 'auction-unsold-overlay' : 'auction-sold-overlay'}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#170305]/85 backdrop-blur-md overflow-y-auto"
     >
-      {/* Stadium Radial Glow Backdrop (no hard rectangular emblem box) */}
+      {/* Radial Broadcast Backdrop */}
       <div
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none fixed inset-0"
         style={{
-          background: isOwnerWin
-            ? 'radial-gradient(circle at 50% 38%, rgba(240, 197, 108, 0.25), rgba(7, 92, 76, 0.22) 34%, rgba(28, 4, 7, 0.94) 72%)'
-            : 'radial-gradient(circle at 50% 38%, rgba(240, 197, 108, 0.28), rgba(181, 30, 34, 0.22) 36%, rgba(28, 4, 7, 0.95) 74%)'
+          background: isUnsold
+            ? 'radial-gradient(circle at 50% 38%, rgba(183, 123, 40, 0.16), rgba(38, 12, 16, 0.92) 48%, rgba(18, 3, 5, 0.96) 80%)'
+            : isOwnerWin
+            ? 'radial-gradient(circle at 50% 38%, rgba(240, 197, 108, 0.24), rgba(7, 92, 76, 0.22) 34%, rgba(24, 4, 6, 0.94) 74%)'
+            : 'radial-gradient(circle at 50% 38%, rgba(240, 197, 108, 0.25), rgba(141, 22, 25, 0.22) 36%, rgba(24, 4, 6, 0.95) 74%)'
         }}
       />
 
-      {/* Restrained Gold Broadcast Particles */}
-      {!prefersReducedMotion && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      {/* Restrained Gold Broadcast Particles (SOLD only) */}
+      {!prefersReducedMotion && !isUnsold && (
+        <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
           {GOLD_PARTICLES.map((p, idx) => (
             <motion.span
               key={idx}
               initial={{ opacity: 0, x: 0, y: 0, scale: 0.4 }}
               animate={{
-                opacity: [0, 0.95, 0],
-                x: p.x * (isOwnerWin ? 0.85 : 1.2),
-                y: p.y * (isOwnerWin ? 0.85 : 1.15),
-                scale: [0.4, 1.15, 0.6]
+                opacity: [0, 0.9, 0],
+                x: p.x * 1.1,
+                y: p.y * 1.05,
+                scale: [0.4, 1.1, 0.6]
               }}
-              transition={{ duration: 1.5, delay: p.delay, ease: 'easeOut' }}
+              transition={{ duration: 1.4, delay: p.delay, ease: 'easeOut' }}
               className="absolute rounded-full bg-gradient-to-br from-[#FFF7E6] via-[#F0C56C] to-[#D99A27] shadow-[0_0_12px_rgba(240,197,108,0.85)]"
               style={{ width: p.size, height: p.size }}
             />
@@ -189,175 +152,241 @@ function SoldCelebrationContent({
         </div>
       )}
 
-      {/* Main Broadcast Stage Card */}
+      {/* Royal Auction Broadcast Result Card (Image 4 visual design) */}
       <motion.div
-        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 26, scale: 0.92 }}
+        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 22, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.95 }}
-        transition={{ duration: prefersReducedMotion ? 0.15 : 0.45, ease: [0.22, 1, 0.36, 1] }}
-        className={`relative w-full ${
-          isOwnerWin ? 'max-w-lg' : 'max-w-2xl'
-        } rounded-3xl border-2 border-[#D99A27]/75 bg-gradient-to-b from-[#650F13]/96 via-[#4D0B10]/98 to-[#2A0609]/98 shadow-[0_28px_80px_rgba(0,0,0,0.85),0_0_55px_rgba(217,154,39,0.28)] p-5 sm:p-8 text-center`}
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+        transition={{ duration: prefersReducedMotion ? 0.12 : 0.38, ease: [0.22, 1, 0.36, 1] }}
+        className={`relative w-full max-w-[460px] rounded-2xl border-2 ${
+          isUnsold
+            ? 'border-[#B77B28]/70 bg-gradient-to-b from-[#450B11] via-[#31070B] to-[#1F0407]'
+            : 'border-[#B77B28]/85 bg-gradient-to-b from-[#5A0E13] via-[#450A0E] to-[#2B0608]'
+        } shadow-[0_28px_80px_rgba(0,0,0,0.88),0_0_48px_rgba(183,123,40,0.22)] p-5 sm:p-6 text-center`}
       >
-        {onDismiss && (
-          <button
-            type="button"
-            onClick={onDismiss}
-            aria-label="Close SOLD celebration"
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/5 hover:bg-white/15 border border-[#F0C56C]/30 text-[#F4D79D] hover:text-white transition-colors cursor-pointer z-20"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+        {/* Top utility row with subtle gold hairline */}
+        <div className="flex items-center justify-end pb-3 mb-3 border-b border-[#B77B28]/35">
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              aria-label={isUnsold ? 'Close UNSOLD announcement' : 'Close SOLD announcement'}
+              className="p-1.5 rounded-full hover:bg-white/10 text-[#E8C58E] hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
 
-        {/* Signature Animated AuctionOS Gavel Emblem (Transparent cutout over radial aura) */}
-        <div className="relative flex flex-col items-center justify-center mb-3 sm:mb-4">
-          <div
-            className={`relative flex items-center justify-center ${
-              isOwnerWin ? 'w-32 h-32 sm:w-40 sm:h-40' : 'w-40 h-40 sm:w-52 sm:h-52'
-            }`}
-          >
-            {/* Pulsing Golden Halo */}
-            {!prefersReducedMotion && (
+        {/* Centered AuctionOS Emblem / Unsold Seal */}
+        <div className="relative flex flex-col items-center justify-center mb-3">
+          <div className="relative flex items-center justify-center w-24 h-24 sm:w-28 sm:h-28 mb-2.5">
+            {!prefersReducedMotion && !isUnsold && (
               <motion.div
-                initial={{ opacity: 0.2, scale: 0.8 }}
-                animate={{ opacity: [0.35, 0.72, 0.42], scale: [0.92, 1.08, 0.98] }}
+                initial={{ opacity: 0.2, scale: 0.85 }}
+                animate={{ opacity: [0.3, 0.65, 0.35], scale: [0.94, 1.06, 0.96] }}
                 transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                className="pointer-events-none absolute inset-2 rounded-full bg-[#F0C56C]/25 blur-2xl"
+                className="pointer-events-none absolute inset-1 rounded-full bg-[#F0C56C]/25 blur-xl"
               />
             )}
 
-            {!emblemError ? (
+            {isUnsold ? (
+              <motion.div
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.78 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: prefersReducedMotion ? 0.1 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 w-24 h-24 rounded-full border-2 border-[#B77B28]/75 bg-gradient-to-b from-[#3A1418] to-[#1D0508] flex flex-col items-center justify-center shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
+              >
+                {!emblemError ? (
+                  <img
+                    src="/images/auctionos-sold-emblem.png"
+                    alt="AuctionOS Official Emblem"
+                    onError={() => setEmblemError(true)}
+                    className="w-16 h-16 object-contain opacity-65 saturate-50 select-none"
+                  />
+                ) : (
+                  <PauseCircle className="w-10 h-10 text-[#F0C56C]" />
+                )}
+              </motion.div>
+            ) : !emblemError ? (
               <motion.img
                 src="/images/auctionos-sold-emblem.png"
-                alt="AuctionOS Official Gavel Emblem"
+                alt="AuctionOS Official Sold Gavel"
                 onError={() => setEmblemError(true)}
                 initial={
                   prefersReducedMotion
                     ? { opacity: 1 }
-                    : { opacity: 0, scale: 0.35, rotate: -14 }
+                    : { opacity: 0, scale: 0.45, rotate: -10 }
                 }
                 animate={
                   prefersReducedMotion
                     ? { opacity: 1 }
-                    : { opacity: 1, scale: [0.35, 1.08, 1], rotate: [-14, 3, 0] }
+                    : { opacity: 1, scale: [0.45, 1.06, 1], rotate: [-10, 2, 0] }
                 }
                 transition={{
-                  duration: prefersReducedMotion ? 0.1 : 0.72,
+                  duration: prefersReducedMotion ? 0.1 : 0.55,
                   ease: [0.22, 1, 0.36, 1]
                 }}
-                className="relative z-10 w-full h-full object-contain select-none drop-shadow-[0_10px_28px_rgba(240,197,108,0.5)]"
+                className="relative z-10 w-full h-full object-contain select-none drop-shadow-[0_10px_24px_rgba(240,197,108,0.5)]"
               />
             ) : (
-              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#B51E22] via-[#D99A27] to-[#F0C56C] flex items-center justify-center shadow-[0_0_32px_rgba(240,197,108,0.5)]">
-                <Trophy className="w-12 h-12 text-white" />
+              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#B51E22] via-[#D99A27] to-[#F0C56C] flex items-center justify-center shadow-[0_0_24px_rgba(240,197,108,0.5)]">
+                <Trophy className="w-10 h-10 text-white" />
               </div>
             )}
           </div>
 
-          {/* Broadcast Stamp Badge */}
+          {/* Official Outcome Pill */}
           <motion.div
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.82 }}
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.88 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: prefersReducedMotion ? 0 : 0.25, duration: 0.35 }}
-            className="mt-1 inline-flex items-center gap-2 px-5 py-1.5 rounded-full border shadow-[0_0_25px_rgba(217,154,39,0.4)] bg-gradient-to-r from-[#C92328] via-[#8D1619] to-[#B77B28] border-[#F0C56C]/70"
+            transition={{ delay: prefersReducedMotion ? 0 : 0.16, duration: 0.28 }}
+            className={`inline-flex items-center gap-1.5 px-4 py-1 rounded-full border text-[11px] font-black uppercase tracking-[0.22em] shadow-md ${
+              isUnsold
+                ? 'bg-[#290B0E] border-[#B77B28]/80 text-[#F4D79D]'
+                : isOwnerWin
+                ? 'bg-gradient-to-r from-[#075C4C] to-[#0A7A65] border-[#F0C56C]/75 text-[#FFF7E6]'
+                : 'bg-gradient-to-r from-[#B81D22] to-[#8D1619] border-[#F0C56C]/65 text-[#FFF7E6]'
+            }`}
           >
-            {isOwnerWin ? (
-              <CheckCircle2 className="w-4 h-4 text-[#FFF7E6]" />
+            {isUnsold ? (
+              <PauseCircle className="w-3.5 h-3.5 text-[#F0C56C]" />
+            ) : isOwnerWin ? (
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#F0C56C]" />
             ) : (
-              <Sparkles className="w-4 h-4 text-[#FFF7E6]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#F0C56C]" />
             )}
-            <span className="text-xs sm:text-sm font-black uppercase tracking-[0.22em] text-[#FFF7E6] whitespace-nowrap">
-              {isOwnerWin ? 'Player Acquired · Won!' : 'Official Hammer · Sold!'}
+            <span>
+              {isUnsold
+                ? 'PLAYER UNSOLD'
+                : isOwnerWin
+                ? 'PLAYER ACQUIRED BY YOUR FRANCHISE'
+                : 'PLAYER OFFICIALLY SOLD'}
             </span>
           </motion.div>
         </div>
 
-        {/* SOLD Hero Title + Lot Number */}
+        {/* Large Player Name */}
         <motion.div
-          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: prefersReducedMotion ? 0 : 0.32, duration: 0.35 }}
+          transition={{ delay: prefersReducedMotion ? 0 : 0.22, duration: 0.3 }}
+          className="space-y-1"
         >
-          <div className="flex items-center justify-center gap-2 text-[11px] font-black uppercase tracking-[0.22em] text-[#F0C56C] mb-1">
-            <span>AuctionOS Official Broadcast</span>
-            {sale.lotNumber ? <span>· Lot #{sale.lotNumber}</span> : null}
-          </div>
-
-          <h2 className="text-4xl sm:text-6xl font-black uppercase tracking-[0.12em] bg-gradient-to-b from-[#FFF7E6] via-[#F0C56C] to-[#D99A27] bg-clip-text text-transparent drop-shadow-[0_4px_18px_rgba(240,197,108,0.35)] font-display">
-            SOLD
+          <h2 className="text-2xl sm:text-3xl font-black text-[#FFF7E6] tracking-tight leading-tight uppercase font-display">
+            {sale.playerName}
           </h2>
+          {(sale.playerRole || sale.lotNumber || sale.playerCategory) && (
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#E8C58E]/85">
+              {[
+                sale.lotNumber ? `Lot #${sale.lotNumber}` : null,
+                sale.playerCategory || null,
+                sale.playerRole ? String(sale.playerRole).replace(/_/g, ' ') : null
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
         </motion.div>
 
-        {/* Player + Winning Franchise Card */}
+        {/* Details Box (Matches Image 4 layout cleanly for both SOLD and UNSOLD) */}
         <motion.div
-          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: prefersReducedMotion ? 0 : 0.42, duration: 0.4 }}
-          className="mt-4 sm:mt-5 rounded-2xl bg-[#2A0609]/90 border border-[#B77B28]/55 p-4 sm:p-5 shadow-inner"
+          transition={{ delay: prefersReducedMotion ? 0 : 0.28, duration: 0.32 }}
+          className={`mt-4 p-4 rounded-2xl border-2 flex items-center justify-between gap-3 ${
+            isUnsold
+              ? 'bg-[#260609]/90 border-[#B77B28]/55'
+              : 'bg-[#4E0B10]/90 border-[#B77B28]/80 shadow-inner'
+          }`}
         >
-          {/* Player Profile Row */}
-          <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-[#B77B28]/30">
-            <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 border-[#D99A27]/80 bg-[#560D12] shrink-0 shadow-[0_0_24px_rgba(240,197,108,0.22)] flex items-center justify-center">
-              <ResponsivePlayerImage
-                imageId={sale.playerId}
-                src={sale.playerPhotoUrl}
-                alt={sale.playerName}
-                fallbackText={sale.playerName}
-                className="w-full h-full"
-                objectFit="cover"
-                objectPosition="top"
-              />
-            </div>
-
-            <div className="text-center sm:text-left min-w-0 flex-1">
-              {sale.playerRole && (
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#075C4C] border border-[#F0C56C]/45 text-[#FFF7E6] text-[10px] font-black uppercase tracking-widest mb-1">
-                  {sale.playerRole.replace(/_/g, ' ')}
+          {isUnsold ? (
+            <>
+              <div className="text-left min-w-0">
+                <span className="text-[10px] uppercase font-black text-[#E8C58E] block tracking-wider">
+                  Auction Outcome
                 </span>
-              )}
-              <h3 className="text-xl sm:text-3xl font-black text-[#FFF7E6] tracking-tight leading-tight line-clamp-2 font-display uppercase">
-                {sale.playerName}
-              </h3>
-            </div>
-          </div>
-
-          {/* Winning Team & Final Hammer Price Row */}
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="p-1.5 rounded-2xl border border-[#F0C56C]/25 bg-white/5 shrink-0"
-                style={{ boxShadow: `0 0 22px ${teamAccent}33` }}
-              >
+                <span className="text-sm sm:text-base font-black text-[#FFF7E6] block mt-0.5">
+                  No Winning Bid
+                </span>
+                <span className="text-[11px] text-[#E8C58E]/85 block">
+                  Moved to Unsold Pool
+                </span>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="text-[10px] uppercase font-black text-[#E8C58E] block tracking-wider">
+                  Base Price
+                </span>
+                <span className="text-xl sm:text-2xl font-black text-[#F0C56C] tabular-nums">
+                  ₹{priceDisplay.toLocaleString()}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-left flex items-center gap-3 min-w-0">
                 <TeamShield
+                  teamId={sale.winningTeamId}
                   abbreviation={sale.winningTeamAbbr}
                   name={sale.winningTeamName}
-                  teamId={sale.winningTeamId}
                   color={sale.winningTeamColor}
-                  logoUrl={sale.winningTeamLogoUrl}
-                  size="lg"
+                  logoUrl={resolvedTeamLogo}
+                  size="md"
+                  className="shrink-0"
                 />
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase font-black text-[#E8C58E] block tracking-wider">
+                    ACQUIRED BY
+                  </span>
+                  <span className="text-sm sm:text-base font-black text-[#FFF7E6] block truncate">
+                    {sale.winningTeamName}
+                  </span>
+                </div>
               </div>
-              <div className="text-left min-w-0">
-                <span className="block text-[10px] font-black uppercase tracking-widest text-[#E8C58E]">
-                  {isOwnerWin ? 'Joined Your Franchise' : 'Acquired By'}
-                </span>
-                <span className="block text-lg sm:text-xl font-black text-[#FFF7E6] truncate">
-                  {sale.winningTeamName}
-                </span>
-              </div>
-            </div>
 
-            <div className="text-center sm:text-right shrink-0">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-[#F0C56C]">
-                Final Hammer Price
-              </span>
-              <span className="block text-3xl sm:text-4xl font-black text-emerald-300 tabular-nums drop-shadow-[0_0_16px_rgba(52,211,153,0.45)]">
-                ₹{Number(sale.finalPrice).toLocaleString()}
-              </span>
-            </div>
-          </div>
+              <div className="text-right shrink-0">
+                <span className="text-[10px] uppercase font-black text-[#E8C58E] block tracking-wider">
+                  FINAL PRICE
+                </span>
+                <span className="text-2xl sm:text-3xl font-black text-[#F0C56C] tabular-nums">
+                  ₹{priceDisplay.toLocaleString()}
+                </span>
+              </div>
+            </>
+          )}
         </motion.div>
+
+        {/* Footnote */}
+        <p className="mt-4 text-[11px] text-[#E8C58E]/90 leading-relaxed">
+          {isUnsold
+            ? 'Player status updated to UNSOLD and remains eligible if an unsold round is launched.'
+            : 'Automated notifications queued for tournament ledger and franchise records.'}
+        </p>
+
+        {/* Role-aware Footer Actions */}
+        <div className="mt-4 flex items-center gap-3">
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-[#2A0609] hover:bg-[#3A090D] text-[#FFF7E6] border border-[#B77B28]/55 font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          )}
+          {showAdminActions && onNextPlayer && (
+            <button
+              type="button"
+              onClick={() => {
+                onDismiss?.();
+                onNextPlayer();
+              }}
+              className="flex-1 py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider text-[#FFF7E6] bg-gradient-to-b from-[#075C4C] to-[#073D35] border border-[#F0C56C]/65 hover:brightness-110 shadow-lg active:scale-[0.98] transition-all cursor-pointer"
+            >
+              NEXT PLAYER [N] &gt;&gt;
+            </button>
+          )}
+        </div>
       </motion.div>
     </motion.div>
   );

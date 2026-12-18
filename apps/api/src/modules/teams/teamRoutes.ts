@@ -11,6 +11,7 @@ router.get('/tournament/:tournamentId/public', TeamController.publicListByTourna
 router.get('/tournament/:tournamentId', authenticate, TeamController.listByTournament);
 router.post('/', authenticate, TeamController.create);
 router.get('/:id', authenticate, TeamController.getById);
+router.patch('/:id', authenticate, TeamController.update);
 router.post('/:id/invite', authenticate, TeamController.inviteOwner);
 
 export default router;

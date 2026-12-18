@@ -140,7 +140,7 @@ export function validatePlayerBasePrice(
  * across Men, Women, and Legends (excludes franchises with PENDING logos).
  */
 export const OFFICIAL_FRANCHISE_LOGO_ASSETS: Readonly<Record<string, string>> = {
-  // MEN (9 uploaded; Pending excluded)
+  // MEN (all 10 uploaded)
   '317e468b-8275-4de9-878c-17e79c8b22e0': '/images/franchises/317e468b-8275-4de9-878c-17e79c8b22e0.jpeg', // GCC Legends
   '448fd573-a055-417b-97ba-50436de53dc2': '/images/franchises/448fd573-a055-417b-97ba-50436de53dc2.jpeg', // Solar Strikers
   '6f83a44b-f6c2-4d1a-ae8f-6fb60d452808': '/images/franchises/6f83a44b-f6c2-4d1a-ae8f-6fb60d452808.jpeg', // Shivam Royals
@@ -150,6 +150,7 @@ export const OFFICIAL_FRANCHISE_LOGO_ASSETS: Readonly<Record<string, string>> = 
   '7ac315bc-d0e2-40df-9a70-bfacb473075b': '/images/franchises/7ac315bc-d0e2-40df-9a70-bfacb473075b.jpeg', // Goregaon Titans
   '3eef50a2-43dc-464f-949c-22f1699df9a0': '/images/franchises/3eef50a2-43dc-464f-949c-22f1699df9a0.jpeg', // Goregaon Warriors
   '5fb6f810-72d3-4a77-a282-b4e43184d990': '/images/franchises/5fb6f810-72d3-4a77-a282-b4e43184d990.jpeg', // Mangal Jeevan Warriors
+  '60a6703a-0653-4ec2-8992-05570ace7ebe': '/images/franchises/60a6703a-0653-4ec2-8992-05570ace7ebe.webp', // Tech Ninjas
   // WOMEN (6 uploaded)
   '60bd5f67-90cf-48df-bf01-c26d45dcf16f': '/images/franchises/60bd5f67-90cf-48df-bf01-c26d45dcf16f.jpeg', // Sapphire Superqueens
   'ab65868c-ba06-4d58-84db-6bb1754566b3': '/images/franchises/ab65868c-ba06-4d58-84db-6bb1754566b3.jpeg', // Pushti Vardhanam

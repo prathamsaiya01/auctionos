@@ -255,8 +255,14 @@ export class AuctionController {
       if (!(await ensureHostTournamentAccess(req, res, id))) return;
       const { lotId } = req.body;
 
-      await AuctionService.markUnsold(id, lotId);
-      res.json({ success: true, message: 'Player marked UNSOLD.' });
+      const result = await AuctionService.markUnsold(id, lotId);
+      res.json({
+        success: true,
+        message: 'Player marked UNSOLD.',
+        data: {
+          unsoldEvent: (result as any)?.unsoldEvent || null
+        }
+      });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message });
     }

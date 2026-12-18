@@ -2,10 +2,12 @@ import { Response, NextFunction } from 'express';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest } from '../../middleware/auth';
 import {
+  normalizeCategoryKey,
   requireHostTournamentAccess,
-  resolvePublicOrMemberTournament
+  resolvePublicOrMemberTournament,
+  resolveTournamentCategoryScope
 } from '../../middleware/tournamentAccess';
-import { createTeamSchema, inviteTeamOwnerSchema } from '@auctionos/shared';
+import { createTeamSchema, inviteTeamOwnerSchema, updateTeamSchema } from '@auctionos/shared';
 import crypto from 'crypto';
 import {
   computeTeamPurseSummary,
@@ -16,28 +18,21 @@ export class TeamController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const includeSeries = req.query.includeSeries === 'true';
       const access = await requireHostTournamentAccess(req, res, tournamentId);
       if (!access) return;
 
-      const [tournamentMeta, teams] = await Promise.all([
-        prisma.tournament.findUnique({
-          where: { id: tournamentId },
-          select: {
-            settings: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true, basePriceRulesJson: true } },
-            auctions: {
-              orderBy: { createdAt: 'asc' },
-              take: 1,
-              select: {
-                status: true,
-                isPaused: true,
-                rules: { select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true } }
-              }
-            }
-          }
-        }),
+      const scope = await resolveTournamentCategoryScope(tournamentId, includeSeries);
+      if (!scope) {
+        res.status(404).json({ success: false, message: 'Tournament not found.' });
+        return;
+      }
+
+      const [teams, minBaseByTournamentPairs] = await Promise.all([
         prisma.team.findMany({
-          where: { tournamentId },
+          where: { tournamentId: { in: scope.scopeTournamentIds } },
           include: {
+            tournament: { select: { id: true, name: true, categoryLabel: true, season: true } },
             memberships: {
               include: { user: { select: { id: true, fullName: true, email: true, phone: true } } }
             },
@@ -48,57 +43,79 @@ export class TeamController {
             _count: { select: { purchases: { where: { isReversed: false } }, bids: true } }
           },
           orderBy: { name: 'asc' }
-        })
+        }),
+        Promise.all(
+          scope.scopeTournaments.map(async (scopedT) => {
+            const primaryAuction = scopedT.auctions?.[0];
+            const minBase = await resolveTournamentMinBasePrice(prisma, {
+              tournamentId: scopedT.id,
+              auctionRuleMinBasePrice: primaryAuction?.rules?.minBasePrice,
+              tournamentMinBasePrice: scopedT.settings?.minBasePrice,
+              basePriceRulesJson: scopedT.settings?.basePriceRulesJson
+            });
+            return [scopedT.id, minBase] as const;
+          })
+        )
       ]);
 
-      const primaryAuction = tournamentMeta?.auctions?.[0];
-      const minBasePrice = await resolveTournamentMinBasePrice(prisma, {
-        tournamentId,
-        auctionRuleMinBasePrice: primaryAuction?.rules?.minBasePrice,
-        tournamentMinBasePrice: tournamentMeta?.settings?.minBasePrice,
-        basePriceRulesJson: tournamentMeta?.settings?.basePriceRulesJson
-      });
+      const scopedMetaById = new Map(scope.scopeTournaments.map((t) => [t.id, t]));
+      const minBaseByTournament = new Map(minBaseByTournamentPairs);
+      const categoryOrderByTournamentId = new Map(
+        scope.scopeTournaments.map((t, idx) => [t.id, idx])
+      );
 
-      const formatted = teams.map((t) => {
-        const purse = computeTeamPurseSummary({
-          team: t,
-          auctionStatus: primaryAuction?.status,
-          isPaused: primaryAuction?.isPaused,
-          auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
-          auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
-          tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
-          tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit,
-          minBasePrice
+      const formatted = teams
+        .map((t) => {
+          const scopedMeta = scopedMetaById.get(t.tournamentId);
+          const primaryAuction = scopedMeta?.auctions?.[0];
+          const minBasePrice = minBaseByTournament.get(t.tournamentId) ?? 2000;
+          const purse = computeTeamPurseSummary({
+            team: t,
+            auctionStatus: primaryAuction?.status,
+            isPaused: primaryAuction?.isPaused,
+            auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+            auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+            tournamentMinSquadLimit: scopedMeta?.settings?.minSquadLimit,
+            tournamentMaxSquadLimit: scopedMeta?.settings?.maxSquadLimit,
+            minBasePrice
+          });
+          const categoryKey = normalizeCategoryKey(t.tournament?.categoryLabel, t.tournament?.name);
+          return {
+            ...t,
+            categoryKey,
+            categoryLabel: t.tournament?.categoryLabel || categoryKey,
+            logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
+            initialPurse: purse.totalKitty,
+            remainingPurse: purse.availableBalance,
+            spentPurse: purse.amountSpent,
+            totalKitty: purse.totalKitty,
+            amountSpent: purse.amountSpent,
+            onHold: purse.onHold,
+            maximumBid: purse.maximumBid,
+            availableBalance: purse.availableBalance,
+            remainingSlots: purse.remainingSlots,
+            maxSquadLimit: purse.maxSquadSize,
+            minSquadLimit: purse.minSquadSize,
+            minBasePrice: purse.minBasePrice,
+            utilizationPercent: purse.utilizationPercent,
+            isSquadFull: purse.isSquadFull,
+            purchases: t.purchases.map((p) => ({
+              ...p,
+              purchasePrice: Number(p.purchasePrice),
+              player: {
+                ...p.player,
+                basePrice: Number(p.player.basePrice)
+              }
+            }))
+          };
+        })
+        .sort((a, b) => {
+          const orderA = categoryOrderByTournamentId.get(a.tournamentId) ?? 99;
+          const orderB = categoryOrderByTournamentId.get(b.tournamentId) ?? 99;
+          return orderA !== orderB ? orderA - orderB : a.name.localeCompare(b.name);
         });
-        return {
-          ...t,
-          logoStatus: t.logoUrl ? (t.logoStatus || 'UPLOADED') : 'PENDING',
-          initialPurse: purse.totalKitty,
-          remainingPurse: purse.availableBalance,
-          spentPurse: purse.amountSpent,
-          totalKitty: purse.totalKitty,
-          amountSpent: purse.amountSpent,
-          onHold: purse.onHold,
-          maximumBid: purse.maximumBid,
-          availableBalance: purse.availableBalance,
-          remainingSlots: purse.remainingSlots,
-          maxSquadLimit: purse.maxSquadSize,
-          minSquadLimit: purse.minSquadSize,
-          minBasePrice: purse.minBasePrice,
-          utilizationPercent: purse.utilizationPercent,
-          isSquadFull: purse.isSquadFull,
-          purchases: t.purchases.map((p) => ({
-            ...p,
-            purchasePrice: Number(p.purchasePrice),
-            player: {
-              ...p.player,
-              basePrice: Number(p.player.basePrice)
-            }
-          }))
-        };
-      });
 
-      res.json({ success: true, data: formatted });
+      res.json({ success: true, data: formatted, categories: scope.categories });
     } catch (err) {
       next(err);
     }
@@ -141,6 +158,7 @@ export class TeamController {
             logoStatus: true,
             bannerUrl: true,
             color: true,
+            tournament: { select: { id: true, name: true, categoryLabel: true, season: true } },
             initialPurse: true,
             remainingPurse: true,
             minSquadSize: true,
@@ -325,7 +343,9 @@ export class TeamController {
           tournamentId: data.tournamentId,
           name: data.name,
           abbreviation: data.abbreviation.toUpperCase(),
+          ownerName: data.ownerName?.trim() || null,
           logoUrl: data.logoUrl || null,
+          logoStatus: data.logoUrl ? 'UPLOADED' : 'PENDING',
           bannerUrl: data.bannerUrl || null,
           description: data.description || null,
           color: data.color,
@@ -354,6 +374,84 @@ export class TeamController {
           remainingPurse: Number(team.remainingPurse),
           minSquadLimit: effectiveMinSquad,
           maxSquadLimit: effectiveMaxSquad
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async update(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id } = req.params;
+      const data = updateTeamSchema.parse(req.body);
+
+      const existing = await prisma.team.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Franchise not found' });
+        return;
+      }
+
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManageTeams');
+      if (!access) return;
+
+      if (data.name) {
+        const siblings = await prisma.team.findMany({
+          where: { tournamentId: existing.tournamentId, id: { not: existing.id } },
+          select: { id: true, name: true }
+        });
+        const conflict = siblings.find(
+          (s) => s.name.trim().toLowerCase() === data.name!.trim().toLowerCase()
+        );
+        if (conflict) {
+          res.status(409).json({
+            success: false,
+            message: `Another franchise named "${conflict.name}" already exists in this tournament.`
+          });
+          return;
+        }
+      }
+
+      const nextLogoUrl = data.logoUrl !== undefined ? data.logoUrl || null : existing.logoUrl;
+      const nextLogoStatus = nextLogoUrl ? 'UPLOADED' : 'PENDING';
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const tm = await tx.team.update({
+          where: { id: existing.id },
+          data: {
+            ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+            ...(data.abbreviation !== undefined
+              ? { abbreviation: data.abbreviation.trim().toUpperCase() }
+              : {}),
+            ...(data.ownerName !== undefined ? { ownerName: data.ownerName?.trim() || null } : {}),
+            ...(data.color !== undefined ? { color: data.color } : {}),
+            ...(data.logoUrl !== undefined ? { logoUrl: nextLogoUrl } : {}),
+            logoStatus: nextLogoStatus,
+            ...(data.bannerUrl !== undefined ? { bannerUrl: data.bannerUrl || null } : {}),
+            ...(data.description !== undefined ? { description: data.description || null } : {})
+          },
+          include: {
+            tournament: { select: { id: true, name: true, categoryLabel: true, season: true } }
+          }
+        });
+
+        if (data.name !== undefined) {
+          await tx.marqueeDirectAllocation.updateMany({
+            where: { teamId: existing.id },
+            data: { targetTeamName: tm.name }
+          });
+        }
+
+        return tm;
+      });
+
+      res.json({
+        success: true,
+        message: 'Franchise updated successfully',
+        data: {
+          ...updated,
+          initialPurse: Number(updated.initialPurse),
+          remainingPurse: Number(updated.remainingPurse)
         }
       });
     } catch (err) {

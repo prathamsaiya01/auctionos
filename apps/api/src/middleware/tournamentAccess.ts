@@ -350,3 +350,183 @@ export async function resolvePublicOrMemberTournament(
     return { ok: false, status: 403, message: 'Tournament is private.' };
   }
 }
+
+export interface ScopedCategorySummary {
+  tournamentId: string;
+  tournamentName: string;
+  categoryKey: string;
+  categoryLabel: string;
+  season?: string | null;
+  status: string;
+  auctionId: string | null;
+  auctionStatus: string | null;
+}
+
+export interface TournamentCategoryScope {
+  primaryTournament: {
+    id: string;
+    name: string;
+    season: string | null;
+    status: string;
+    isEventSeries: boolean;
+    categoryLabel: string | null;
+    parentTournamentId: string | null;
+  };
+  categories: ScopedCategorySummary[];
+  scopeTournaments: Array<{
+    id: string;
+    name: string;
+    season: string | null;
+    status: string;
+    categoryKey: string;
+    categoryLabel: string;
+    settings: {
+      minSquadLimit: number | null;
+      maxSquadLimit: number | null;
+      minBasePrice: bigint | null;
+      basePriceRulesJson: any;
+    } | null;
+    auctions: Array<{
+      id: string;
+      status: string;
+      isPaused: boolean;
+      rules: {
+        minSquadLimit: number | null;
+        maxSquadLimit: number | null;
+        minBasePrice: bigint | null;
+      } | null;
+    }>;
+  }>;
+  scopeTournamentIds: string[];
+}
+
+export function normalizeCategoryKey(categoryLabel?: string | null, name?: string | null): string {
+  const source = `${categoryLabel || ''} ${name || ''}`.toUpperCase();
+  if (source.includes('WOMEN') || source.includes("WOMEN'S")) return 'WOMEN';
+  if (source.includes('LEGEND')) return 'LEGENDS';
+  if (source.includes('MEN') || source.includes("MEN'S")) return 'MEN';
+  const cleaned = (categoryLabel || '').trim().toUpperCase();
+  return cleaned || 'GENERAL';
+}
+
+function categorySortOrder(key: string): number {
+  if (key === 'MEN') return 1;
+  if (key === 'WOMEN') return 2;
+  if (key === 'LEGENDS') return 3;
+  return 9;
+}
+
+/**
+ * Resolves a tournament and optionally all sibling category tournaments within its Event Series
+ * (ordered MEN -> WOMEN -> LEGENDS) for multi-category Host administration.
+ */
+export async function resolveTournamentCategoryScope(
+  tournamentId: string,
+  includeAllCategories: boolean
+): Promise<TournamentCategoryScope | null> {
+  const baseSelect = {
+    id: true,
+    name: true,
+    season: true,
+    status: true,
+    isEventSeries: true,
+    categoryLabel: true,
+    parentTournamentId: true,
+    settings: {
+      select: {
+        minSquadLimit: true,
+        maxSquadLimit: true,
+        minBasePrice: true,
+        basePriceRulesJson: true
+      }
+    },
+    auctions: {
+      orderBy: { createdAt: 'asc' as const },
+      take: 1,
+      select: {
+        id: true,
+        status: true,
+        isPaused: true,
+        rules: {
+          select: { minSquadLimit: true, maxSquadLimit: true, minBasePrice: true }
+        }
+      }
+    }
+  };
+
+  const tournament = await prisma.tournament.findUnique({
+    where: { id: tournamentId },
+    select: {
+      ...baseSelect,
+      parentTournament: {
+        select: {
+          id: true,
+          childAuctions: {
+            select: baseSelect,
+            orderBy: { createdAt: 'asc' }
+          }
+        }
+      },
+      childAuctions: {
+        select: baseSelect,
+        orderBy: { createdAt: 'asc' }
+      }
+    }
+  });
+
+  if (!tournament) return null;
+
+  const siblingCandidates = tournament.parentTournament
+    ? tournament.parentTournament.childAuctions
+    : tournament.childAuctions;
+
+  const rawList =
+    includeAllCategories && siblingCandidates.length > 0
+      ? siblingCandidates
+      : [tournament];
+
+  const enriched = rawList
+    .map((item) => {
+      const categoryKey = normalizeCategoryKey(item.categoryLabel, item.name);
+      return {
+        id: item.id,
+        name: item.name,
+        season: item.season ?? null,
+        status: item.status,
+        categoryKey,
+        categoryLabel: item.categoryLabel || categoryKey,
+        settings: item.settings,
+        auctions: item.auctions
+      };
+    })
+    .sort((a, b) => {
+      const orderDiff = categorySortOrder(a.categoryKey) - categorySortOrder(b.categoryKey);
+      return orderDiff !== 0 ? orderDiff : a.name.localeCompare(b.name);
+    });
+
+  const categories: ScopedCategorySummary[] = enriched.map((item) => ({
+    tournamentId: item.id,
+    tournamentName: item.name,
+    categoryKey: item.categoryKey,
+    categoryLabel: item.categoryLabel,
+    season: item.season,
+    status: item.status,
+    auctionId: item.auctions[0]?.id ?? null,
+    auctionStatus: item.auctions[0]?.status ?? null
+  }));
+
+  return {
+    primaryTournament: {
+      id: tournament.id,
+      name: tournament.name,
+      season: tournament.season ?? null,
+      status: tournament.status,
+      isEventSeries: tournament.isEventSeries,
+      categoryLabel: tournament.categoryLabel ?? null,
+      parentTournamentId: tournament.parentTournamentId ?? null
+    },
+    categories,
+    scopeTournaments: enriched,
+    scopeTournamentIds: enriched.map((item) => item.id)
+  };
+}

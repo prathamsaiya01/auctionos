@@ -3,7 +3,11 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '@auctionos/database';
 import { AuthenticatedRequest, verifyTeamAccess } from '../../middleware/auth';
-import { requireHostTournamentAccess } from '../../middleware/tournamentAccess';
+import {
+  normalizeCategoryKey,
+  requireHostTournamentAccess,
+  resolveTournamentCategoryScope
+} from '../../middleware/tournamentAccess';
 import { UserRole } from '@auctionos/shared';
 import { TournamentService } from '../tournaments/tournamentService';
 import {
@@ -58,25 +62,34 @@ export class OwnerOnboardingController {
   ): Promise<void> {
     try {
       const { tournamentId } = req.params;
+      const includeAllCategories = req.query.includeAllCategories === 'true';
       const access = await requireHostTournamentAccess(req, res, tournamentId);
       if (!access) return;
 
-      const [tournament, teams, owners] = await Promise.all([
-        prisma.tournament.findUnique({
-          where: { id: tournamentId },
-          select: { id: true, name: true, season: true, status: true }
-        }),
+      const scope = await resolveTournamentCategoryScope(tournamentId, includeAllCategories);
+      if (!scope) {
+        res.status(404).json({ success: false, message: 'Tournament not found.' });
+        return;
+      }
+
+      const [teams, owners] = await Promise.all([
         prisma.team.findMany({
-          where: { tournamentId },
+          where: { tournamentId: { in: scope.scopeTournamentIds } },
           select: {
             id: true,
+            tournamentId: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             color: true,
             initialPurse: true,
             remainingPurse: true,
             allowMultipleOwners: true,
+            tournament: {
+              select: { id: true, name: true, categoryLabel: true, season: true }
+            },
             memberships: {
               select: {
                 id: true,
@@ -105,8 +118,8 @@ export class OwnerOnboardingController {
           where: {
             role: UserRole.TEAM_OWNER,
             OR: [
-              { authorizedTournamentId: tournamentId },
-              { teamMemberships: { some: { team: { tournamentId } } } }
+              { authorizedTournamentId: { in: scope.scopeTournamentIds } },
+              { teamMemberships: { some: { team: { tournamentId: { in: scope.scopeTournamentIds } } } } }
             ]
           },
           select: {
@@ -119,7 +132,7 @@ export class OwnerOnboardingController {
             authorizedTournamentId: true,
             createdAt: true,
             teamMemberships: {
-              where: { team: { tournamentId } },
+              where: { team: { tournamentId: { in: scope.scopeTournamentIds } } },
               select: {
                 id: true,
                 teamId: true,
@@ -129,7 +142,14 @@ export class OwnerOnboardingController {
                 reviewedAt: true,
                 createdAt: true,
                 team: {
-                  select: { id: true, name: true, abbreviation: true, color: true }
+                  select: {
+                    id: true,
+                    name: true,
+                    abbreviation: true,
+                    color: true,
+                    tournamentId: true,
+                    tournament: { select: { id: true, name: true, categoryLabel: true } }
+                  }
                 }
               },
               orderBy: { createdAt: 'desc' }
@@ -139,17 +159,58 @@ export class OwnerOnboardingController {
         })
       ]);
 
-      if (!tournament) {
-        res.status(404).json({ success: false, message: 'Tournament not found.' });
-        return;
-      }
+      const categoryOrderByTournamentId = new Map(
+        scope.scopeTournaments.map((t, idx) => [t.id, idx])
+      );
+      const categoryByTournamentId = new Map(
+        scope.categories.map((c) => [c.tournamentId, c])
+      );
 
-      const pendingRequests = owners.flatMap((owner) =>
+      const formattedTeams = teams
+        .map((t) => {
+          const categoryKey = normalizeCategoryKey(t.tournament?.categoryLabel, t.tournament?.name);
+          return {
+            ...t,
+            categoryKey,
+            categoryLabel: t.tournament?.categoryLabel || categoryKey,
+            tournamentName: t.tournament?.name || scope.primaryTournament.name,
+            initialPurse: Number(t.initialPurse),
+            remainingPurse: Number(t.remainingPurse)
+          };
+        })
+        .sort((a, b) => {
+          const orderA = categoryOrderByTournamentId.get(a.tournamentId) ?? 99;
+          const orderB = categoryOrderByTournamentId.get(b.tournamentId) ?? 99;
+          return orderA !== orderB ? orderA - orderB : a.name.localeCompare(b.name);
+        });
+
+      const formattedOwners = owners.map((owner) => {
+        const primaryMembershipTournamentId = owner.teamMemberships[0]?.team?.tournamentId ?? null;
+        const resolvedTournamentId = owner.authorizedTournamentId || primaryMembershipTournamentId;
+        const matchedCat = resolvedTournamentId
+          ? categoryByTournamentId.get(resolvedTournamentId)
+          : undefined;
+        return {
+          ...owner,
+          authorizedCategoryKey: matchedCat?.categoryKey || null,
+          authorizedTournamentName: matchedCat?.tournamentName || null,
+          teamMemberships: owner.teamMemberships.map((m) => ({
+            ...m,
+            categoryKey: m.team
+              ? normalizeCategoryKey(m.team.tournament?.categoryLabel, m.team.tournament?.name)
+              : null
+          }))
+        };
+      });
+
+      const pendingRequests = formattedOwners.flatMap((owner) =>
         owner.teamMemberships
           .filter((m) => m.status === 'PENDING_APPROVAL')
           .map((m) => ({
             membershipId: m.id,
             createdAt: m.createdAt,
+            categoryKey: m.categoryKey,
+            tournamentId: m.team?.tournamentId || owner.authorizedTournamentId || tournamentId,
             user: {
               id: owner.id,
               email: owner.email,
@@ -163,13 +224,10 @@ export class OwnerOnboardingController {
       res.json({
         success: true,
         data: {
-          tournament,
-          teams: teams.map((t) => ({
-            ...t,
-            initialPurse: Number(t.initialPurse),
-            remainingPurse: Number(t.remainingPurse)
-          })),
-          owners,
+          tournament: scope.primaryTournament,
+          categories: scope.categories,
+          teams: formattedTeams,
+          owners: formattedOwners,
           pendingRequests
         }
       });
@@ -551,7 +609,19 @@ export class OwnerOnboardingController {
       const [owner, team] = await Promise.all([
         prisma.user.findUnique({
           where: { id: data.userId },
-          select: { id: true, role: true, isActive: true }
+          select: {
+            id: true,
+            role: true,
+            isActive: true,
+            authorizedTournamentId: true,
+            teamMemberships: {
+              where: { status: { in: ['APPROVED', 'PENDING_APPROVAL'] } },
+              select: {
+                id: true,
+                team: { select: { tournamentId: true } }
+              }
+            }
+          }
         }),
         prisma.team.findUnique({
           where: { id: data.teamId },
@@ -559,6 +629,7 @@ export class OwnerOnboardingController {
             id: true,
             name: true,
             tournamentId: true,
+            tournament: { select: { parentTournamentId: true } },
             allowMultipleOwners: true,
             memberships: {
               where: { status: 'APPROVED' },
@@ -574,6 +645,18 @@ export class OwnerOnboardingController {
       }
       if (!team) {
         res.status(404).json({ success: false, message: 'Target franchise not found.' });
+        return;
+      }
+
+      if (
+        owner.authorizedTournamentId &&
+        owner.authorizedTournamentId !== team.tournamentId &&
+        owner.authorizedTournamentId !== team.tournament?.parentTournamentId
+      ) {
+        res.status(400).json({
+          success: false,
+          message: 'Owner account belongs to another tournament category. Assign a franchise from the owner\'s category or provision a separate category owner.'
+        });
         return;
       }
 
@@ -748,7 +831,9 @@ export class OwnerOnboardingController {
             id: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             color: true,
             initialPurse: true,
             allowMultipleOwners: true,
@@ -990,7 +1075,9 @@ export class OwnerOnboardingController {
             id: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             color: true,
             initialPurse: true,
             remainingPurse: true,
@@ -1272,7 +1359,9 @@ export class OwnerOnboardingController {
             id: true,
             name: true,
             abbreviation: true,
+            ownerName: true,
             logoUrl: true,
+            logoStatus: true,
             color: true,
             initialPurse: true,
             remainingPurse: true,

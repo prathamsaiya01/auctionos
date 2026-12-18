@@ -23,15 +23,30 @@ import {
 
 interface HostOwnerOnboardingPanelProps {
   tournamentId: string;
+  activeCategory?: string;
+  onCategoryChange?: (categoryKey: string) => void;
 }
 
-export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPanelProps) {
+function getCategoryBadgeClasses(categoryKey?: string | null): string {
+  const key = String(categoryKey || '').toUpperCase();
+  if (key === 'WOMEN') return 'bg-pink-100 text-pink-900 border-pink-300';
+  if (key === 'LEGENDS') return 'bg-amber-100 text-amber-900 border-amber-400';
+  return 'bg-[#8D1619]/10 text-[#8D1619] border-[#8D1619]/30';
+}
+
+export function HostOwnerOnboardingPanel({
+  tournamentId,
+  activeCategory,
+  onCategoryChange
+}: HostOwnerOnboardingPanelProps) {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [showTempPassword, setShowTempPassword] = useState(false);
+  const [targetCategoryTournamentId, setTargetCategoryTournamentId] = useState('');
   const [preAssignTeamId, setPreAssignTeamId] = useState('');
   const [submittingCreate, setSubmittingCreate] = useState(false);
+  const [internalCategoryFilter, setInternalCategoryFilter] = useState<string>('ALL');
 
   const [reassignTarget, setReassignTarget] = useState<Record<string, string>>({});
   const [resetPwUserId, setResetPwUserId] = useState<string | null>(null);
@@ -40,18 +55,86 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ['host-owner-onboarding', tournamentId],
+    queryKey: ['host-owner-onboarding', tournamentId, 'all-categories'],
     queryFn: async () => {
-      const res: any = await api.get(`/owner-onboarding/host/tournament/${tournamentId}`);
+      const res: any = await api.get(
+        `/owner-onboarding/host/tournament/${tournamentId}?includeAllCategories=true`
+      );
       return res.data;
     },
     enabled: !!tournamentId,
     refetchInterval: 10000
   });
 
+  const categories: Array<{
+    tournamentId: string;
+    tournamentName: string;
+    categoryKey: string;
+    categoryLabel: string;
+  }> = data?.categories || [];
   const teams: any[] = data?.teams || [];
   const owners: any[] = data?.owners || [];
   const pendingRequests: any[] = data?.pendingRequests || [];
+
+  const categoryFilter = activeCategory || internalCategoryFilter;
+  const setCategoryFilter = (next: string) => {
+    if (onCategoryChange) {
+      onCategoryChange(next);
+    } else {
+      setInternalCategoryFilter(next);
+    }
+    if (next !== 'ALL') {
+      const matched = categories.find((c) => c.categoryKey === next);
+      if (matched) {
+        setTargetCategoryTournamentId(matched.tournamentId);
+        setPreAssignTeamId('');
+      }
+    }
+  };
+
+  const effectiveTargetTournamentId =
+    targetCategoryTournamentId ||
+    (categoryFilter !== 'ALL'
+      ? categories.find((c) => c.categoryKey === categoryFilter)?.tournamentId || tournamentId
+      : categories[0]?.tournamentId || tournamentId);
+
+  const provisionCategoryTeams = teams.filter(
+    (t) => !t.tournamentId || t.tournamentId === effectiveTargetTournamentId
+  );
+
+  const visibleTeams =
+    categoryFilter === 'ALL' || categories.length <= 1
+      ? teams
+      : teams.filter((t) => t.categoryKey === categoryFilter);
+
+  const visiblePendingRequests =
+    categoryFilter === 'ALL' || categories.length <= 1
+      ? pendingRequests
+      : pendingRequests.filter((r) => r.categoryKey === categoryFilter);
+
+  const visibleOwners =
+    categoryFilter === 'ALL' || categories.length <= 1
+      ? owners
+      : owners.filter((owner) => {
+          const matchedCat =
+            owner.authorizedCategoryKey ||
+            owner.teamMemberships?.[0]?.categoryKey ||
+            null;
+          return matchedCat === categoryFilter;
+        });
+
+  const policyGroups = React.useMemo(() => {
+    if (categoryFilter !== 'ALL' || categories.length <= 1) {
+      return [{ key: categoryFilter, label: categoryFilter === 'ALL' ? 'All Franchises' : `${categoryFilter} Category`, items: visibleTeams }];
+    }
+    return categories
+      .map((cat) => ({
+        key: cat.categoryKey,
+        label: `${cat.categoryKey} Category`,
+        items: visibleTeams.filter((t) => t.categoryKey === cat.categoryKey)
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [categoryFilter, categories, visibleTeams]);
 
   const generateTempPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#';
@@ -73,7 +156,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
         email: email.trim(),
         fullName: fullName.trim(),
         temporaryPassword,
-        tournamentId,
+        tournamentId: effectiveTargetTournamentId,
         preAssignTeamId: preAssignTeamId || ''
       });
       setFeedback({
@@ -212,6 +295,29 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
         </div>
       )}
 
+      {/* Category Filter Strip (when managing multi-category series) */}
+      {categories.length > 1 && !activeCategory && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-[#F0C56C] mr-1">
+            Category View:
+          </span>
+          {(['ALL', ...categories.map((c) => c.categoryKey)] as string[]).map((catKey) => (
+            <button
+              key={catKey}
+              type="button"
+              onClick={() => setCategoryFilter(catKey)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider border transition-all cursor-pointer ${
+                categoryFilter === catKey
+                  ? 'bg-[#D99A27] text-[#3B090D] border-[#FFF0CB] shadow-md'
+                  : 'bg-[#450A0E]/80 text-[#FFF0CB] border-[#B77B28]/50 hover:border-[#F0C56C]'
+              }`}
+            >
+              {catKey === 'ALL' ? `All Categories (${teams.length})` : catKey}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Top Grid: Create Owner Account + Pending Franchise Approvals */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* 1. Host Provisions New Owner Account (5 cols) */}
@@ -229,6 +335,28 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
           </div>
 
           <form onSubmit={handleCreateOwner} className="space-y-3">
+            {categories.length > 1 && (
+              <div>
+                <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block mb-1">
+                  Tournament Category
+                </label>
+                <select
+                  value={effectiveTargetTournamentId}
+                  onChange={(e) => {
+                    setTargetCategoryTournamentId(e.target.value);
+                    setPreAssignTeamId('');
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs font-bold text-[#452016] focus:outline-none focus:border-[#8D1619]"
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.tournamentId} value={cat.tournamentId}>
+                      {cat.categoryKey} — {cat.tournamentName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="text-[10px] font-black uppercase tracking-wider text-[#6E3B1F] block mb-1">
                 Franchise Owner Name
@@ -300,9 +428,9 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                 className="w-full px-3.5 py-2.5 bg-[#FFFDF7] border border-[#B77B28]/50 rounded-xl text-xs text-[#452016] focus:outline-none focus:border-[#8D1619]"
               >
                 <option value="">Owner selects franchise after first login (Host Approval)</option>
-                {teams.map((t) => (
+                {provisionCategoryTeams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({t.abbreviation})
+                    {t.name} ({t.abbreviation}){t.categoryKey ? ` [${t.categoryKey}]` : ''}
                   </option>
                 ))}
               </select>
@@ -326,7 +454,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#B77B28]" />
                 <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
-                  Pending Franchise Approvals ({pendingRequests.length})
+                  Pending Franchise Approvals ({visiblePendingRequests.length})
                 </h3>
               </div>
               <button
@@ -339,31 +467,41 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
               </button>
             </div>
 
-            {pendingRequests.length === 0 ? (
+            {visiblePendingRequests.length === 0 ? (
               <div className="p-6 text-center text-xs text-[#6E3B1F] bg-[#FFFDF7]/85 rounded-2xl border border-[#B77B28]/30">
                 No pending franchise selection requests right now.
               </div>
             ) : (
               <div className="space-y-2.5">
-                {pendingRequests.map((reqItem) => (
+                {visiblePendingRequests.map((reqItem) => (
                   <div
                     key={reqItem.membershipId}
                     className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
                       <TeamShield
+                        teamId={reqItem.team.id}
                         abbreviation={reqItem.team.abbreviation}
+                        name={reqItem.team.name}
                         color={reqItem.team.color}
+                        logoUrl={(reqItem.team as any).logoUrl}
                         size="sm"
                       />
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-black text-xs text-[#452016]">
                             {reqItem.user.fullName}
                           </span>
                           <span className="text-[10px] font-bold text-[#8D1619]">
                             → {reqItem.team.name} ({reqItem.team.abbreviation})
                           </span>
+                          {reqItem.categoryKey && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${getCategoryBadgeClasses(reqItem.categoryKey)}`}
+                            >
+                              {reqItem.categoryKey}
+                            </span>
+                          )}
                         </div>
                         <span className="text-[11px] text-[#6E3B1F] block">
                           {reqItem.user.email}
@@ -398,12 +536,12 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
           </div>
 
           {/* Multi-Owner Policy Per Franchise */}
-          <div className="parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-3">
+          <div className="parchment-card border-2 border-[#B77B28]/75 rounded-3xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2.5 border-b border-[#B77B28]/35">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#8D1619]" />
                 <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
-                  Franchise Ownership Policy
+                  Franchise Ownership Policy ({visibleTeams.length})
                 </h3>
               </div>
               <span className="text-[10px] text-[#6E3B1F] font-semibold">
@@ -411,48 +549,87 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {teams.map((team) => {
-                const approvedCount = (team.memberships || []).filter(
-                  (m: any) => m.status === 'APPROVED'
-                ).length;
-
-                return (
-                  <div
-                    key={team.id}
-                    className="p-3 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/35 flex items-center justify-between gap-2"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <TeamShield
-                        abbreviation={team.abbreviation}
-                        color={team.color}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <span className="font-black text-xs text-[#452016] block truncate">
-                          {team.name}
-                        </span>
-                        <span className="text-[10px] text-[#6E3B1F]">
-                          {approvedCount} Approved Owner{approvedCount === 1 ? '' : 's'}
-                        </span>
-                      </div>
+            <div className="space-y-4">
+              {policyGroups.map((group) => (
+                <div key={group.key} className="space-y-2">
+                  {categories.length > 1 && categoryFilter === 'ALL' && (
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-[#8D1619]">
+                        {group.label} ({group.items.length})
+                      </span>
                     </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {group.items.map((team) => {
+                      const approvedCount = (team.memberships || []).filter(
+                        (m: any) => m.status === 'APPROVED'
+                      ).length;
 
-                    <button
-                      type="button"
-                      disabled={actionBusy === `multi-${team.id}`}
-                      onClick={() => handleToggleMultiOwner(team)}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition-colors cursor-pointer shrink-0 ${
-                        team.allowMultipleOwners
-                          ? 'bg-[#075C4C]/15 text-[#075C4C] border-[#075C4C]/35'
-                          : 'bg-[#FFF3D6] text-[#6E3B1F] border-[#B77B28]/45 hover:border-[#8D1619]'
-                      }`}
-                    >
-                      {team.allowMultipleOwners ? 'Multi-Owner ON' : 'Single Owner'}
-                    </button>
+                      return (
+                        <div
+                          key={team.id}
+                          className="p-3 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/35 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <TeamShield
+                              teamId={team.id}
+                              abbreviation={team.abbreviation}
+                              name={team.name}
+                              color={team.color}
+                              logoUrl={team.logoUrl}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-black text-xs text-[#452016] truncate">
+                                  {team.name}
+                                </span>
+                                {team.categoryKey && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${getCategoryBadgeClasses(team.categoryKey)}`}
+                                  >
+                                    {team.categoryKey}
+                                  </span>
+                                )}
+                                {String(team.name || '').trim().toLowerCase() === 'pending' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 border border-amber-400 text-[9px] font-black uppercase">
+                                    Awaiting Confirmation
+                                  </span>
+                                )}
+                                {(!team.logoUrl || team.logoStatus === 'PENDING') && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                                    Logo Pending
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-[#6E3B1F] block break-words leading-snug">
+                                {approvedCount > 0
+                                  ? `${approvedCount} Approved Owner${approvedCount === 1 ? '' : 's'}`
+                                  : team.ownerName
+                                    ? `Owner: ${team.ownerName} (Account Pending)`
+                                    : '0 Approved Owners'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={actionBusy === `multi-${team.id}`}
+                            onClick={() => handleToggleMultiOwner(team)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition-colors cursor-pointer shrink-0 ${
+                              team.allowMultipleOwners
+                                ? 'bg-[#075C4C]/15 text-[#075C4C] border-[#075C4C]/35'
+                                : 'bg-[#FFF3D6] text-[#6E3B1F] border-[#B77B28]/45 hover:border-[#8D1619]'
+                            }`}
+                          >
+                            {team.allowMultipleOwners ? 'Multi-Owner ON' : 'Single Owner'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -464,20 +641,27 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#075C4C]" />
             <h3 className="font-display font-black text-base uppercase tracking-wider text-[#452016]">
-              Franchise Owner Accounts ({owners.length})
+              Franchise Owner Accounts ({visibleOwners.length})
             </h3>
           </div>
           {isLoading && <span className="text-xs text-[#6E3B1F]">Loading...</span>}
         </div>
 
-        {owners.length === 0 ? (
+        {visibleOwners.length === 0 ? (
           <div className="p-8 text-center text-xs text-[#6E3B1F] bg-[#FFFDF7]/85 rounded-2xl border border-[#B77B28]/30">
-            No franchise owner accounts provisioned for this tournament yet.
+            No franchise owner accounts provisioned for this category yet.
           </div>
         ) : (
           <div className="space-y-3">
-            {owners.map((owner) => {
+            {visibleOwners.map((owner) => {
               const primaryMembership = owner.teamMemberships?.[0] || null;
+              const ownerTournamentId =
+                owner.authorizedTournamentId || primaryMembership?.team?.tournamentId || null;
+              const ownerCategoryKey =
+                owner.authorizedCategoryKey || primaryMembership?.categoryKey || null;
+              const assignableTeamsForOwner = ownerTournamentId
+                ? teams.filter((t) => t.tournamentId === ownerTournamentId)
+                : teams;
 
               return (
                 <div
@@ -488,6 +672,13 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-sm text-[#452016]">{owner.fullName}</span>
+                      {ownerCategoryKey && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${getCategoryBadgeClasses(ownerCategoryKey)}`}
+                        >
+                          {ownerCategoryKey}
+                        </span>
+                      )}
                       <span
                         className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                           owner.isActive
@@ -552,7 +743,7 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
 
                   {/* Host Controls */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Reassign Dropdown + Button */}
+                    {/* Reassign Dropdown + Button (Category-scoped to owner's tournament) */}
                     <div className="flex items-center gap-1.5">
                       <select
                         value={reassignTarget[owner.id] || ''}
@@ -562,9 +753,9 @@ export function HostOwnerOnboardingPanel({ tournamentId }: HostOwnerOnboardingPa
                         className="px-2.5 py-1.5 bg-[#FFF7E6] border border-[#B77B28]/50 rounded-xl text-[11px] text-[#452016] focus:outline-none"
                       >
                         <option value="">Assign / Reassign...</option>
-                        {teams.map((t) => (
+                        {assignableTeamsForOwner.map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.name} ({t.abbreviation})
+                            {t.name} ({t.abbreviation}){t.categoryKey ? ` [${t.categoryKey}]` : ''}
                           </option>
                         ))}
                       </select>

@@ -161,44 +161,40 @@ test('TeamShield and SoldPoster render official franchise logoUrl when provided 
   assert.match(pendingShieldHtml, />PND</);
 });
 
-test('All 18 matched GOKUL CUP S2 franchise logo JPEGs exist on disk keyed strictly by Neon Team ID', () => {
-  const matchedIds = [
-    // MEN (9; Pending missing)
-    '317e468b-8275-4de9-878c-17e79c8b22e0',
-    '448fd573-a055-417b-97ba-50436de53dc2',
-    '6f83a44b-f6c2-4d1a-ae8f-6fb60d452808',
-    '60cf585f-c55f-40cb-b041-ce7a78459fa6',
-    'e5df0c3c-1a40-4e6e-8624-093417e02c31',
-    '9a855c4b-6a49-4ff6-b56f-fdc4a1586245',
-    '7ac315bc-d0e2-40df-9a70-bfacb473075b',
-    '3eef50a2-43dc-464f-949c-22f1699df9a0',
-    '5fb6f810-72d3-4a77-a282-b4e43184d990',
+test('All 19 GOKUL CUP S2 franchise logo assets exist on disk keyed strictly by Neon Team ID', () => {
+  const matchedAssets: Array<{ id: string; ext: 'jpeg' | 'webp' }> = [
+    // MEN (all 10 including Tech Ninjas)
+    { id: '317e468b-8275-4de9-878c-17e79c8b22e0', ext: 'jpeg' },
+    { id: '448fd573-a055-417b-97ba-50436de53dc2', ext: 'jpeg' },
+    { id: '6f83a44b-f6c2-4d1a-ae8f-6fb60d452808', ext: 'jpeg' },
+    { id: '60cf585f-c55f-40cb-b041-ce7a78459fa6', ext: 'jpeg' },
+    { id: 'e5df0c3c-1a40-4e6e-8624-093417e02c31', ext: 'jpeg' },
+    { id: '9a855c4b-6a49-4ff6-b56f-fdc4a1586245', ext: 'jpeg' },
+    { id: '7ac315bc-d0e2-40df-9a70-bfacb473075b', ext: 'jpeg' },
+    { id: '3eef50a2-43dc-464f-949c-22f1699df9a0', ext: 'jpeg' },
+    { id: '5fb6f810-72d3-4a77-a282-b4e43184d990', ext: 'jpeg' },
+    { id: '60a6703a-0653-4ec2-8992-05570ace7ebe', ext: 'webp' }, // Tech Ninjas
     // WOMEN (6)
-    '60bd5f67-90cf-48df-bf01-c26d45dcf16f',
-    'ab65868c-ba06-4d58-84db-6bb1754566b3',
-    '98e365b9-5e61-4ae8-8afd-1f613d24a3e4',
-    '5d891ad7-0251-4d6a-81d2-bca8770d2408',
-    'a4a95d58-4d8f-4d38-a029-a95d1a5593a7',
-    'dabad6a4-f949-4045-9212-c88f245b6ce0',
+    { id: '60bd5f67-90cf-48df-bf01-c26d45dcf16f', ext: 'jpeg' },
+    { id: 'ab65868c-ba06-4d58-84db-6bb1754566b3', ext: 'jpeg' },
+    { id: '98e365b9-5e61-4ae8-8afd-1f613d24a3e4', ext: 'jpeg' },
+    { id: '5d891ad7-0251-4d6a-81d2-bca8770d2408', ext: 'jpeg' },
+    { id: 'a4a95d58-4d8f-4d38-a029-a95d1a5593a7', ext: 'jpeg' },
+    { id: 'dabad6a4-f949-4045-9212-c88f245b6ce0', ext: 'jpeg' },
     // LEGENDS (3)
-    '22e74b42-90ab-472f-bfa4-54fcc7a61a1d',
-    'a1e0cee4-43a3-4990-ac34-581040057593',
-    'b14af758-2756-472e-bfcd-30469d6cd47e'
+    { id: '22e74b42-90ab-472f-bfa4-54fcc7a61a1d', ext: 'jpeg' },
+    { id: 'a1e0cee4-43a3-4990-ac34-581040057593', ext: 'jpeg' },
+    { id: 'b14af758-2756-472e-bfcd-30469d6cd47e', ext: 'jpeg' }
   ];
   const cwd = process.cwd();
   const baseDir = fs.existsSync(path.join(cwd, 'public/images/franchises'))
     ? path.join(cwd, 'public/images/franchises')
     : path.join(cwd, 'apps/web/public/images/franchises');
-  for (const id of matchedIds) {
-    const fp = path.join(baseDir, `${id}.jpeg`);
+  for (const { id, ext } of matchedAssets) {
+    const fp = path.join(baseDir, `${id}.${ext}`);
     assert.ok(fs.existsSync(fp), `Missing franchise logo file for ${id}: ${fp}`);
     assert.ok(fs.statSync(fp).size > 1000, `Empty/corrupt franchise logo file for ${id}`);
   }
-  assert.equal(
-    fs.existsSync(path.join(baseDir, '60a6703a-0653-4ec2-8992-05570ace7ebe.jpeg')),
-    false,
-    'Pending franchise should not have a dummy image file'
-  );
 });
 
 test('PublicBudgetComparison displays backend Hold Bid and Max Bid when provided', () => {

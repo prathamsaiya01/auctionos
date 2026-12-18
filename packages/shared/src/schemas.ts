@@ -80,17 +80,43 @@ export const createTournamentSchema = z.object({
   extensionThresholdSeconds: z.number().int().min(1).max(20).optional()
 });
 
+const mediaAssetUrlSchema = z.string().refine(
+  (value) => {
+    const trimmed = value.trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith('/images/')) return !trimmed.includes('..');
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  },
+  { message: 'Enter a valid http(s) URL or /images/ asset path' }
+);
+
 export const createTeamSchema = z.object({
   tournamentId: z.string().uuid(),
   name: z.string().min(2, 'Team name required'),
   abbreviation: z.string().min(2).max(5, '2 to 5 characters for abbreviation'),
-  logoUrl: z.string().url().optional().or(z.literal('')),
-  bannerUrl: z.string().url().optional().or(z.literal('')),
+  ownerName: z.string().trim().max(120).optional().nullable(),
+  logoUrl: mediaAssetUrlSchema.optional().or(z.literal('')),
+  bannerUrl: mediaAssetUrlSchema.optional().or(z.literal('')),
   description: z.string().optional(),
   color: z.string().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i, 'Invalid hex color').default('#2563EB'),
   initialPurse: z.number().positive().optional(),
   minSquadSize: z.number().int().min(1).optional(),
   maxSquadSize: z.number().int().min(1).optional()
+});
+
+export const updateTeamSchema = z.object({
+  name: z.string().trim().min(2, 'Team name must be at least 2 characters').optional(),
+  abbreviation: z.string().trim().min(2).max(5, '2 to 5 characters for abbreviation').optional(),
+  ownerName: z.string().trim().max(120).optional().nullable(),
+  color: z.string().regex(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i, 'Invalid hex color').optional(),
+  logoUrl: mediaAssetUrlSchema.optional().or(z.literal('')).nullable(),
+  bannerUrl: mediaAssetUrlSchema.optional().or(z.literal('')).nullable(),
+  description: z.string().optional().nullable()
 });
 
 export const inviteTeamOwnerSchema = z.object({

@@ -255,6 +255,48 @@ export interface SoldAudioSegmentPayload {
   playCount: number;
 }
 
+export interface PlayerSoldEventPayload {
+  eventId?: string;
+  auctionId: string;
+  tournamentId?: string;
+  lotId: string;
+  lotNumber?: number | null;
+  purchaseId: string;
+  playerId?: string;
+  playerNumber?: number | null;
+  playerName: string;
+  playerRole?: CricketRole | string | null;
+  playerCategory?: string | null;
+  playerPhotoUrl?: string | null;
+  teamId: string;
+  winningTeamId: string;
+  teamName: string;
+  winningTeamAbbr?: string | null;
+  winningTeamColor?: string | null;
+  teamLogo?: string | null;
+  winningTeamLogoUrl?: string | null;
+  soldPrice: number;
+  soldAt?: string;
+  audioSegment?: SoldAudioSegmentPayload | null;
+}
+
+export interface PlayerUnsoldEventPayload {
+  eventId: string;
+  auctionId: string;
+  tournamentId: string;
+  lotId: string;
+  lotNumber?: number | null;
+  playerId?: string | null;
+  playerNumber?: number | null;
+  playerName: string;
+  playerRole?: CricketRole | string | null;
+  playerCategory?: string | null;
+  playerPhotoUrl?: string | null;
+  basePrice: number;
+  version?: number;
+  unsoldAt: string;
+}
+
 export interface AuctionRealtimeEvent<T = any> {
   eventId: string;
   auctionId: string;

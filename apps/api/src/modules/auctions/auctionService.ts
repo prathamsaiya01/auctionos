@@ -1677,9 +1677,18 @@ export class AuctionService {
       return {
         purchase,
         tournamentId: auction.tournamentId,
+        lotNumber: lot.sequenceOrder ?? null,
+        playerId: lot.playerId,
+        playerNumber: lot.player.playerNumber ?? null,
         playerName: lot.player.fullName,
+        playerRole: lot.player.role,
+        playerCategory: lot.player.playerCategory ?? null,
+        playerPhotoUrl: lot.player.photoUrl ?? null,
         teamId: team.id,
         teamName: team.name,
+        teamAbbr: team.abbreviation,
+        teamColor: team.color,
+        teamLogoUrl: team.logoUrl ?? null,
         salePrice: salePriceNum,
         audioSegment: {
           eventId: purchase.id,
@@ -1696,16 +1705,29 @@ export class AuctionService {
       try {
         const io = getIO();
         const updatedTeamPurse = snapshot?.teams?.find((t) => t.teamId === txRes.teamId);
+        const resolvedTeamLogo = updatedTeamPurse?.logoUrl || txRes.teamLogoUrl || null;
         io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PLAYER_SOLD, {
+          eventId: txRes.purchase.id,
           auctionId,
+          tournamentId: txRes.tournamentId,
           lotId,
+          lotNumber: txRes.lotNumber,
           purchaseId: txRes.purchase.id,
+          playerId: txRes.playerId,
+          playerNumber: txRes.playerNumber,
+          playerName: txRes.playerName,
+          playerRole: txRes.playerRole,
+          playerCategory: txRes.playerCategory,
+          playerPhotoUrl: txRes.playerPhotoUrl,
           teamId: txRes.teamId,
           winningTeamId: txRes.teamId,
           teamName: txRes.teamName,
-          teamLogo: updatedTeamPurse?.logoUrl || null,
-          playerName: txRes.playerName,
+          winningTeamAbbr: txRes.teamAbbr,
+          winningTeamColor: txRes.teamColor,
+          teamLogo: resolvedTeamLogo,
+          winningTeamLogoUrl: resolvedTeamLogo,
           soldPrice: txRes.salePrice,
+          soldAt: new Date().toISOString(),
           audioSegment: txRes.audioSegment
         });
         if (updatedTeamPurse) {
@@ -1743,7 +1765,18 @@ export class AuctionService {
     const txRes = await prisma.$transaction(async (tx) => {
       const lot = await tx.auctionLot.findUnique({
         where: { id: lotId },
-        include: { player: { select: { fullName: true } } }
+        include: {
+          player: {
+            select: {
+              id: true,
+              fullName: true,
+              playerNumber: true,
+              role: true,
+              playerCategory: true,
+              photoUrl: true
+            }
+          }
+        }
       });
 
       if (!lot || lot.auctionId !== auctionId) {
@@ -1753,11 +1786,12 @@ export class AuctionService {
         throw new Error(`Cannot mark UNSOLD: lot status is ${lot.status}`);
       }
 
+      const unsoldAt = new Date();
       await tx.auctionLot.update({
         where: { id: lot.id },
         data: {
           status: LotStatus.UNSOLD,
-          soldAt: new Date()
+          soldAt: unsoldAt
         }
       });
 
@@ -1774,24 +1808,56 @@ export class AuctionService {
 
       return {
         tournamentId: updatedAuction.tournamentId,
+        lotNumber: lot.sequenceOrder ?? null,
+        playerId: lot.playerId,
+        playerNumber: lot.player?.playerNumber ?? null,
         playerName: lot.player?.fullName || 'Player',
-        version: updatedAuction.version
+        playerRole: lot.player?.role ?? null,
+        playerCategory: lot.player?.playerCategory ?? null,
+        playerPhotoUrl: lot.player?.photoUrl ?? null,
+        basePrice: Number(lot.basePrice),
+        version: updatedAuction.version,
+        unsoldAt: unsoldAt.toISOString()
       };
     });
 
     AuctionService.stopTimer(auctionId);
     const snapshot = await AuctionService.broadcastSnapshot(auctionId);
 
+    const unsoldEvent = {
+      eventId: `unsold_${lotId}_v${txRes.version}`,
+      auctionId,
+      tournamentId: txRes.tournamentId,
+      lotId,
+      lotNumber: txRes.lotNumber,
+      playerId: txRes.playerId,
+      playerNumber: txRes.playerNumber,
+      playerName: txRes.playerName,
+      playerRole: txRes.playerRole,
+      playerCategory: txRes.playerCategory,
+      playerPhotoUrl: txRes.playerPhotoUrl,
+      basePrice: txRes.basePrice,
+      version: txRes.version,
+      unsoldAt: txRes.unsoldAt
+    };
+
+    try {
+      const io = getIO();
+      io.to(SOCKET_ROOMS.auction(auctionId)).emit(SOCKET_EVENTS.PLAYER_UNSOLD, unsoldEvent);
+    } catch {
+      // Ignore if socket server is inactive in unit scripts
+    }
+
     await ChatService.emitSystemEvent({
       tournamentId: txRes.tournamentId,
       auctionId,
       eventType: 'UNSOLD',
-      eventKey: `unsold_${lotId}_v${txRes.version}`,
+      eventKey: unsoldEvent.eventId,
       message: `UNSOLD: ${txRes.playerName} received no winning sale and is marked UNSOLD.`,
       metadata: { lotId, playerName: txRes.playerName }
     });
 
-    return snapshot;
+    return { ...snapshot, unsoldEvent };
   }
 
   /**

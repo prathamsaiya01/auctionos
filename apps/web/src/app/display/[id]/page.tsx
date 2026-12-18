@@ -26,13 +26,10 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { AuctionStatus } from '@auctionos/shared';
-import confetti from 'canvas-confetti';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
-import {
-  SoldCelebrationOverlay,
-  SoldCelebrationData
-} from '@/components/ui/SoldCelebrationOverlay';
+import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
+import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import { GokulCupBanner } from '@/components/ui/GokulCupBanner';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
@@ -51,12 +48,19 @@ export default function PublicAuctionDisplayPage() {
   const { snapshot, connectionState, initSocket } = useAuctionStore();
   const [countdown, setCountdown] = useState<number>(15);
   const [isSoundMuted, setIsSoundMuted] = useState(false);
-  const [soldCelebration, setSoldCelebration] = useState<SoldCelebrationData | null>(null);
   const [showLiveChat, setShowLiveChat] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [guestSession, setGuestSession] = useState<GuestChatSession | null>(null);
-  const hydratedSoldBaselineRef = useRef<boolean>(false);
-  const celebratedPurchaseIdsRef = useRef<Set<string>>(new Set());
+
+  const {
+    announcement: resultAnnouncement,
+    dismiss: dismissResultAnnouncement
+  } = useAuctionResultAnnouncement({
+    auctionId,
+    snapshot,
+    autoDismissMs: 6500,
+    triggerConfettiOnSold: true
+  });
 
   useEffect(() => {
     const tid = snapshot?.tournamentId;
@@ -132,87 +136,6 @@ export default function PublicAuctionDisplayPage() {
     snapshot?.status,
     snapshot?.currentLot?.lotId
   ]);
-
-  // Reset deduplication baseline if switching auctions
-  useEffect(() => {
-    hydratedSoldBaselineRef.current = false;
-    celebratedPurchaseIdsRef.current.clear();
-    setSoldCelebration(null);
-  }, [auctionId]);
-
-  // Detect newly confirmed backend SOLD records (deduplicated by purchaseId; never fires on initial load/reconnect)
-  useEffect(() => {
-    if (!snapshot || snapshot.auctionId !== auctionId) return;
-    const soldList = snapshot.recentSoldLots || [];
-
-    if (!hydratedSoldBaselineRef.current) {
-      for (const s of soldList) {
-        celebratedPurchaseIdsRef.current.add(s.purchaseId || s.lotId);
-      }
-      hydratedSoldBaselineRef.current = true;
-      return;
-    }
-
-    // Dismiss active celebration if Host reversed that purchase
-    if (
-      soldCelebration &&
-      !soldList.some((s) => (s.purchaseId || s.lotId) === soldCelebration.purchaseId)
-    ) {
-      setSoldCelebration(null);
-    }
-
-    const latestSold = soldList[0];
-    if (!latestSold) return;
-
-    const saleKey = latestSold.purchaseId || latestSold.lotId;
-    if (celebratedPurchaseIdsRef.current.has(saleKey)) return;
-
-    // Confirm no active identical lot bid cycle accidentally lingers; trigger celebration once per saleId
-    celebratedPurchaseIdsRef.current.add(saleKey);
-    const winningTeam = snapshot.teams?.find(
-      (t) => t.teamId === latestSold.teamId || t.name === latestSold.teamName
-    );
-
-    setSoldCelebration({
-      purchaseId: saleKey,
-      lotId: latestSold.lotId,
-      playerId: latestSold.playerId,
-      lotNumber: latestSold.lotNumber ?? null,
-      playerName: latestSold.playerName,
-      playerRole: latestSold.playerRole,
-      playerPhotoUrl: latestSold.playerPhoto || null,
-      finalPrice: latestSold.soldPrice,
-      winningTeamId: latestSold.teamId,
-      winningTeamName: latestSold.teamName,
-      winningTeamAbbr: latestSold.teamAbbr || winningTeam?.abbreviation || 'WIN',
-      winningTeamColor: latestSold.teamColor || winningTeam?.color || null,
-      winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,
-      soldAt: latestSold.soldAt
-    });
-
-    if (
-      typeof window !== 'undefined' &&
-      !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
-    ) {
-      confetti({
-        particleCount: 95,
-        spread: 78,
-        origin: { y: 0.48 },
-        colors: ['#FBBF24', '#F59E0B', '#D40026', '#FFFFFF']
-      });
-    }
-
-    // SOLD audio plays exclusively on the designated Auctioneer Console to prevent duplicate audio.
-  }, [snapshot, auctionId, soldCelebration]);
-
-  // Smooth auto-dismiss back to live auction state
-  useEffect(() => {
-    if (!soldCelebration) return;
-    const timer = setTimeout(() => {
-      setSoldCelebration(null);
-    }, 5200);
-    return () => clearTimeout(timer);
-  }, [soldCelebration?.purchaseId]);
 
   const currentLot = snapshot?.currentLot;
   const player = currentLot?.player;
@@ -543,12 +466,13 @@ export default function PublicAuctionDisplayPage() {
       </footer>
 
       {/* ======================================================== */}
-      {/* 4. SIGNATURE ANIMATED SOLD CELEBRATION OVERLAY           */}
+      {/* 4. UNIFIED ANIMATED SOLD / UNSOLD BROADCAST OVERLAY      */}
       {/* ======================================================== */}
       <SoldCelebrationOverlay
-        sale={soldCelebration}
+        sale={resultAnnouncement}
         variant="broadcast"
-        onDismiss={() => setSoldCelebration(null)}
+        showAdminActions={false}
+        onDismiss={dismissResultAnnouncement}
       />
 
       {/* Live Reaction Leaderboard Strip + Toggleable Audience Chat Drawer */}

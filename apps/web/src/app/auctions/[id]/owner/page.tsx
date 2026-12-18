@@ -18,10 +18,8 @@ import { TeamShield } from '@/components/ui/TeamShield';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { PurseOverviewPanel } from '@/components/owner/PurseOverviewPanel';
-import {
-  SoldCelebrationOverlay,
-  SoldCelebrationData
-} from '@/components/ui/SoldCelebrationOverlay';
+import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
+import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import {
   LeagueFinancialsSection,
   LeagueTeamPublic
@@ -241,85 +239,23 @@ export default function TeamOwnerLivePage() {
     }
   };
 
-  const [soldNotice, setSoldNotice] = useState<{
-    sale: SoldCelebrationData;
-    variant: 'owner-win' | 'owner-info';
-  } | null>(null);
-  const hydratedSoldBaselineRef = useRef<boolean>(false);
-  const celebratedPurchaseIdsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    hydratedSoldBaselineRef.current = false;
-    celebratedPurchaseIdsRef.current.clear();
-    setSoldNotice(null);
-  }, [auctionId]);
+  const {
+    announcement: resultAnnouncement,
+    dismiss: dismissResultAnnouncement
+  } = useAuctionResultAnnouncement({
+    auctionId,
+    snapshot,
+    token,
+    teamId,
+    autoDismissMs: 6500,
+    triggerConfettiOnSold: false
+  });
 
   useEffect(() => {
     if (auctionId && !isUnauthorizedOwnerAuction) {
       initSocket(auctionId, token || undefined, teamId);
     }
   }, [auctionId, token, teamId, isUnauthorizedOwnerAuction, initSocket]);
-
-  // Detect live confirmed SOLD records (celebrate win for myTeam, non-blocking info notice for other sales)
-  useEffect(() => {
-    if (!snapshot || snapshot.auctionId !== auctionId) return;
-    const soldList = snapshot.recentSoldLots || [];
-
-    if (!hydratedSoldBaselineRef.current) {
-      for (const s of soldList) {
-        celebratedPurchaseIdsRef.current.add(s.purchaseId || s.lotId);
-      }
-      hydratedSoldBaselineRef.current = true;
-      return;
-    }
-
-    if (
-      soldNotice &&
-      !soldList.some((s) => (s.purchaseId || s.lotId) === soldNotice.sale.purchaseId)
-    ) {
-      setSoldNotice(null);
-    }
-
-    const latestSold = soldList[0];
-    if (!latestSold) return;
-
-    const saleKey = latestSold.purchaseId || latestSold.lotId;
-    if (celebratedPurchaseIdsRef.current.has(saleKey)) return;
-
-    celebratedPurchaseIdsRef.current.add(saleKey);
-    const winningTeam = snapshot.teams?.find(
-      (t) => t.teamId === latestSold.teamId || t.name === latestSold.teamName
-    );
-    const isMyWin = Boolean(teamId && latestSold.teamId === teamId);
-
-    setSoldNotice({
-      variant: isMyWin ? 'owner-win' : 'owner-info',
-      sale: {
-        purchaseId: saleKey,
-        lotId: latestSold.lotId,
-        playerId: latestSold.playerId,
-        lotNumber: latestSold.lotNumber ?? null,
-        playerName: latestSold.playerName,
-        playerRole: latestSold.playerRole,
-        playerPhotoUrl: latestSold.playerPhoto || null,
-        finalPrice: latestSold.soldPrice,
-        winningTeamId: latestSold.teamId,
-        winningTeamName: latestSold.teamName,
-        winningTeamAbbr: latestSold.teamAbbr || winningTeam?.abbreviation || 'WIN',
-        winningTeamColor: latestSold.teamColor || winningTeam?.color || null,
-        winningTeamLogoUrl: latestSold.teamLogo || winningTeam?.logoUrl || null,
-        soldAt: latestSold.soldAt
-      }
-    });
-  }, [snapshot, auctionId, teamId, soldNotice]);
-
-  useEffect(() => {
-    if (!soldNotice) return;
-    const timer = setTimeout(() => {
-      setSoldNotice(null);
-    }, 4800);
-    return () => clearTimeout(timer);
-  }, [soldNotice?.sale.purchaseId]);
 
   const currentLot = snapshot?.currentLot;
   const player = currentLot?.player;
@@ -1226,11 +1162,19 @@ export default function TeamOwnerLivePage() {
         )}
       </div>
 
-      {/* Owner SOLD Celebration (winning team) / Non-blocking League Sale Update */}
+      {/* Synchronised Broadcast SOLD / UNSOLD Overlay (Zero admin controls) */}
       <SoldCelebrationOverlay
-        sale={soldNotice?.sale || null}
-        variant={soldNotice?.variant || 'owner-info'}
-        onDismiss={() => setSoldNotice(null)}
+        sale={resultAnnouncement}
+        variant={
+          resultAnnouncement &&
+          resultAnnouncement.outcome !== 'UNSOLD' &&
+          teamId &&
+          resultAnnouncement.winningTeamId === teamId
+            ? 'owner-win'
+            : 'broadcast'
+        }
+        showAdminActions={false}
+        onDismiss={dismissResultAnnouncement}
       />
     </div>
   );

@@ -15,6 +15,7 @@ import { Select } from '@/components/ui/Select';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { TeamShield } from '@/components/ui/TeamShield';
+import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
 import {
   Users,
@@ -34,7 +35,8 @@ import {
   ExternalLink,
   ChevronRight,
   TrendingDown,
-  UserCheck
+  UserCheck,
+  Edit3
 } from 'lucide-react';
 
 const PRESET_COLORS = [
@@ -57,11 +59,26 @@ export default function TeamsPage() {
   const [selectedTeamForSquad, setSelectedTeamForSquad] = useState<any | null>(null);
   const [selectedTeamForInvite, setSelectedTeamForInvite] = useState<any | null>(null);
 
+  // Filter & target category state
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [createTournamentId, setCreateTournamentId] = useState<string>('');
+
   // New team form state
   const [teamName, setTeamName] = useState('');
   const [teamAbbr, setTeamAbbr] = useState('');
+  const [teamOwnerName, setTeamOwnerName] = useState('');
+  const [teamLogoUrl, setTeamLogoUrl] = useState('');
   const [teamColor, setTeamColor] = useState('#2563EB');
   const [isSubmittingTeam, setIsSubmittingTeam] = useState(false);
+
+  // Edit team modal state (supports finalizing temporary "Pending" franchise in place)
+  const [editingTeam, setEditingTeam] = useState<any | null>(null);
+  const [editTeamName, setEditTeamName] = useState('');
+  const [editTeamAbbr, setEditTeamAbbr] = useState('');
+  const [editTeamOwnerName, setEditTeamOwnerName] = useState('');
+  const [editTeamLogoUrl, setEditTeamLogoUrl] = useState('');
+  const [editTeamColor, setEditTeamColor] = useState('#2563EB');
+  const [isUpdatingTeam, setIsUpdatingTeam] = useState(false);
 
   // Owner invite form state
   const [ownerName, setOwnerName] = useState('');
@@ -72,26 +89,67 @@ export default function TeamsPage() {
   const [copied, setCopied] = useState(false);
   const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
 
-  const { data: teamsData, isLoading, refetch } = useQuery({
-    queryKey: ['teams', tournamentId],
+  const { data: teamsResponse, isLoading, refetch } = useQuery({
+    queryKey: ['teams', tournamentId, 'series'],
     queryFn: async () => {
-      const res: any = await api.get(`/teams/tournament/${tournamentId}`);
-      return res.data;
+      const res: any = await api.get(`/teams/tournament/${tournamentId}?includeSeries=true`);
+      return {
+        teams: res.data || [],
+        categories: res.categories || []
+      };
     },
     enabled: !!tournamentId
   });
 
-  const teams: any[] = teamsData || [];
+  const teams: any[] = teamsResponse?.teams || [];
+  const categories: Array<{
+    tournamentId: string;
+    tournamentName: string;
+    categoryKey: string;
+    categoryLabel: string;
+  }> = teamsResponse?.categories || [];
+
+  const filteredTeams = useMemo(() => {
+    if (selectedCategory === 'ALL' || categories.length <= 1) return teams;
+    return teams.filter((t) => t.categoryKey === selectedCategory);
+  }, [teams, selectedCategory, categories.length]);
+
+  const groupedTeamSections = useMemo(() => {
+    if (selectedCategory !== 'ALL' || categories.length <= 1) {
+      return [{ key: selectedCategory, label: null, teams: filteredTeams }];
+    }
+    return categories
+      .map((cat) => ({
+        key: cat.categoryKey,
+        label: `${cat.categoryKey} — ${cat.tournamentName}`,
+        teams: teams.filter((t) => t.categoryKey === cat.categoryKey)
+      }))
+      .filter((section) => section.teams.length > 0);
+  }, [selectedCategory, categories, teams, filteredTeams]);
 
   // Metrics summary
   const metrics = useMemo(() => {
-    const totalTeams = teams.length;
-    const totalAllocated = teams.reduce((acc, t) => acc + (Number(t.initialPurse) || 0), 0);
-    const totalSpent = teams.reduce((acc, t) => acc + (Number(t.spentPurse) || 0), 0);
-    const totalRemaining = teams.reduce((acc, t) => acc + (Number(t.remainingPurse) || 0), 0);
-    const totalPlayersAcquired = teams.reduce((acc, t) => acc + (t.purchases?.length || 0), 0);
+    const totalTeams = filteredTeams.length;
+    const totalAllocated = filteredTeams.reduce((acc, t) => acc + (Number(t.initialPurse) || 0), 0);
+    const totalSpent = filteredTeams.reduce((acc, t) => acc + (Number(t.spentPurse) || 0), 0);
+    const totalRemaining = filteredTeams.reduce((acc, t) => acc + (Number(t.remainingPurse) || 0), 0);
+    const totalPlayersAcquired = filteredTeams.reduce((acc, t) => acc + (t.purchases?.length || 0), 0);
     return { totalTeams, totalAllocated, totalSpent, totalRemaining, totalPlayersAcquired };
-  }, [teams]);
+  }, [filteredTeams]);
+
+  const openAddTeamModal = () => {
+    const defaultCatTournament =
+      selectedCategory !== 'ALL'
+        ? categories.find((c) => c.categoryKey === selectedCategory)?.tournamentId || tournamentId
+        : categories[0]?.tournamentId || tournamentId;
+    setCreateTournamentId(defaultCatTournament);
+    setTeamName('');
+    setTeamAbbr('');
+    setTeamOwnerName('');
+    setTeamLogoUrl('');
+    setTeamColor('#2563EB');
+    setShowAddTeamModal(true);
+  };
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,20 +157,54 @@ export default function TeamsPage() {
     setIsSubmittingTeam(true);
     try {
       await api.post('/teams', {
-        tournamentId,
+        tournamentId: createTournamentId || tournamentId,
         name: teamName,
         abbreviation: teamAbbr.toUpperCase(),
+        ownerName: teamOwnerName.trim() || null,
+        logoUrl: teamLogoUrl.trim() || '',
         color: teamColor
       });
       setShowAddTeamModal(false);
       setTeamName('');
       setTeamAbbr('');
+      setTeamOwnerName('');
+      setTeamLogoUrl('');
       setTeamColor('#2563EB');
       refetch();
     } catch (err: any) {
       alert(err.message || 'Error creating team');
     } finally {
       setIsSubmittingTeam(false);
+    }
+  };
+
+  const openEditTeamModal = (team: any) => {
+    setEditingTeam(team);
+    setEditTeamName(team.name || '');
+    setEditTeamAbbr(team.abbreviation || '');
+    setEditTeamOwnerName(team.ownerName || '');
+    setEditTeamLogoUrl(team.logoUrl || '');
+    setEditTeamColor(team.color || '#2563EB');
+  };
+
+  const handleUpdateTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTeam || !editTeamName.trim() || !editTeamAbbr.trim()) return;
+    setIsUpdatingTeam(true);
+    try {
+      await api.patch(`/teams/${editingTeam.id}`, {
+        name: editTeamName.trim(),
+        abbreviation: editTeamAbbr.trim().toUpperCase(),
+        ownerName: editTeamOwnerName.trim() || null,
+        logoUrl: editTeamLogoUrl.trim() || null,
+        color: editTeamColor
+      });
+      setEditingTeam(null);
+      refetch();
+    } catch (err: any) {
+      alert(err.message || 'Error updating franchise');
+    } finally {
+      setIsUpdatingTeam(false);
     }
   };
 
@@ -157,7 +249,7 @@ export default function TeamsPage() {
               variant="primary"
               size="sm"
               icon={Plus}
-              onClick={() => setShowAddTeamModal(true)}
+              onClick={openAddTeamModal}
             >
               Add Franchise
             </Button>
@@ -165,6 +257,47 @@ export default function TeamsPage() {
         />
 
         <div className="p-4 sm:p-8 space-y-6">
+          {/* Category Filter Tabs across MEN / WOMEN / LEGENDS */}
+          {categories.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 parchment-card px-4 py-3 rounded-2xl border-2 border-[#B77B28]/75">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-black uppercase tracking-widest text-[#6E3B1F] mr-1">
+                  Category:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('ALL')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border transition-all cursor-pointer ${
+                    selectedCategory === 'ALL'
+                      ? 'bg-[#8D1619] text-[#FFFDF7] border-[#F0C56C] shadow-sm'
+                      : 'bg-[#FFFDF7] text-[#452016] border-[#B77B28]/45 hover:border-[#8D1619]'
+                  }`}
+                >
+                  All Categories ({teams.length})
+                </button>
+                {categories.map((cat) => {
+                  const catCount = teams.filter((t) => t.categoryKey === cat.categoryKey).length;
+                  return (
+                    <button
+                      key={cat.tournamentId}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat.categoryKey)}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider border transition-all cursor-pointer ${
+                        selectedCategory === cat.categoryKey
+                          ? 'bg-[#8D1619] text-[#FFFDF7] border-[#F0C56C] shadow-sm'
+                          : 'bg-[#FFFDF7] text-[#452016] border-[#B77B28]/45 hover:border-[#8D1619]'
+                      }`}
+                    >
+                      {cat.categoryKey} ({catCount})
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] font-bold text-[#6E3B1F]">
+                Teams & owner policies isolated per category
+              </span>
+            </div>
+          )}
           {/* Top Metrics Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             <div className="parchment-card p-4 rounded-2xl border-2 border-[#B77B28]/80 shadow-xs flex items-center justify-between">
@@ -219,169 +352,283 @@ export default function TeamsPage() {
                 <CardLoadingSkeleton key={i} />
               ))}
             </div>
-          ) : teams.length === 0 ? (
+          ) : filteredTeams.length === 0 ? (
             <EmptyState
               title="No Franchise Teams Created"
               description="Create franchise teams to participate in this cricket tournament auction, allocate team purses, and assign owners."
               actionLabel="Add First Team"
-              onAction={() => setShowAddTeamModal(true)}
+              onAction={openAddTeamModal}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {teams.map((team) => {
-                const owner = team.memberships?.find((m: any) => m.role === 'PRIMARY_OWNER')?.user;
-                const squadSize = team.purchases?.length || 0;
-                const spentPct = team.initialPurse > 0
-                  ? Math.min(100, Math.round(((team.spentPurse || 0) / team.initialPurse) * 100))
-                  : 0;
+            <div className="space-y-8">
+              {groupedTeamSections.map((section) => (
+                <div key={section.key} className="space-y-3">
+                  {section.label && (
+                    <div className="flex items-center justify-between border-b border-[#B77B28]/40 pb-2">
+                      <h2 className="font-display font-black text-base sm:text-lg uppercase tracking-wider text-[#F0C56C]">
+                        {section.label}
+                      </h2>
+                      <span className="text-xs font-bold text-[#FFF0CB]/80">
+                        {section.teams.length} Franchise{section.teams.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {section.teams.map((team) => {
+                      const owner = team.memberships?.find((m: any) => m.role === 'PRIMARY_OWNER')?.user;
+                      const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
+                      const isIdentityPending = String(team.name || '').trim().toLowerCase() === 'pending';
+                      const squadSize = team.purchases?.length || 0;
+                      const spentPct = team.initialPurse > 0
+                        ? Math.min(100, Math.round(((team.spentPurse || 0) / team.initialPurse) * 100))
+                        : 0;
 
-                return (
-                  <div
-                    key={team.id}
-                    className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden"
-                  >
-                    <div>
-                      {/* Color Header Banner */}
-                      <div
-                        className="p-5 text-white flex items-center justify-between relative overflow-hidden"
-                        style={{ backgroundColor: team.color || '#8D1619' }}
-                      >
-                        <div className="flex items-center gap-3.5 z-10">
-                          <TeamShield abbreviation={team.abbreviation} color={team.color} size="md" />
+                      return (
+                        <div
+                          key={team.id}
+                          className="parchment-card rounded-3xl border-2 border-[#B77B28]/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden"
+                        >
                           <div>
-                            <h3 className="font-black text-white text-lg tracking-tight leading-tight font-display uppercase">{team.name}</h3>
-                            <span className="text-[11px] font-bold text-white/85 uppercase tracking-widest">
-                              {team.abbreviation} Franchise
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="z-10">
-                          <button
-                            onClick={() => {
-                              setSelectedTeamForInvite(team);
-                              setGeneratedInvite(null);
-                              setOwnerName('');
-                              setOwnerEmail('');
-                              setOwnerPhone('');
-                              setShowInviteModal(true);
-                            }}
-                            className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/25 shadow-2xs backdrop-blur-xs cursor-pointer"
-                            title="Invite Team Owner"
-                          >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>Invite</span>
-                          </button>
-                        </div>
-
-                        {/* Subtle background glow */}
-                        <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none" />
-                      </div>
-
-                      {/* Content Body */}
-                      <div className="p-5 space-y-4">
-                        {/* Purse Gauge Bar */}
-                        <div>
-                          <div className="flex items-center justify-between text-xs mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Purse Utilization</span>
-                            <span className="font-black text-[#452016] tabular-nums">{spentPct}% Spent</span>
-                          </div>
-                          <div className="w-full h-2.5 bg-[#EBD29D] rounded-full overflow-hidden border border-[#B77B28]/40">
+                            {/* Color Header Banner */}
                             <div
-                              className="h-full rounded-full transition-all duration-500"
-                              style={{
-                                width: `${spentPct}%`,
-                                backgroundColor: team.color || '#8D1619'
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Purse Metrics Cards */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="bg-[#FFFDF7] p-3 rounded-2xl border border-[#B77B28]/45 shadow-inner">
-                            <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
-                              Remaining Purse
-                            </span>
-                            <span className="text-base font-black text-[#075C4C] tabular-nums">
-                              ₹{Number(team.remainingPurse).toLocaleString()}
-                            </span>
-                          </div>
-                          <div className="bg-[#FFFDF7] p-3 rounded-2xl border border-[#B77B28]/45 shadow-inner">
-                            <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
-                              Purse Spent
-                            </span>
-                            <span className="text-base font-black text-[#8D1619] tabular-nums">
-                              ₹{Number(team.spentPurse || 0).toLocaleString()}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Owner Section */}
-                        <div>
-                          <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block mb-1.5">
-                            Authorized Owner
-                          </span>
-                          {owner ? (
-                            <div className="flex items-center justify-between p-3 bg-[#075C4C]/10 rounded-2xl border border-[#075C4C]/35">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-xl bg-[#075C4C] text-[#FFF7E6] font-bold flex items-center justify-center text-xs">
-                                  {owner.fullName.charAt(0)}
-                                </div>
-                                <div>
-                                  <p className="font-bold text-[#073D35] text-xs">{owner.fullName}</p>
-                                  <p className="text-[10px] text-[#075C4C] truncate max-w-[170px]">{owner.email}</p>
+                              className="p-5 text-white flex items-center justify-between gap-2 relative overflow-hidden"
+                              style={{ backgroundColor: team.color || '#8D1619' }}
+                            >
+                              <div className="flex items-center gap-3.5 z-10 min-w-0">
+                                <TeamShield
+                                  teamId={team.id}
+                                  abbreviation={team.abbreviation}
+                                  name={team.name}
+                                  color={team.color}
+                                  logoUrl={team.logoUrl}
+                                  size="md"
+                                  customSize={{ width: 44, height: 44 }}
+                                />
+                                <div className="min-w-0">
+                                  <h3 className="font-black text-white text-lg tracking-tight leading-tight font-display uppercase truncate">
+                                    {team.name}
+                                  </h3>
+                                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span className="text-[11px] font-bold text-white/85 uppercase tracking-widest">
+                                      {team.abbreviation} Franchise
+                                    </span>
+                                    {team.categoryKey && (
+                                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-black/25 text-[#FFF0CB] border border-white/30">
+                                        {team.categoryKey}
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                        isLogoPending
+                                          ? 'bg-amber-400/20 text-[#FFF0CB] border-[#F0C56C]/60'
+                                          : 'bg-emerald-500/25 text-emerald-100 border-emerald-300/50'
+                                      }`}
+                                    >
+                                      Logo: {isLogoPending ? 'Pending' : 'Uploaded'}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
-                              <ShieldCheck className="w-4 h-4 text-[#075C4C] shrink-0" />
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between p-3 bg-[#D99A27]/15 rounded-2xl border border-[#B77B28]/45">
-                              <div className="text-[11px] text-[#452016] font-semibold">
-                                No owner onboarded yet.
+
+                              <div className="z-10 shrink-0 flex items-center gap-1.5">
+                                <button
+                                  onClick={() => openEditTeamModal(team)}
+                                  className="p-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-colors border border-white/25 shadow-2xs backdrop-blur-xs cursor-pointer"
+                                  title="Edit Franchise Details"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedTeamForInvite(team);
+                                    setGeneratedInvite(null);
+                                    setOwnerName(team.ownerName || '');
+                                    setOwnerEmail('');
+                                    setOwnerPhone('');
+                                    setShowInviteModal(true);
+                                  }}
+                                  className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/25 shadow-2xs backdrop-blur-xs cursor-pointer"
+                                  title="Invite Team Owner"
+                                >
+                                  <UserPlus className="w-3.5 h-3.5" />
+                                  <span>Invite</span>
+                                </button>
                               </div>
-                              <button
-                                onClick={() => {
-                                  setSelectedTeamForInvite(team);
-                                  setGeneratedInvite(null);
-                                  setShowInviteModal(true);
-                                }}
-                                className="text-[11px] font-black text-[#8D1619] underline hover:text-[#452016] cursor-pointer"
-                              >
-                                Send Link
-                              </button>
+
+                              {/* Subtle background glow */}
+                              <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none" />
                             </div>
-                          )}
+
+                            {/* Content Body */}
+                            <div className="p-5 space-y-4">
+                              {isIdentityPending && (
+                                <div className="p-2.5 rounded-xl bg-amber-100/90 border border-amber-400 text-amber-950 text-[11px] flex items-center justify-between gap-2">
+                                  <span className="font-bold">
+                                    Temporary Pending entry — franchise details awaiting confirmation.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditTeamModal(team)}
+                                    className="font-black underline text-[#8D1619] shrink-0 cursor-pointer"
+                                  >
+                                    Update
+                                  </button>
+                                </div>
+                              )}
+                              {team.tournament?.name && (
+                                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FFFDF7] border border-[#B77B28]/40 text-[11px]">
+                                  <span className="font-bold uppercase tracking-wider text-[#6E3B1F]">
+                                    Tournament
+                                  </span>
+                                  <span className="font-black text-[#8D1619] truncate">
+                                    {team.tournament.name}
+                                  </span>
+                                </div>
+                              )}
+                              {/* Purse Gauge Bar */}
+                              <div>
+                                <div className="flex items-center justify-between text-xs mb-1.5">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#6E3B1F]">Purse Utilization</span>
+                                  <span className="font-black text-[#452016] tabular-nums">{spentPct}% Spent</span>
+                                </div>
+                                <div className="w-full h-2.5 bg-[#EBD29D] rounded-full overflow-hidden border border-[#B77B28]/40">
+                                  <div
+                                    className="h-full rounded-full transition-all duration-500"
+                                    style={{
+                                      width: `${spentPct}%`,
+                                      backgroundColor: team.color || '#8D1619'
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Purse Metrics Cards */}
+                              <div className="grid grid-cols-3 gap-2">
+                                <div className="bg-[#FFFDF7] p-2.5 rounded-2xl border border-[#B77B28]/45 shadow-inner">
+                                  <span className="text-[9px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
+                                    Initial Purse
+                                  </span>
+                                  <span className="text-sm font-black text-[#452016] tabular-nums">
+                                    ₹{Number(team.initialPurse).toLocaleString()}
+                                  </span>
+                                </div>
+                                <div className="bg-[#FFFDF7] p-2.5 rounded-2xl border border-[#B77B28]/45 shadow-inner">
+                                  <span className="text-[9px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
+                                    Remaining
+                                  </span>
+                                  <span className="text-sm font-black text-[#075C4C] tabular-nums">
+                                    ₹{Number(team.remainingPurse).toLocaleString()}
+                                  </span>
+                                </div>
+                                <div className="bg-[#FFFDF7] p-2.5 rounded-2xl border border-[#B77B28]/45 shadow-inner">
+                                  <span className="text-[9px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
+                                    Spent
+                                  </span>
+                                  <span className="text-sm font-black text-[#8D1619] tabular-nums">
+                                    ₹{Number(team.spentPurse || 0).toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Owner Section */}
+                              <div>
+                                <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block mb-1.5">
+                                  Franchise Owner
+                                </span>
+                                {owner ? (
+                                  <div className="flex items-center justify-between p-3 bg-[#075C4C]/10 rounded-2xl border border-[#075C4C]/35">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="w-8 h-8 rounded-xl bg-[#075C4C] text-[#FFF7E6] font-bold flex items-center justify-center text-xs">
+                                        {owner.fullName.charAt(0)}
+                                      </div>
+                                      <div>
+                                        <p className="font-bold text-[#073D35] text-xs">{owner.fullName}</p>
+                                        <p className="text-[10px] text-[#075C4C] truncate max-w-[170px]">{owner.email}</p>
+                                      </div>
+                                    </div>
+                                    <ShieldCheck className="w-4 h-4 text-[#075C4C] shrink-0" />
+                                  </div>
+                                ) : team.ownerName ? (
+                                  <div className="flex items-center justify-between gap-2 p-3 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/55">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className="w-8 h-8 rounded-xl bg-[#8D1619] text-[#FFF7E6] font-bold flex items-center justify-center text-xs shrink-0">
+                                        {team.ownerName.charAt(0).toUpperCase()}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="font-black text-[#452016] text-xs break-words leading-snug">
+                                          {team.ownerName}
+                                        </p>
+                                        <p className="text-[10px] font-bold text-[#8F5312] mt-0.5">
+                                          Account Setup Pending
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <button
+                                      onClick={() => {
+                                        setSelectedTeamForInvite(team);
+                                        setGeneratedInvite(null);
+                                        setOwnerName(team.ownerName || '');
+                                        setShowInviteModal(true);
+                                      }}
+                                      className="text-[11px] font-black text-[#8D1619] underline hover:text-[#452016] cursor-pointer shrink-0"
+                                    >
+                                      Invite Later
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center justify-between p-3 bg-[#D99A27]/15 rounded-2xl border border-[#B77B28]/45">
+                                    <div className="text-[11px] text-[#452016] font-semibold">
+                                      No owner onboarded yet.
+                                    </div>
+                                    <button
+                                      onClick={() => {
+                                        setSelectedTeamForInvite(team);
+                                        setGeneratedInvite(null);
+                                        setShowInviteModal(true);
+                                      }}
+                                      className="text-[11px] font-black text-[#8D1619] underline hover:text-[#452016] cursor-pointer"
+                                    >
+                                      Send Link
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Squad Footer with Roster Drawer Trigger */}
+                          <div className="p-4 bg-[#F4D79D]/35 border-t border-[#B77B28]/35 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Users className="w-4 h-4 text-[#8D1619]" />
+                              <span className="text-xs font-bold text-[#452016] tabular-nums">
+                                {team.maxSquadLimit ? `${squadSize} / ${team.maxSquadLimit}` : squadSize} Players Acquired
+                              </span>
+                            </div>
+
+                            <button
+                              onClick={() => setSelectedTeamForSquad(team)}
+                              className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 group cursor-pointer"
+                            >
+                              <span>View Squad</span>
+                              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Squad Footer with Roster Drawer Trigger */}
-                    <div className="p-4 bg-[#F4D79D]/35 border-t border-[#B77B28]/35 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-[#8D1619]" />
-                        <span className="text-xs font-bold text-[#452016] tabular-nums">
-                          {team.maxSquadLimit ? `${squadSize} / ${team.maxSquadLimit}` : squadSize} Players Acquired
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={() => setSelectedTeamForSquad(team)}
-                        className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 group cursor-pointer"
-                      >
-                        <span>View Squad</span>
-                        <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                      </button>
-                    </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           )}
 
           {/* Host Owner Provisioning & Franchise Approvals */}
           <div className="pt-4">
-            <HostOwnerOnboardingPanel tournamentId={tournamentId} />
+            <HostOwnerOnboardingPanel
+              tournamentId={tournamentId}
+              activeCategory={categories.length > 1 ? selectedCategory : undefined}
+              onCategoryChange={categories.length > 1 ? setSelectedCategory : undefined}
+            />
           </div>
         </div>
       </main>
@@ -402,11 +649,7 @@ export default function TeamsPage() {
                   <div key={pur.id} className="py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       {pur.player.photoUrl ? (
-                        <img
-                          src={pur.player.photoUrl}
-                          alt={pur.player.fullName}
-                          className="w-10 h-10 rounded-2xl object-cover border border-slate-200"
-                        />
+                        <ResponsivePlayerImage imageId={pur.player.id} src={pur.player.photoUrl} alt={pur.player.fullName} fallbackText={pur.player.fullName} className="h-10 w-10 shrink-0 rounded-2xl border border-slate-200" />
                       ) : (
                         <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 font-bold flex items-center justify-center text-xs">
                           {pur.player.fullName.charAt(0)}
@@ -462,21 +705,47 @@ export default function TeamsPage() {
           maxWidth="md"
         >
           <form onSubmit={handleCreateTeam} className="space-y-4">
+            {categories.length > 1 && (
+              <Select
+                label="Tournament Category"
+                value={createTournamentId || tournamentId}
+                onChange={(e) => setCreateTournamentId(e.target.value)}
+                options={categories.map((cat) => ({
+                  value: cat.tournamentId,
+                  label: `${cat.categoryKey} — ${cat.tournamentName}`
+                }))}
+              />
+            )}
+
             <Input
               label="Franchise Team Name"
               required
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
-              placeholder="e.g. Pune Supergiants"
+              placeholder="e.g. Tech Ninjas"
             />
 
             <Input
-              label="Abbreviation (2-4 uppercase characters)"
+              label="Abbreviation (2-5 uppercase characters)"
               required
-              maxLength={4}
+              maxLength={5}
               value={teamAbbr}
               onChange={(e) => setTeamAbbr(e.target.value.toUpperCase())}
-              placeholder="e.g. PSG"
+              placeholder="e.g. TN"
+            />
+
+            <Input
+              label="Franchise Owner Name (Optional / Informational)"
+              value={teamOwnerName}
+              onChange={(e) => setTeamOwnerName(e.target.value)}
+              placeholder="e.g. Ashish (credentials can be configured later)"
+            />
+
+            <Input
+              label="Franchise Logo URL or Asset Path (Optional)"
+              value={teamLogoUrl}
+              onChange={(e) => setTeamLogoUrl(e.target.value)}
+              placeholder="e.g. /images/franchises/... or https://..."
             />
 
             <div>
@@ -525,6 +794,115 @@ export default function TeamsPage() {
                 icon={Plus}
               >
                 Create Franchise
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit Franchise Modal (also allows finalizing Pending franchise details cleanly without duplicates) */}
+      {editingTeam && (
+        <Modal
+          isOpen={!!editingTeam}
+          onClose={() => setEditingTeam(null)}
+          title="Edit Franchise Details"
+          subtitle={`Update team details for ${editingTeam.name} without creating a duplicate record`}
+          maxWidth="md"
+        >
+          <form onSubmit={handleUpdateTeam} className="space-y-4">
+            <Input
+              label="Franchise Team Name"
+              required
+              value={editTeamName}
+              onChange={(e) => setEditTeamName(e.target.value)}
+              placeholder="Enter finalized franchise name"
+            />
+
+            <Input
+              label="Abbreviation (2-5 uppercase characters)"
+              required
+              maxLength={5}
+              value={editTeamAbbr}
+              onChange={(e) => setEditTeamAbbr(e.target.value.toUpperCase())}
+              placeholder="e.g. GCCL"
+            />
+
+            <Input
+              label="Franchise Owner Name (Informational)"
+              value={editTeamOwnerName}
+              onChange={(e) => setEditTeamOwnerName(e.target.value)}
+              placeholder="Enter owner display name"
+            />
+
+            <div className="space-y-2">
+              <Input
+                label="Franchise Logo URL or Asset Path"
+                value={editTeamLogoUrl}
+                onChange={(e) => setEditTeamLogoUrl(e.target.value)}
+                placeholder="/images/franchises/... or https://..."
+              />
+              <div className="flex items-center gap-3 p-2.5 bg-slate-50 rounded-xl border border-admin-border">
+                <TeamShield
+                  teamId={editingTeam.id}
+                  abbreviation={editTeamAbbr || editingTeam.abbreviation}
+                  name={editTeamName || editingTeam.name}
+                  color={editTeamColor}
+                  logoUrl={editTeamLogoUrl || null}
+                  size="sm"
+                  customSize={{ width: 38, height: 38 }}
+                />
+                <span className="text-[11px] font-semibold text-admin-muted">
+                  Live shield/logo preview
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-admin-text mb-2">Team Brand Color</label>
+              <div className="grid grid-cols-4 gap-2 mb-3">
+                {PRESET_COLORS.map((preset) => (
+                  <button
+                    key={preset.hex}
+                    type="button"
+                    onClick={() => setEditTeamColor(preset.hex)}
+                    className={`h-9 rounded-xl flex items-center justify-center border transition-all ${
+                      editTeamColor === preset.hex ? 'border-brand-600 ring-2 ring-brand-500/30' : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: preset.hex }}
+                  >
+                    {editTeamColor === preset.hex && <Check className="w-4 h-4 text-white" />}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 p-2 bg-slate-50 rounded-xl border border-admin-border">
+                <input
+                  type="color"
+                  value={editTeamColor}
+                  onChange={(e) => setEditTeamColor(e.target.value)}
+                  className="w-8 h-8 rounded-lg cursor-pointer border-0 bg-transparent"
+                />
+                <span className="text-xs font-mono font-bold text-admin-text">{editTeamColor}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-admin-border">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setEditingTeam(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={isUpdatingTeam}
+                icon={Check}
+              >
+                Save Franchise
               </Button>
             </div>
           </form>

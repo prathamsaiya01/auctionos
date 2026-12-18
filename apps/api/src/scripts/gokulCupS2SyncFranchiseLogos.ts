@@ -9,6 +9,7 @@ export interface FranchiseLogoSpec {
   franchiseName: string;
   acceptedLegacyNames?: string[];
   abbreviation: string;
+  expectedOwnerName?: string;
   sourceFilename: string | null;
   logoUrl: string | null;
   expectedLogoStatus: 'UPLOADED' | 'PENDING';
@@ -103,7 +104,8 @@ export const GOKUL_S2_FRANCHISE_LOGO_SPECS: FranchiseLogoSpec[] = [
     franchiseName: 'Tech Ninjas',
     acceptedLegacyNames: ['Pending'],
     abbreviation: 'TN',
-    sourceFilename: 'media_1797534810269_4bbc209b.webp',
+    expectedOwnerName: 'Bharat Chheda',
+    sourceFilename: 'TECH_NINJAS_MEN.webp',
     logoUrl: '/images/franchises/60a6703a-0653-4ec2-8992-05570ace7ebe.webp',
     expectedLogoStatus: 'UPLOADED'
   },
@@ -269,10 +271,15 @@ export async function syncGokulCupS2FranchiseLogos(options: {
 
       const currentLogoUrl = dbTeam.logoUrl || null;
       const currentLogoStatus = dbTeam.logoStatus || 'PENDING';
+      const currentOwnerName = dbTeam.ownerName || null;
+      const targetOwnerName = spec.expectedOwnerName ?? currentOwnerName;
       const needsNameUpdate =
         dbTeam.name !== spec.franchiseName || dbTeam.abbreviation !== spec.abbreviation;
+      const needsOwnerUpdate =
+        Boolean(spec.expectedOwnerName) && currentOwnerName !== spec.expectedOwnerName;
       const needsUpdate =
         needsNameUpdate ||
+        needsOwnerUpdate ||
         currentLogoUrl !== spec.logoUrl ||
         currentLogoStatus !== spec.expectedLogoStatus;
 
@@ -283,6 +290,8 @@ export async function syncGokulCupS2FranchiseLogos(options: {
         currentFranchiseName: dbTeam.name,
         abbreviation: spec.abbreviation,
         currentAbbreviation: dbTeam.abbreviation,
+        currentOwnerName,
+        targetOwnerName,
         sourceFilename: spec.sourceFilename,
         assetPresent,
         currentLogoUrl,
@@ -306,6 +315,9 @@ export async function syncGokulCupS2FranchiseLogos(options: {
             data: {
               name: item.franchiseName,
               abbreviation: item.abbreviation,
+              ...(item.targetOwnerName !== item.currentOwnerName
+                ? { ownerName: item.targetOwnerName }
+                : {}),
               logoUrl: item.targetLogoUrl,
               logoStatus: item.targetLogoStatus
             }

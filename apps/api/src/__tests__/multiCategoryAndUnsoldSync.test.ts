@@ -175,6 +175,8 @@ test('M3: Tech Ninjas MEN logo spec maps 60a6703a-0653-4ec2-8992-05570ace7ebe to
   assert.equal(tnSpec.category, 'MEN');
   assert.equal(tnSpec.franchiseName, 'Tech Ninjas');
   assert.equal(tnSpec.abbreviation, 'TN');
+  assert.equal(tnSpec.expectedOwnerName, 'Bharat Chheda');
+  assert.equal(tnSpec.sourceFilename, 'TECH_NINJAS_MEN.webp');
   assert.equal(tnSpec.expectedLogoStatus, 'UPLOADED');
   assert.equal(tnSpec.logoUrl, '/images/franchises/60a6703a-0653-4ec2-8992-05570ace7ebe.webp');
 
@@ -185,5 +187,9 @@ test('M3: Tech Ninjas MEN logo spec maps 60a6703a-0653-4ec2-8992-05570ace7ebe to
       : 'apps/web/public/images/franchises/60a6703a-0653-4ec2-8992-05570ace7ebe.webp'
   );
   assert.ok(fs.existsSync(diskPath), `Missing Tech Ninjas logo on disk: ${diskPath}`);
-  assert.ok(updateTeamSchema.safeParse({ logoUrl: tnSpec.logoUrl }).success);
+  const bytes = fs.readFileSync(diskPath);
+  assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP');
+  assert.ok(bytes.byteLength > 20_000, `Unexpected tiny WebP size: ${bytes.byteLength}`);
+  assert.ok(updateTeamSchema.safeParse({ logoUrl: tnSpec.logoUrl, ownerName: 'Bharat Chheda' }).success);
 });

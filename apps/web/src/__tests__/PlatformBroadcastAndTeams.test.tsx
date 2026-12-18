@@ -11,6 +11,10 @@ import {
   updateTeamSchema
 } from '@auctionos/shared';
 import { SoldCelebrationOverlay } from '../components/ui/SoldCelebrationOverlay';
+import { PublicBudgetComparison } from '../components/public/PublicBudgetComparison';
+import { PublicAuctionResults } from '../components/public/PublicAuctionResults';
+import { PublicTeamSquadModal } from '../components/public/PublicTeamSquadModal';
+import { TeamShield } from '../components/ui/TeamShield';
 import { getSocket, disconnectSocket } from '../lib/socket';
 
 test('SoldCelebrationOverlay renders unified SOLD popup with Image 4 structure and role-aware actions', () => {
@@ -116,6 +120,7 @@ test('Tech Ninjas MEN logo asset is mapped cleanly and media asset path validati
     updateTeamSchema.safeParse({
       name: 'Tech Ninjas',
       abbreviation: 'TN',
+      ownerName: 'Bharat Chheda',
       logoUrl: expectedPath
     }).success,
     true
@@ -125,6 +130,7 @@ test('Tech Ninjas MEN logo asset is mapped cleanly and media asset path validati
       tournamentId: '11111111-1111-4111-8111-111111111111',
       name: 'Tech Ninjas',
       abbreviation: 'TN',
+      ownerName: 'Bharat Chheda',
       logoUrl: expectedPath
     }).success,
     true
@@ -133,6 +139,79 @@ test('Tech Ninjas MEN logo asset is mapped cleanly and media asset path validati
     updateTeamSchema.safeParse({ logoUrl: '/images/../secret.png' }).success,
     false
   );
+
+  const tnTeam = {
+    id: tnId,
+    tournamentId: '06b06c32-c7da-4391-b57d-c039fc3d4703',
+    name: 'Tech Ninjas',
+    abbreviation: 'TN',
+    ownerName: 'Bharat Chheda',
+    color: '#475569',
+    logoUrl: expectedPath,
+    logoStatus: 'UPLOADED',
+    initialPurse: 200000,
+    remainingPurse: 190000,
+    spentPurse: 10000,
+    retainedCount: 1,
+    retainedSpent: 10000,
+    retainedPlayers: [
+      {
+        retentionId: 'ret-dhairav',
+        playerId: 'p-dhairav',
+        fullName: 'Dhairav B Chheda',
+        playerNumber: 104,
+        role: 'ALL_ROUNDER',
+        playerCategory: 'Regular',
+        retentionPrice: 10000
+      }
+    ],
+    purchases: []
+  };
+
+  const shieldHtml = renderToStaticMarkup(
+    <TeamShield
+      abbreviation="TN"
+      name="Tech Ninjas"
+      teamId={tnId}
+      logoUrl={expectedPath}
+      size="lg"
+    />
+  );
+  assert.match(shieldHtml, /60a6703a-0653-4ec2-8992-05570ace7ebe\.webp/);
+
+  const budgetHtml = renderToStaticMarkup(
+    <PublicBudgetComparison
+      teams={[tnTeam as any]}
+      maxSquadLimit={10}
+      onSelectTeam={() => {}}
+    />
+  );
+  assert.match(budgetHtml, /Tech Ninjas/);
+  assert.match(budgetHtml, /Owner: Bharat Chheda/);
+  assert.match(budgetHtml, /60a6703a-0653-4ec2-8992-05570ace7ebe\.webp/);
+
+  const resultsHtml = renderToStaticMarkup(
+    <PublicAuctionResults
+      teams={[tnTeam as any]}
+      players={[]}
+      maxSquadLimit={10}
+      onSelectTeam={() => {}}
+    />
+  );
+  assert.match(resultsHtml, /Bharat Chheda/);
+  assert.match(resultsHtml, /60a6703a-0653-4ec2-8992-05570ace7ebe\.webp/);
+
+  const modalHtml = renderToStaticMarkup(
+    <PublicTeamSquadModal
+      team={tnTeam as any}
+      allTeams={[tnTeam as any]}
+      maxSquadLimit={10}
+      onSelectTeam={() => {}}
+      onClose={() => {}}
+    />
+  );
+  assert.match(modalHtml, /Owner: Bharat Chheda/);
+  assert.match(modalHtml, /60a6703a-0653-4ec2-8992-05570ace7ebe\.webp/);
 });
 
 test('Landing page (apps/web/src/app/page.tsx) preserves 5 core sections and omits removed intermediate sections', () => {

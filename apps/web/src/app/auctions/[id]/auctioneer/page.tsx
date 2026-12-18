@@ -184,7 +184,7 @@ export default function AuctioneerConsolePage() {
   const [playerRoleFilter, setPlayerRoleFilter] = useState<string>('ALL');
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('ALL');
   const [playerStatusFilter, setPlayerStatusFilter] = useState<
-    'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'INACTIVE'
+    'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'RETAINED' | 'INACTIVE'
   >('ALL');
   const [playerSortBy, setPlayerSortBy] = useState<'NUMBER' | 'NAME' | 'PRICE_HIGH' | 'PRICE_LOW'>('NUMBER');
   const [startingUnsoldRound, setStartingUnsoldRound] = useState(false);
@@ -1099,6 +1099,12 @@ export default function AuctioneerConsolePage() {
     return fullTeam || viewSquadTeam;
   }, [viewSquadTeam, tournamentTeamsData]);
 
+  const squadRetained = useMemo(() => {
+    const list = detailedSquadTeam?.retainedPlayers || [];
+    if (squadRoleFilter === 'ALL') return list;
+    return list.filter((r: any) => (r.playerRole || r.player?.role) === squadRoleFilter);
+  }, [detailedSquadTeam, squadRoleFilter]);
+
   const squadPurchases = useMemo(() => {
     if (!detailedSquadTeam?.purchases) return [];
     if (squadRoleFilter === 'ALL') return detailedSquadTeam.purchases;
@@ -1106,13 +1112,18 @@ export default function AuctioneerConsolePage() {
   }, [detailedSquadTeam, squadRoleFilter]);
 
   const squadRoleCounts = useMemo(() => {
-    const list = detailedSquadTeam?.purchases || [];
+    const retained = detailedSquadTeam?.retainedPlayers || [];
+    const purchases = detailedSquadTeam?.purchases || [];
+    const allRoles = [
+      ...retained.map((r: any) => r.playerRole || r.player?.role),
+      ...purchases.map((p: any) => p.player?.role)
+    ];
     return {
-      all: list.length,
-      batsman: list.filter((p: any) => p.player?.role === 'BATSMAN').length,
-      bowler: list.filter((p: any) => p.player?.role === 'BOWLER').length,
-      allRounder: list.filter((p: any) => p.player?.role === 'ALL_ROUNDER').length,
-      wicketKeeper: list.filter((p: any) => p.player?.role === 'WICKET_KEEPER').length,
+      all: allRoles.length,
+      batsman: allRoles.filter((r) => r === 'BATSMAN').length,
+      bowler: allRoles.filter((r) => r === 'BOWLER').length,
+      allRounder: allRoles.filter((r) => r === 'ALL_ROUNDER').length,
+      wicketKeeper: allRoles.filter((r) => r === 'WICKET_KEEPER').length,
     };
   }, [detailedSquadTeam]);
 
@@ -1251,14 +1262,16 @@ export default function AuctioneerConsolePage() {
         // Category filter
         if (playerCategoryFilter !== 'ALL' && p.playerCategory !== playerCategoryFilter) return false;
         // Status filter
-        const isSold = p.purchases && p.purchases.length > 0;
+        const isRetained = Boolean(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED');
+        const isSold = !isRetained && p.purchases && p.purchases.length > 0;
         const lotStatus = p.lots?.[0]?.status;
-        const isUnsold = !isSold && (lotStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
+        const isUnsold = !isRetained && !isSold && (lotStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
         const isMarquee = Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase() === 'marquee');
         const isActive = p.isActive !== false;
         if (playerStatusFilter === 'INACTIVE') return !isActive;
         if (!isActive) return false;
-        if (playerStatusFilter === 'AVAILABLE' && (isSold || isUnsold)) return false;
+        if (playerStatusFilter === 'RETAINED' && !isRetained) return false;
+        if (playerStatusFilter === 'AVAILABLE' && (isRetained || isSold || isUnsold)) return false;
         if (playerStatusFilter === 'SOLD' && !isSold) return false;
         if (playerStatusFilter === 'UNSOLD' && !isUnsold) return false;
         if (playerStatusFilter === 'MARQUEE' && !isMarquee) return false;
@@ -1283,11 +1296,21 @@ export default function AuctioneerConsolePage() {
 
   const soldCount = snapshot?.recentSoldLots?.length || 0;
   const remainingLotsCount = snapshot?.nextLots?.length || 0;
+  const retainedCount = useMemo(
+    () =>
+      allPlayersList.filter(
+        (p) =>
+          p.isActive !== false &&
+          Boolean(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED')
+      ).length,
+    [allPlayersList]
+  );
   const unsoldCount = useMemo(
     () =>
       allPlayersList.filter(
         (p) =>
           p.isActive !== false &&
+          !(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED') &&
           !(p.purchases && p.purchases.length > 0) &&
           (p.lots?.[0]?.status === 'UNSOLD' || p.allocationStatus === 'UNSOLD')
       ).length,
@@ -2846,7 +2869,14 @@ export default function AuctioneerConsolePage() {
                       {/* Squad Progress Bar */}
                       <div className="my-4">
                         <div className="flex items-center justify-between text-xs font-bold text-[#6E3B1F] mb-1.5">
-                          <span>Squad Slots: <strong className="text-[#452016]">{t.squadCount || purchases.length}</strong> / {maxSquad}</span>
+                          <span>
+                            Squad Slots: <strong className="text-[#452016]">{t.squadCount ?? ((fullTeam?.retainedPlayers?.length || 0) + purchases.length)}</strong> / {maxSquad}
+                            {(fullTeam?.retainedPlayers?.length || t.retainedCount || 0) > 0 && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase">
+                                {fullTeam?.retainedPlayers?.length ?? t.retainedCount} Retained
+                              </span>
+                            )}
+                          </span>
                           <span className="text-[#8D1619]">{squadPct}% Filled</span>
                         </div>
                         <div className="w-full h-2.5 bg-[#EBD29D] rounded-full overflow-hidden border border-[#B77B28]/50">
@@ -2860,13 +2890,38 @@ export default function AuctioneerConsolePage() {
                         </div>
                       </div>
 
-                      {/* Acquired Players Summary */}
+                      {/* Retained + Acquired Players Summary */}
                       <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        {Array.isArray(fullTeam?.retainedPlayers) && fullTeam.retainedPlayers.length > 0 && (
+                          <div className="space-y-1.5 pb-1.5 border-b border-[#B77B28]/30">
+                            <span className="text-[10px] uppercase font-black text-[#8D1619] tracking-wider block">
+                              RETAINED ({fullTeam.retainedPlayers.length})
+                            </span>
+                            {fullTeam.retainedPlayers.map((ret: any) => (
+                              <div
+                                key={ret.id || ret.playerId}
+                                className="p-2 bg-[#F4D79D]/35 rounded-xl border border-[#D99A27] flex items-center justify-between text-xs"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[8px] font-black uppercase shrink-0">
+                                    RETAINED
+                                  </span>
+                                  <span className="font-bold text-[#452016] uppercase truncate">
+                                    {ret.playerName}
+                                  </span>
+                                </div>
+                                <span className="font-black text-[#8D1619] tabular-nums shrink-0">
+                                  ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         <span className="text-[10px] uppercase font-black text-[#6E3B1F] tracking-wider block">
                           ACQUIRED ROSTER ({purchases.length})
                         </span>
                         {purchases.length === 0 ? (
-                          <p className="text-xs text-[#8F5312] italic py-2">No players acquired yet.</p>
+                          <p className="text-xs text-[#8F5312] italic py-2">No auction acquisitions yet.</p>
                         ) : (
                           purchases.map((purchase: any) => {
                             const p = purchase.player || purchase;
@@ -3629,8 +3684,13 @@ export default function AuctioneerConsolePage() {
                   Squad Size
                 </span>
                 <span className="text-lg font-black text-[#FFF7E6] tabular-nums">
-                  {detailedSquadTeam.purchases?.length || detailedSquadTeam.squadCount || 0} / {detailedSquadTeam.maxSquadLimit || 15}
+                  {detailedSquadTeam.squadCount ?? ((detailedSquadTeam.retainedPlayers?.length || 0) + (detailedSquadTeam.purchases?.length || 0))} / {detailedSquadTeam.maxSquadLimit || 15}
                 </span>
+                {(detailedSquadTeam.retainedPlayers?.length || 0) > 0 && (
+                  <span className="text-[10px] font-bold text-[#F0C56C] block">
+                    {detailedSquadTeam.retainedPlayers.length} Retained • {detailedSquadTeam.purchases?.length || 0} Auction
+                  </span>
+                )}
               </div>
 
               <div className="bg-[#560D12]/90 p-3 rounded-2xl border border-[#B77B28]/45">
@@ -3721,50 +3781,106 @@ export default function AuctioneerConsolePage() {
             </div>
 
             {/* Squad Players List / Empty State */}
-            {squadPurchases.length > 0 ? (
-              <div className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-1">
-                {squadPurchases.map((purchase: any) => {
-                  const p = purchase.player || purchase;
-                  return (
-                    <div
-                      key={purchase.id || p.id}
-                      className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-4 hover:border-[#F0C56C] transition-all shadow-xs"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {p.photoUrl ? (
-                          <ResponsivePlayerImage imageId={p.id} src={p.photoUrl} alt={p.fullName} fallbackText={p.fullName} className="h-12 w-12 shrink-0 rounded-xl border border-[#B77B28] shadow-xs" />
-                        ) : (
-                          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3B090D] to-[#650F13] text-[#F0C56C] font-black text-lg flex items-center justify-center shrink-0 border border-[#B77B28]/50">
-                            {p.fullName?.charAt(0) || 'P'}
+            {squadRetained.length > 0 || squadPurchases.length > 0 ? (
+              <div className="space-y-4 max-h-[50vh] overflow-y-auto pr-1">
+                {squadRetained.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-[#F0C56C]">
+                      <span>Retained Players ({squadRetained.length})</span>
+                      <span>₹{Number(detailedSquadTeam.retainedSpent || 0).toLocaleString()}</span>
+                    </div>
+                    {squadRetained.map((ret: any) => (
+                      <div
+                        key={ret.id || ret.playerId}
+                        className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#D99A27] flex items-center justify-between gap-4 shadow-xs"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {ret.playerPhotoUrl ? (
+                            <ResponsivePlayerImage imageId={ret.playerId} src={ret.playerPhotoUrl} alt={ret.playerName} fallbackText={ret.playerName} className="h-12 w-12 shrink-0 rounded-xl border border-[#D99A27] shadow-xs" />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3B090D] to-[#650F13] text-[#F0C56C] font-black text-lg flex items-center justify-center shrink-0 border border-[#D99A27]/60">
+                              {ret.playerName?.charAt(0) || 'P'}
+                            </div>
+                          )}
+                          <div className="truncate">
+                            <h4 className="font-black text-sm text-[#FFF7E6] tracking-tight leading-tight truncate">
+                              {ret.playerName}
+                            </h4>
+                            <div className="flex items-center gap-2 mt-1">
+                              <span className="bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                                RETAINED
+                              </span>
+                              <span className="bg-[#B51E22] text-[#FFF7E6] text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                                {String(ret.playerRole || '').replace(/_/g, ' ')}
+                              </span>
+                            </div>
                           </div>
-                        )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[9px] uppercase font-bold text-[#F0C56C] block tracking-wider">
+                            RETENTION PRICE
+                          </span>
+                          <span className="text-base font-black text-[#F0C56C] tabular-nums">
+                            ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-                        <div className="truncate">
-                          <h4 className="font-black text-sm text-[#FFF7E6] tracking-tight leading-tight truncate">
-                            {p.fullName}
-                          </h4>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="bg-[#B51E22] text-[#FFF7E6] text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
-                              {String(p.role).replace(/_/g, ' ')}
+                {squadPurchases.length > 0 && (
+                  <div className="space-y-2">
+                    {squadRetained.length > 0 && (
+                      <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                        <span>Auction Acquisitions ({squadPurchases.length})</span>
+                        <span>₹{Number(detailedSquadTeam.auctionSpent || 0).toLocaleString()}</span>
+                      </div>
+                    )}
+                    {squadPurchases.map((purchase: any) => {
+                      const p = purchase.player || purchase;
+                      return (
+                        <div
+                          key={purchase.id || p.id}
+                          className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-4 hover:border-[#F0C56C] transition-all shadow-xs"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            {p.photoUrl ? (
+                              <ResponsivePlayerImage imageId={p.id} src={p.photoUrl} alt={p.fullName} fallbackText={p.fullName} className="h-12 w-12 shrink-0 rounded-xl border border-[#B77B28] shadow-xs" />
+                            ) : (
+                              <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#3B090D] to-[#650F13] text-[#F0C56C] font-black text-lg flex items-center justify-center shrink-0 border border-[#B77B28]/50">
+                                {p.fullName?.charAt(0) || 'P'}
+                              </div>
+                            )}
+
+                            <div className="truncate">
+                              <h4 className="font-black text-sm text-[#FFF7E6] tracking-tight leading-tight truncate">
+                                {p.fullName}
+                              </h4>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="bg-[#B51E22] text-[#FFF7E6] text-[9px] font-black uppercase px-2 py-0.5 rounded-full">
+                                  {String(p.role).replace(/_/g, ' ')}
+                                </span>
+                                <span className="text-[10px] text-[#F0C56C] font-bold px-2 py-0.5 rounded-full bg-[#2A0609] border border-[#B77B28]/40">
+                                  {p.playerCategory || 'Regular'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <span className="text-[9px] uppercase font-bold text-[#E8C58E] block tracking-wider">
+                              PURCHASE PRICE
                             </span>
-                            <span className="text-[10px] text-[#F0C56C] font-bold px-2 py-0.5 rounded-full bg-[#2A0609] border border-[#B77B28]/40">
-                              {p.playerCategory || 'Regular'}
+                            <span className="text-base font-black text-emerald-300 tabular-nums">
+                              ₹{Number(purchase.purchasePrice || p.purchasePrice || p.basePrice).toLocaleString()}
                             </span>
                           </div>
                         </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <span className="text-[9px] uppercase font-bold text-[#E8C58E] block tracking-wider">
-                          PURCHASE PRICE
-                        </span>
-                        <span className="text-base font-black text-emerald-300 tabular-nums">
-                          ₹{Number(purchase.purchasePrice || p.purchasePrice || p.basePrice).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="py-12 px-6 text-center bg-[#560D12]/60 rounded-3xl border border-dashed border-[#B77B28]/45 flex flex-col items-center justify-center">
@@ -3903,6 +4019,15 @@ export default function AuctioneerConsolePage() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setPlayerStatusFilter('RETAINED')}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    playerStatusFilter === 'RETAINED' ? 'bg-[#D99A27] text-[#3B090D] shadow-xs' : 'text-[#E8C58E] hover:text-white'
+                  }`}
+                >
+                  Retained ({retainedCount})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setPlayerStatusFilter('MARQUEE')}
                   className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
                     playerStatusFilter === 'MARQUEE' ? 'bg-[#D99A27] text-[#3B090D] shadow-xs' : 'text-[#E8C58E] hover:text-white'
@@ -3929,16 +4054,19 @@ export default function AuctioneerConsolePage() {
               <div className="max-h-[55vh] overflow-y-auto pr-1 space-y-2">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {filteredPlayers.map((p) => {
+                    const isRetained = Boolean(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED');
                     const purchase = p.purchases?.[0];
-                    const isSold = !!purchase;
+                    const isSold = !isRetained && !!purchase;
 
                     return (
                       <div
                         key={p.id}
                         className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                          isSold
-                            ? 'bg-[#073D35]/70 border-[#075C4C]'
-                            : 'bg-[#560D12]/90 border-[#B77B28]/45 hover:border-[#F0C56C]'
+                          isRetained
+                            ? 'bg-[#3B090D]/90 border-[#D99A27]'
+                            : isSold
+                              ? 'bg-[#073D35]/70 border-[#075C4C]'
+                              : 'bg-[#560D12]/90 border-[#B77B28]/45 hover:border-[#F0C56C]'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -3971,7 +4099,20 @@ export default function AuctioneerConsolePage() {
 
                         {/* Status Badge */}
                         <div className="text-right shrink-0">
-                          {isSold ? (
+                          {isRetained ? (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#D99A27] text-[#3B090D] shadow-xs">
+                                <Lock className="w-3 h-3" />
+                                <span>RETAINED</span>
+                              </span>
+                              <span className="text-xs font-black text-[#FFF7E6] block">
+                                {p.retainedPlayer?.team?.name || 'Franchise'}
+                              </span>
+                              <span className="text-[11px] font-bold text-[#F0C56C] block tabular-nums">
+                                ₹{Number(p.retainedPlayer?.retentionPrice || 0).toLocaleString()}
+                              </span>
+                            </div>
+                          ) : isSold ? (
                             <div className="space-y-1">
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/40 shadow-xs">
                                 <CheckCircle className="w-3 h-3 text-[#F0C56C]" />

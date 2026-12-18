@@ -269,7 +269,16 @@ export class PlayerController {
                 orderBy: { sequenceOrder: 'desc' },
                 take: 1
               },
-              purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true, acquisitionType: true } }
+              purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true, acquisitionType: true } },
+              retainedPlayer: {
+                select: {
+                  id: true,
+                  teamId: true,
+                  retentionPrice: true,
+                  retainedAt: true,
+                  team: { select: { id: true, name: true, abbreviation: true, color: true } }
+                }
+              }
             },
             orderBy: [{ playerCategory: 'asc' }, { playerNumber: 'asc' }, { fullName: 'asc' }]
           })
@@ -321,6 +330,7 @@ export class PlayerController {
           if (poolStatusFilter === 'SOLD' && !(p.purchases.length > 0 || p.poolStatus === 'SOLD')) return false;
           if (poolStatusFilter === 'UNSOLD' && p.poolStatus !== 'UNSOLD') return false;
           if (poolStatusFilter === 'MARQUEE' && !(p.isMarquee || p.poolStatus === 'MARQUEE')) return false;
+          if (poolStatusFilter === 'RETAINED' && p.poolStatus !== 'RETAINED') return false;
           if (poolStatusFilter === 'INACTIVE' && p.poolStatus !== 'INACTIVE') return false;
         }
         if (statusFilter === 'COMPLETE' || statusFilter === 'READY_FOR_AUCTION') {
@@ -424,6 +434,15 @@ export class PlayerController {
           purchases: {
             where: { isReversed: false },
             include: { team: { select: { id: true, name: true, abbreviation: true, color: true } } }
+          },
+          retainedPlayer: {
+            select: {
+              id: true,
+              teamId: true,
+              retentionPrice: true,
+              retainedAt: true,
+              team: { select: { id: true, name: true, abbreviation: true, color: true } }
+            }
           }
         },
         orderBy: [{ playerNumber: 'asc' }, { fullName: 'asc' }]
@@ -453,6 +472,7 @@ export class PlayerController {
           if (requestedPoolStatus === 'SOLD') return p.purchases.length > 0 || p.poolStatus === 'SOLD';
           if (requestedPoolStatus === 'UNSOLD') return p.poolStatus === 'UNSOLD';
           if (requestedPoolStatus === 'MARQUEE') return p.isMarquee || p.poolStatus === 'MARQUEE';
+          if (requestedPoolStatus === 'RETAINED') return p.poolStatus === 'RETAINED';
           if (requestedPoolStatus === 'AVAILABLE' || requestedPoolStatus === 'IN_POOL') {
             return p.poolStatus === 'AVAILABLE';
           }
@@ -541,6 +561,17 @@ export class PlayerController {
               }
             }
           },
+          retainedPlayer: {
+            select: {
+              id: true,
+              teamId: true,
+              retentionPrice: true,
+              retainedAt: true,
+              team: {
+                select: { id: true, name: true, abbreviation: true, color: true, logoUrl: true }
+              }
+            }
+          },
           lots: {
             select: {
               id: true,
@@ -556,9 +587,12 @@ export class PlayerController {
 
       const formatted = players.map((p) => {
         const activePurchase = p.purchases[0] || null;
+        const retained = p.retainedPlayer || null;
         const latestLot = p.lots[0] || null;
-        let auctionStatus: 'SOLD' | 'UNSOLD' | 'ACTIVE' | 'AVAILABLE' | 'MARQUEE_ALLOCATED' = 'AVAILABLE';
-        if (p.allocationStatus === 'MARQUEE_ALLOCATED' || activePurchase?.acquisitionType === 'MARQUEE_DRAFT') {
+        let auctionStatus: 'SOLD' | 'UNSOLD' | 'ACTIVE' | 'AVAILABLE' | 'MARQUEE_ALLOCATED' | 'RETAINED' = 'AVAILABLE';
+        if (retained || p.allocationStatus === 'RETAINED') {
+          auctionStatus = 'RETAINED';
+        } else if (p.allocationStatus === 'MARQUEE_ALLOCATED' || activePurchase?.acquisitionType === 'MARQUEE_DRAFT') {
           auctionStatus = 'MARQUEE_ALLOCATED';
         } else if (activePurchase) {
           auctionStatus = 'SOLD';
@@ -573,6 +607,12 @@ export class PlayerController {
           stats: formatPlayerStatistics(p.stats, false),
           basePrice: Number(p.basePrice),
           auctionStatus,
+          isRetained: Boolean(retained || p.allocationStatus === 'RETAINED'),
+          retentionPrice: retained ? Number(retained.retentionPrice) : null,
+          retainedToTeam: retained?.team || null,
+          retainedPlayer: retained
+            ? { ...retained, retentionPrice: Number(retained.retentionPrice) }
+            : null,
           soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
           soldToTeam: activePurchase?.team || null,
           purchases: p.purchases.map((pur) => ({
@@ -617,6 +657,9 @@ export class PlayerController {
           consents: true,
           purchases: {
             where: { isReversed: false },
+            include: { team: true }
+          },
+          retainedPlayer: {
             include: { team: true }
           },
           lots: {
@@ -1079,6 +1122,7 @@ export class PlayerController {
         where: { id },
         include: {
           purchases: { where: { isReversed: false }, select: { id: true } },
+          retainedPlayer: { select: { id: true } },
           lots: { select: { id: true, status: true } }
         }
       });
@@ -1089,6 +1133,14 @@ export class PlayerController {
 
       const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
       if (!access) return;
+
+      if (existing.retainedPlayer) {
+        res.status(400).json({
+          success: false,
+          message: 'Retained players cannot be deactivated or returned to the auction pool. Remove their retention in Franchise Teams first.'
+        });
+        return;
+      }
 
       if (!desiredActive) {
         if (existing.lots.some((l) => l.status === LotStatus.ACTIVE)) {
@@ -1158,6 +1210,7 @@ export class PlayerController {
         where: { id },
         include: {
           purchases: { select: { id: true } },
+          retainedPlayer: { select: { id: true } },
           lots: {
             include: { _count: { select: { bids: true } } }
           }
@@ -1171,6 +1224,14 @@ export class PlayerController {
 
       const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManagePlayers');
       if (!access) return;
+
+      if (existing.retainedPlayer) {
+        res.status(400).json({
+          success: false,
+          message: 'Cannot delete a retained player. Remove the retention assignment in Franchise Teams first.'
+        });
+        return;
+      }
 
       const hasPurchases = existing.purchases.length > 0;
       const hasBidsOrLiveLot = existing.lots.some(

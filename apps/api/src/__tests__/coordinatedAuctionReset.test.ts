@@ -4,9 +4,9 @@ import { APPROVED_GOKUL_MARQUEE_ROSTER } from '../modules/marqueeDraft/marqueeRo
 import { calculateSequentialRefundEntries, GokulCupSeason2ResetService } from '../modules/tournaments/gokulCupSeason2ResetService';
 
 const EXPECTED = {
-  MEN: { players: 103, teams: 10, limit: 10 },
-  WOMEN: { players: 56, teams: 6, limit: 9 },
-  LEGENDS: { players: 29, teams: 3, limit: 10 }
+  MEN: { players: 104, teams: 10, limit: 10 },
+  WOMEN: { players: 58, teams: 6, limit: 9 },
+  LEGENDS: { players: 30, teams: 3, limit: 10 }
 } as const;
 
 test('refund ledger balances advance sequentially for mixed marquee and auction purchases by one franchise', () => {
@@ -41,7 +41,14 @@ function createReadOnlyResetFixture() {
     const categoryTeams = Array.from({ length: expected.teams }, (_, i) => ({
       id: `team-${categoryKey}-${i + 1}`,
       tournamentId,
-      name: categoryKey === 'MEN' && i === 0 ? 'GCC Legends' : `${categoryKey} Franchise ${i + 1}`,
+      name:
+        categoryKey === 'MEN' && i === 0
+          ? 'GCC Legends'
+          : categoryKey === 'WOMEN' && i === 0
+            ? 'Bhoomi United'
+            : categoryKey === 'WOMEN' && i === 1
+              ? 'Fearless Flames'
+              : `${categoryKey} Franchise ${i + 1}`,
       initialPurse: 200000n,
       remainingPurse: 200000n
     }));
@@ -96,8 +103,8 @@ function createReadOnlyResetFixture() {
       selectedAt: new Date(),
       revealedAt: new Date()
     }));
-    const directs = approved.filter((entry) => entry.isDirectAllocation).map((entry) => ({
-      id: `direct-${categoryKey}`,
+    const directs = approved.filter((entry) => entry.isDirectAllocation).map((entry, idx) => ({
+      id: `direct-${categoryKey}-${idx + 1}`,
       playerId: categoryPlayers.find((p) => p.fullName === entry.dbPlayerName)!.id,
       teamId: categoryTeams.find((team) => team.name === entry.directTargetTeamName)?.id || null,
       targetTeamName: entry.directTargetTeamName,
@@ -152,7 +159,7 @@ function createReadOnlyResetFixture() {
   ledgers.push({ id: 'ledger-rajesh-debit', teamId: legendsTeam.id, entryType: 'DEDUCTION', purchaseId: 'purchase-rajesh-test', amount: -10000n, balanceAfter: 190000n });
 
   const bhumi = players.find((p) => p.fullName === 'Bhumi Malay Shah');
-  const womenTeam = teams.find((team) => team.name === 'WOMEN Franchise 1');
+  const womenTeam = teams.find((team) => team.name === 'Bhoomi United');
   womenTeam.remainingPurse = 170000n;
   purchases.push({
     id: 'purchase-marquee-test',
@@ -209,7 +216,7 @@ test('coordinated Season 2 dry-run includes all categories and test purchases wi
   assert.equal(preview.transactionCategories.length, 3);
   assert.deepEqual(preview.transactionCategories.map((c: any) => c.category), ['MEN', 'WOMEN', 'LEGENDS']);
   assert.equal(preview.counts.franchisesPreserved, 19);
-  assert.equal(preview.counts.playersPreserved, 188);
+  assert.equal(preview.counts.playersPreserved, 192);
   assert.equal(preview.counts.activePurchasesToReverse, 2);
   assert.equal(preview.counts.auctionPurchasesToReverse, 1);
   assert.equal(preview.counts.marqueePurchasesToReverse, 1);
@@ -218,7 +225,7 @@ test('coordinated Season 2 dry-run includes all categories and test purchases wi
   assert.equal(preview.counts.activeMarqueeAllocationsToReverse, 1);
   assert.equal(preview.counts.ledgerEntriesPreserved, 2);
   assert.equal(preview.approvedMarqueeRoster.length, 19);
-  assert.equal(preview.categories.flatMap((c: any) => c.playersAfter).filter((p: any) => p.eligibilityAfter === 'LIVE_AUCTION_POOL').length, 169);
+  assert.equal(preview.categories.flatMap((c: any) => c.playersAfter).filter((p: any) => p.eligibilityAfter === 'LIVE_AUCTION_POOL').length, 173);
   assert.equal(preview.categories.flatMap((c: any) => c.playersAfter).filter((p: any) => p.eligibilityAfter === 'MARQUEE_DRAFT').length, 19);
   assert.equal(preview.categories.flatMap((c: any) => c.franchises).every((team: any) => team.expectedPurseAfterReset === 200000), true);
   assert.equal(preview.approvedMarqueeRoster.find((p: any) => p.name === 'Rajesh Hirji Dedhia').price, 30000);

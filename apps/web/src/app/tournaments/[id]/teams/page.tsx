@@ -36,7 +36,11 @@ import {
   ChevronRight,
   TrendingDown,
   UserCheck,
-  Edit3
+  Edit3,
+  Trash2,
+  X,
+  Search,
+  Shield
 } from 'lucide-react';
 
 const PRESET_COLORS = [
@@ -89,6 +93,17 @@ export default function TeamsPage() {
   const [copied, setCopied] = useState(false);
   const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
 
+  // Retained players management modal state
+  const [selectedTeamIdForRetention, setSelectedTeamIdForRetention] = useState<string | null>(null);
+  const [retPlayerSearch, setRetPlayerSearch] = useState('');
+  const [retSelectedPlayerId, setRetSelectedPlayerId] = useState('');
+  const [retPriceInput, setRetPriceInput] = useState('');
+  const [isSubmittingRetention, setIsSubmittingRetention] = useState(false);
+  const [editingRetentionId, setEditingRetentionId] = useState<string | null>(null);
+  const [editingRetentionPrice, setEditingRetentionPrice] = useState('');
+  const [confirmRemoveRetentionId, setConfirmRemoveRetentionId] = useState<string | null>(null);
+  const [retentionFeedback, setRetentionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
   const { data: teamsResponse, isLoading, refetch } = useQuery({
     queryKey: ['teams', tournamentId, 'series'],
     queryFn: async () => {
@@ -133,9 +148,130 @@ export default function TeamsPage() {
     const totalAllocated = filteredTeams.reduce((acc, t) => acc + (Number(t.initialPurse) || 0), 0);
     const totalSpent = filteredTeams.reduce((acc, t) => acc + (Number(t.spentPurse) || 0), 0);
     const totalRemaining = filteredTeams.reduce((acc, t) => acc + (Number(t.remainingPurse) || 0), 0);
-    const totalPlayersAcquired = filteredTeams.reduce((acc, t) => acc + (t.purchases?.length || 0), 0);
+    const totalPlayersAcquired = filteredTeams.reduce(
+      (acc, t) => acc + (Number(t.squadCount ?? ((t.retainedPlayers?.length || 0) + (t.purchases?.length || 0)))),
+      0
+    );
     return { totalTeams, totalAllocated, totalSpent, totalRemaining, totalPlayersAcquired };
   }, [filteredTeams]);
+
+  const retentionTeam = useMemo(
+    () => teams.find((t: any) => t.id === selectedTeamIdForRetention) || null,
+    [teams, selectedTeamIdForRetention]
+  );
+
+  const activeSquadTeam = useMemo(
+    () => (selectedTeamForSquad ? teams.find((t: any) => t.id === selectedTeamForSquad.id) || selectedTeamForSquad : null),
+    [teams, selectedTeamForSquad]
+  );
+
+  const {
+    data: retentionEligiblePlayers = [],
+    isLoading: isLoadingEligiblePlayers,
+    refetch: refetchEligiblePlayers
+  } = useQuery({
+    queryKey: ['retention-eligible-players', retentionTeam?.tournamentId],
+    queryFn: async () => {
+      if (!retentionTeam?.tournamentId) return [];
+      const res: any = await api.get(
+        `/players/admin/manage?tournamentId=${retentionTeam.tournamentId}&poolStatus=AVAILABLE&limit=500`
+      );
+      return res?.data?.players || [];
+    },
+    enabled: !!retentionTeam?.tournamentId
+  });
+
+  const filteredEligiblePlayers = useMemo(() => {
+    const q = retPlayerSearch.trim().toLowerCase();
+    return retentionEligiblePlayers.filter((p: any) => {
+      if (!q) return true;
+      return `${p.fullName} #${p.playerNumber || ''} ${p.role || ''} ${p.playerCategory || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [retentionEligiblePlayers, retPlayerSearch]);
+
+  const openRetentionModal = (team: any) => {
+    setSelectedTeamIdForRetention(team.id);
+    setRetPlayerSearch('');
+    setRetSelectedPlayerId('');
+    setRetPriceInput('');
+    setEditingRetentionId(null);
+    setEditingRetentionPrice('');
+    setConfirmRemoveRetentionId(null);
+    setRetentionFeedback(null);
+  };
+
+  const handleAssignRetention = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!retentionTeam || !retSelectedPlayerId) return;
+    const price = Number(retPriceInput);
+    if (!Number.isFinite(price) || price <= 0) {
+      setRetentionFeedback({ type: 'error', message: 'Enter a valid retention price greater than ₹0.' });
+      return;
+    }
+    setIsSubmittingRetention(true);
+    setRetentionFeedback(null);
+    try {
+      const res: any = await api.post(`/teams/${retentionTeam.id}/retentions`, {
+        playerId: retSelectedPlayerId,
+        retentionPrice: Math.round(price)
+      });
+      setRetSelectedPlayerId('');
+      setRetPriceInput('');
+      setRetentionFeedback({
+        type: 'success',
+        message: res?.message || 'Player retained and permanently locked to this franchise.'
+      });
+      await Promise.all([refetch(), refetchEligiblePlayers()]);
+    } catch (err: any) {
+      setRetentionFeedback({ type: 'error', message: err.message || 'Failed to retain player.' });
+    } finally {
+      setIsSubmittingRetention(false);
+    }
+  };
+
+  const handleSaveRetentionPrice = async (retentionId: string) => {
+    if (!retentionTeam) return;
+    const price = Number(editingRetentionPrice);
+    if (!Number.isFinite(price) || price <= 0) {
+      setRetentionFeedback({ type: 'error', message: 'Retention price must be greater than ₹0.' });
+      return;
+    }
+    setIsSubmittingRetention(true);
+    setRetentionFeedback(null);
+    try {
+      await api.patch(`/teams/${retentionTeam.id}/retentions/${retentionId}`, {
+        retentionPrice: Math.round(price)
+      });
+      setEditingRetentionId(null);
+      setRetentionFeedback({ type: 'success', message: 'Retention price updated.' });
+      await refetch();
+    } catch (err: any) {
+      setRetentionFeedback({ type: 'error', message: err.message || 'Failed to update retention price.' });
+    } finally {
+      setIsSubmittingRetention(false);
+    }
+  };
+
+  const handleRemoveRetention = async (retentionId: string) => {
+    if (!retentionTeam) return;
+    setIsSubmittingRetention(true);
+    setRetentionFeedback(null);
+    try {
+      await api.delete(`/teams/${retentionTeam.id}/retentions/${retentionId}`);
+      setConfirmRemoveRetentionId(null);
+      setRetentionFeedback({
+        type: 'success',
+        message: 'Retention removed. Player returned to the available pool.'
+      });
+      await Promise.all([refetch(), refetchEligiblePlayers()]);
+    } catch (err: any) {
+      setRetentionFeedback({ type: 'error', message: err.message || 'Failed to remove retention.' });
+    } finally {
+      setIsSubmittingRetention(false);
+    }
+  };
 
   const openAddTeamModal = () => {
     const defaultCatTournament =
@@ -378,7 +514,15 @@ export default function TeamsPage() {
                       const owner = team.memberships?.find((m: any) => m.role === 'PRIMARY_OWNER')?.user;
                       const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
                       const isIdentityPending = String(team.name || '').trim().toLowerCase() === 'pending';
-                      const squadSize = team.purchases?.length || 0;
+                      const retainedPlayers: any[] = Array.isArray(team.retainedPlayers) ? team.retainedPlayers : [];
+                      const retainedCount = Number(team.retainedCount ?? retainedPlayers.length);
+                      const retainedSpent = Number(
+                        team.retainedSpent ??
+                          retainedPlayers.reduce((sum: number, r: any) => sum + (Number(r.retentionPrice) || 0), 0)
+                      );
+                      const auctionCount = Number(team.auctionCount ?? team.purchases?.length ?? 0);
+                      const auctionSpent = Number(team.auctionSpent ?? Math.max(0, (Number(team.spentPurse) || 0) - retainedSpent));
+                      const squadSize = Number(team.squadCount ?? retainedCount + auctionCount);
                       const spentPct = team.initialPurse > 0
                         ? Math.min(100, Math.round(((team.spentPurse || 0) / team.initialPurse) * 100))
                         : 0;
@@ -530,6 +674,33 @@ export default function TeamsPage() {
                                 </div>
                               </div>
 
+                              {/* Retained Players Summary & Action */}
+                              <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#FFFDF7] rounded-2xl border border-[#B77B28]/55">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#B77B28]/20 text-[#6E3B1F] border border-[#B77B28]/40 text-[9px] font-black uppercase tracking-wider">
+                                      Retained
+                                    </span>
+                                    <span className="text-xs font-black text-[#452016] tabular-nums">
+                                      {retainedCount} Player{retainedCount === 1 ? '' : 's'}
+                                    </span>
+                                    <span className="text-[11px] font-bold text-[#8D1619] tabular-nums">
+                                      (₹{retainedSpent.toLocaleString()})
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] font-semibold text-[#6E3B1F] mt-0.5 tabular-nums">
+                                    Auction: {auctionCount} • ₹{auctionSpent.toLocaleString()}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openRetentionModal(team)}
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#8D1619] hover:bg-[#6E1012] text-[#FFF7E6] text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                                >
+                                  Manage
+                                </button>
+                              </div>
+
                               {/* Owner Section */}
                               <div>
                                 <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block mb-1.5">
@@ -597,17 +768,17 @@ export default function TeamsPage() {
                           </div>
 
                           {/* Squad Footer with Roster Drawer Trigger */}
-                          <div className="p-4 bg-[#F4D79D]/35 border-t border-[#B77B28]/35 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <Users className="w-4 h-4 text-[#8D1619]" />
-                              <span className="text-xs font-bold text-[#452016] tabular-nums">
-                                {team.maxSquadLimit ? `${squadSize} / ${team.maxSquadLimit}` : squadSize} Players Acquired
+                          <div className="p-4 bg-[#F4D79D]/35 border-t border-[#B77B28]/35 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Users className="w-4 h-4 text-[#8D1619] shrink-0" />
+                              <span className="text-xs font-bold text-[#452016] tabular-nums truncate">
+                                {team.maxSquadLimit ? `${squadSize} / ${team.maxSquadLimit}` : squadSize} Squad ({retainedCount} Ret)
                               </span>
                             </div>
 
                             <button
                               onClick={() => setSelectedTeamForSquad(team)}
-                              className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 group cursor-pointer"
+                              className="text-xs font-black text-[#8D1619] hover:text-[#452016] flex items-center gap-1 group cursor-pointer shrink-0"
                             >
                               <span>View Squad</span>
                               <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -634,55 +805,138 @@ export default function TeamsPage() {
       </main>
 
       {/* Team Squad Roster Modal */}
-      {selectedTeamForSquad && (
+      {activeSquadTeam && (
         <Modal
-          isOpen={!!selectedTeamForSquad}
+          isOpen={!!activeSquadTeam}
           onClose={() => setSelectedTeamForSquad(null)}
-          title={`${selectedTeamForSquad.name} Squad Roster`}
-          subtitle={`${selectedTeamForSquad.purchases?.length || 0} players acquired • ₹${Number(selectedTeamForSquad.spentPurse || 0).toLocaleString()} spent`}
+          title={`${activeSquadTeam.name} Squad Roster`}
+          subtitle={`${activeSquadTeam.retainedCount ?? activeSquadTeam.retainedPlayers?.length ?? 0} retained + ${activeSquadTeam.auctionCount ?? activeSquadTeam.purchases?.length ?? 0} auction • ₹${Number(activeSquadTeam.spentPurse || 0).toLocaleString()} spent`}
           maxWidth="2xl"
         >
           <div className="space-y-4">
-            {selectedTeamForSquad.purchases && selectedTeamForSquad.purchases.length > 0 ? (
-              <div className="divide-y divide-gray-100 max-h-[60vh] overflow-y-auto">
-                {selectedTeamForSquad.purchases.map((pur: any) => (
-                  <div key={pur.id} className="py-3 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      {pur.player.photoUrl ? (
-                        <ResponsivePlayerImage imageId={pur.player.id} src={pur.player.photoUrl} alt={pur.player.fullName} fallbackText={pur.player.fullName} className="h-10 w-10 shrink-0 rounded-2xl border border-slate-200" />
-                      ) : (
-                        <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 font-bold flex items-center justify-center text-xs">
-                          {pur.player.fullName.charAt(0)}
+            <div className="max-h-[60vh] overflow-y-auto space-y-5 pr-1">
+              {activeSquadTeam.retainedPlayers && activeSquadTeam.retainedPlayers.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-amber-200">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-800">
+                      Retained Players ({activeSquadTeam.retainedPlayers.length})
+                    </span>
+                    <span className="text-[11px] font-bold text-amber-700 tabular-nums">
+                      ₹{Number(activeSquadTeam.retainedSpent || 0).toLocaleString()} Retained
+                    </span>
+                  </div>
+                  <div className="divide-y divide-amber-100/80">
+                    {activeSquadTeam.retainedPlayers.map((ret: any) => (
+                      <div key={ret.id} className="py-2.5 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          {ret.playerPhotoUrl ? (
+                            <ResponsivePlayerImage
+                              imageId={ret.playerId}
+                              src={ret.playerPhotoUrl}
+                              alt={ret.playerName}
+                              fallbackText={ret.playerName}
+                              className="h-10 w-10 shrink-0 rounded-2xl border border-amber-300"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 font-bold flex items-center justify-center text-xs">
+                              {ret.playerName?.charAt(0) || 'P'}
+                            </div>
+                          )}
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-bold text-admin-text text-sm">{ret.playerName}</p>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider">
+                                RETAINED
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-[11px] text-admin-muted">
+                              {ret.playerNumber ? <span>#{ret.playerNumber}</span> : null}
+                              <span className="font-semibold text-brand-600 uppercase">
+                                {ret.playerRole?.replace(/_/g, ' ')}
+                              </span>
+                              {ret.playerCategory ? (
+                                <>
+                                  <span>•</span>
+                                  <span>{ret.playerCategory}</span>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
                         </div>
-                      )}
-                      <div>
-                        <p className="font-bold text-admin-text text-sm">{pur.player.fullName}</p>
-                        <div className="flex items-center gap-2 text-[11px] text-admin-muted">
-                          <span className="font-semibold text-brand-600 uppercase">
-                            {pur.player.role?.replace(/_/g, ' ')}
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-bold text-amber-700 uppercase block">Retention</span>
+                          <span className="text-sm font-black text-amber-800 tabular-nums">
+                            ₹{Number(ret.retentionPrice || 0).toLocaleString()}
                           </span>
-                          <span>•</span>
-                          <span>{pur.player.playerCategory || 'Regular'}</span>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-admin-muted uppercase block">Winning Bid</span>
-                      <span className="text-sm font-black text-emerald-600 tabular-nums">
-                        ₹{Number(pur.purchasePrice).toLocaleString()}
-                      </span>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-12 text-center text-admin-muted text-sm font-medium">
-                No players have been acquired by this team yet. Live auction acquisitions will appear here automatically.
-              </div>
-            )}
+                </div>
+              )}
 
-            <div className="pt-3 border-t border-admin-border flex justify-end">
+              <div>
+                <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-gray-200">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-admin-muted">
+                    Auction Acquisitions ({activeSquadTeam.purchases?.length || 0})
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                    ₹{Number(activeSquadTeam.auctionSpent || 0).toLocaleString()} Auction
+                  </span>
+                </div>
+                {activeSquadTeam.purchases && activeSquadTeam.purchases.length > 0 ? (
+                  <div className="divide-y divide-gray-100">
+                    {activeSquadTeam.purchases.map((pur: any) => (
+                      <div key={pur.id} className="py-3 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          {pur.player.photoUrl ? (
+                            <ResponsivePlayerImage imageId={pur.player.id} src={pur.player.photoUrl} alt={pur.player.fullName} fallbackText={pur.player.fullName} className="h-10 w-10 shrink-0 rounded-2xl border border-slate-200" />
+                          ) : (
+                            <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 font-bold flex items-center justify-center text-xs">
+                              {pur.player.fullName.charAt(0)}
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-bold text-admin-text text-sm">{pur.player.fullName}</p>
+                            <div className="flex items-center gap-2 text-[11px] text-admin-muted">
+                              <span className="font-semibold text-brand-600 uppercase">
+                                {pur.player.role?.replace(/_/g, ' ')}
+                              </span>
+                              <span>•</span>
+                              <span>{pur.player.playerCategory || 'Regular'}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-[10px] font-bold text-admin-muted uppercase block">Winning Bid</span>
+                          <span className="text-sm font-black text-emerald-600 tabular-nums">
+                            ₹{Number(pur.purchasePrice).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-6 text-center text-admin-muted text-xs font-medium">
+                    No auction acquisitions yet. Live auction purchases will appear here automatically.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-admin-border flex items-center justify-between">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const t = activeSquadTeam;
+                  setSelectedTeamForSquad(null);
+                  openRetentionModal(t);
+                }}
+              >
+                Manage Retained Players
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
@@ -1025,6 +1279,284 @@ export default function TeamsPage() {
               </Button>
             </div>
           )}
+        </Modal>
+      )}
+
+      {/* Manage Retained Players Modal */}
+      {retentionTeam && (
+        <Modal
+          isOpen={!!retentionTeam}
+          onClose={() => {
+            setSelectedTeamIdForRetention(null);
+            setConfirmRemoveRetentionId(null);
+            setEditingRetentionId(null);
+            setRetentionFeedback(null);
+          }}
+          title={`${retentionTeam.name} — Retained Players`}
+          subtitle={`${retentionTeam.categoryKey || 'Tournament'} • Permanent retention locks players out of auction resets`}
+          maxWidth="2xl"
+        >
+          <div className="space-y-5">
+            {/* Summary Metrics */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                  Retained Count
+                </span>
+                <span className="text-lg font-black text-amber-950 tabular-nums">
+                  {retentionTeam.retainedCount ?? retentionTeam.retainedPlayers?.length ?? 0}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">
+                  Retained Spent
+                </span>
+                <span className="text-lg font-black text-amber-950 tabular-nums">
+                  ₹{Number(retentionTeam.retainedSpent || 0).toLocaleString()}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 block">
+                  Remaining Purse
+                </span>
+                <span className="text-lg font-black text-emerald-950 tabular-nums">
+                  ₹{Number(retentionTeam.remainingPurse || 0).toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {retentionFeedback && (
+              <div
+                className={`p-3 rounded-2xl border text-xs font-bold ${
+                  retentionFeedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                {retentionFeedback.message}
+              </div>
+            )}
+
+            {/* Existing Retained Players List */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-admin-muted">
+                  Assigned Retained Players
+                </h4>
+              </div>
+              {retentionTeam.retainedPlayers && retentionTeam.retainedPlayers.length > 0 ? (
+                <div className="divide-y divide-gray-100 max-h-60 overflow-y-auto border border-gray-200 rounded-2xl px-3">
+                  {retentionTeam.retainedPlayers.map((ret: any) => {
+                    const isEditingThis = editingRetentionId === ret.id;
+                    const isConfirmingRemove = confirmRemoveRetentionId === ret.id;
+                    return (
+                      <div key={ret.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {ret.playerPhotoUrl ? (
+                            <ResponsivePlayerImage
+                              imageId={ret.playerId}
+                              src={ret.playerPhotoUrl}
+                              alt={ret.playerName}
+                              fallbackText={ret.playerName}
+                              className="h-10 w-10 shrink-0 rounded-2xl border border-amber-300"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 font-bold flex items-center justify-center text-xs shrink-0">
+                              {ret.playerName?.charAt(0) || 'P'}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-admin-text text-sm truncate">{ret.playerName}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                                RETAINED
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-admin-muted">
+                              {ret.playerNumber ? `#${ret.playerNumber} • ` : ''}
+                              {ret.playerRole?.replace(/_/g, ' ')}
+                              {ret.playerCategory ? ` • ${ret.playerCategory}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isEditingThis ? (
+                            <>
+                              <input
+                                type="number"
+                                min={1}
+                                value={editingRetentionPrice}
+                                onChange={(e) => setEditingRetentionPrice(e.target.value)}
+                                className="w-28 px-2.5 py-1.5 rounded-xl border border-amber-400 text-xs font-bold text-admin-text tabular-nums"
+                                disabled={isSubmittingRetention}
+                              />
+                              <Button
+                                size="xs"
+                                variant="primary"
+                                onClick={() => handleSaveRetentionPrice(ret.id)}
+                                disabled={isSubmittingRetention}
+                              >
+                                Save
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingRetentionId(null)}
+                                className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 cursor-pointer"
+                                title="Cancel"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          ) : isConfirmingRemove ? (
+                            <>
+                              <span className="text-[11px] font-bold text-rose-700">Remove?</span>
+                              <Button
+                                size="xs"
+                                variant="danger"
+                                onClick={() => handleRemoveRetention(ret.id)}
+                                disabled={isSubmittingRetention}
+                              >
+                                Confirm Remove
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="secondary"
+                                onClick={() => setConfirmRemoveRetentionId(null)}
+                                disabled={isSubmittingRetention}
+                              >
+                                Cancel
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-sm font-black text-amber-800 tabular-nums mr-1">
+                                ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRetentionId(ret.id);
+                                  setEditingRetentionPrice(String(ret.retentionPrice || ''));
+                                  setConfirmRemoveRetentionId(null);
+                                }}
+                                className="p-1.5 rounded-lg border border-gray-200 text-admin-text hover:bg-gray-50 cursor-pointer"
+                                title="Edit retention price"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmRemoveRetentionId(ret.id);
+                                  setEditingRetentionId(null);
+                                }}
+                                className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Remove retained player"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl border border-dashed border-gray-300 text-center text-xs font-medium text-admin-muted">
+                  No players retained for {retentionTeam.name} yet.
+                </div>
+              )}
+            </div>
+
+            {/* Add Retained Player Form */}
+            <form onSubmit={handleAssignRetention} className="pt-4 border-t border-gray-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-black uppercase tracking-wider text-admin-text">
+                  Retain Eligible Player ({retentionTeam.categoryKey || 'Same Category Only'})
+                </h4>
+                <span className="text-[11px] font-semibold text-admin-muted">
+                  {isLoadingEligiblePlayers ? 'Loading pool...' : `${filteredEligiblePlayers.length} available`}
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-admin-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Filter players by name, #number or role..."
+                  value={retPlayerSearch}
+                  onChange={(e) => setRetPlayerSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs text-admin-text bg-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-admin-muted block mb-1">
+                    Player
+                  </label>
+                  <select
+                    value={retSelectedPlayerId}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      setRetSelectedPlayerId(pid);
+                      const chosen = retentionEligiblePlayers.find((p: any) => p.id === pid);
+                      if (chosen && !retPriceInput) {
+                        setRetPriceInput(String(chosen.basePrice || 10000));
+                      }
+                    }}
+                    required
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-admin-text bg-white"
+                  >
+                    <option value="">Select eligible player from {retentionTeam.categoryKey || 'pool'}...</option>
+                    {filteredEligiblePlayers.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        #{p.playerNumber || '—'} {p.fullName} ({p.role?.replace(/_/g, ' ')}) — Base ₹{Number(p.basePrice || 0).toLocaleString()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-admin-muted block mb-1">
+                    Retention Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    step={100}
+                    required
+                    placeholder="e.g. 10000"
+                    value={retPriceInput}
+                    onChange={(e) => setRetPriceInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-bold text-admin-text bg-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSelectedTeamIdForRetention(null)}
+                >
+                  Close
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={isSubmittingRetention}
+                  disabled={!retSelectedPlayerId || !retPriceInput}
+                >
+                  Assign Retained Player
+                </Button>
+              </div>
+            </form>
+          </div>
         </Modal>
       )}
     </div>

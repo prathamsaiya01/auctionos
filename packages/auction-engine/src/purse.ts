@@ -7,6 +7,10 @@ export interface PurseCalculationInput {
   maxSquadSize: number;
   minBasePrice: number;
   minSquadSize?: number;
+  retainedCount?: number;
+  retainedSpent?: number;
+  auctionCount?: number;
+  auctionSpent?: number;
 }
 
 export interface MinBasePriceSources {
@@ -68,6 +72,17 @@ export function calculatePurseState(input: PurseCalculationInput): PurseSummary 
   const utilizationPercent =
     totalKitty > 0 ? Math.min(100, Math.round((amountSpent / totalKitty) * 100)) : 0;
 
+  const retainedCount = Math.max(0, Math.floor(Number(input.retainedCount ?? 0) || 0));
+  const retainedSpent = Math.max(0, Math.round(Number(input.retainedSpent ?? 0) || 0));
+  const auctionCount = Math.max(
+    0,
+    Math.floor(Number(input.auctionCount ?? Math.max(0, playersPurchased - retainedCount)) || 0)
+  );
+  const auctionSpent = Math.max(
+    0,
+    Math.round(Number(input.auctionSpent ?? Math.max(0, amountSpent - retainedSpent)) || 0)
+  );
+
   return {
     totalKitty,
     amountSpent,
@@ -81,33 +96,63 @@ export function calculatePurseState(input: PurseCalculationInput): PurseSummary 
     minBasePrice,
     utilizationPercent,
     isSquadFull,
-    canBid: !isSquadFull && maximumBid > 0
+    canBid: !isSquadFull && maximumBid > 0,
+    retainedCount,
+    retainedSpent,
+    auctionCount,
+    auctionSpent
   };
 }
 
 /**
- * Aggregates active (non-reversed) purchase rows defensively, ensuring each playerId
- * is never counted twice even if duplicate records were ever passed in.
+ * Aggregates active (non-reversed) purchase rows and permanent retained players defensively,
+ * ensuring each playerId is never counted twice even if duplicate records were ever passed in.
  */
 export function aggregateAuthoritativePurchases(
-  purchases: Array<{ playerId: string; purchasePrice: number | bigint; isReversed?: boolean }>
-): { amountSpent: number; playersPurchased: number } {
+  purchases: Array<{ playerId: string; purchasePrice: number | bigint; isReversed?: boolean }>,
+  retainedPlayers: Array<{ playerId: string; retentionPrice: number | bigint }> = []
+): {
+  amountSpent: number;
+  playersPurchased: number;
+  auctionSpent: number;
+  auctionCount: number;
+  retainedSpent: number;
+  retainedCount: number;
+} {
   const seenPlayerIds = new Set<string>();
-  let amountSpent = 0;
+  let auctionSpent = 0;
+  let auctionCount = 0;
+  let retainedSpent = 0;
+  let retainedCount = 0;
 
-  for (const p of purchases) {
+  for (const r of retainedPlayers || []) {
+    if (!r.playerId || seenPlayerIds.has(r.playerId)) continue;
+    seenPlayerIds.add(r.playerId);
+    retainedCount += 1;
+    const price = Number(r.retentionPrice ?? 0);
+    if (Number.isFinite(price) && price > 0) {
+      retainedSpent += Math.round(price);
+    }
+  }
+
+  for (const p of purchases || []) {
     if (p.isReversed) continue;
     if (!p.playerId || seenPlayerIds.has(p.playerId)) continue;
     seenPlayerIds.add(p.playerId);
+    auctionCount += 1;
     const price = Number(p.purchasePrice ?? 0);
     if (Number.isFinite(price) && price > 0) {
-      amountSpent += Math.round(price);
+      auctionSpent += Math.round(price);
     }
   }
 
   return {
-    amountSpent,
-    playersPurchased: seenPlayerIds.size
+    amountSpent: auctionSpent + retainedSpent,
+    playersPurchased: seenPlayerIds.size,
+    auctionSpent,
+    auctionCount,
+    retainedSpent,
+    retainedCount
   };
 }
 

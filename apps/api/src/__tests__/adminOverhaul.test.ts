@@ -250,6 +250,7 @@ test('A6: executeAuctionReset enforces scrypt password, 5-attempt rate limit, dr
   const origTx = prisma.$transaction;
   const origFindUnique = prisma.tournament.findUnique;
   const origPurFind = prisma.purchase.findMany;
+  const origRetainedFind = (prisma as any).retainedPlayer.findMany;
   const origBidCount = prisma.bid.count;
   const origLotCount = prisma.auctionLot.count;
   const origPlayerGroup = prisma.player.groupBy;
@@ -374,6 +375,7 @@ test('A6: executeAuctionReset enforces scrypt password, 5-attempt rate limit, dr
   (prisma as any).$transaction = async (fn: any) => fn(txMock);
   (prisma.tournament as any).findUnique = txMock.tournament.findUnique;
   (prisma.purchase as any).findMany = txMock.purchase.findMany;
+  (prisma as any).retainedPlayer.findMany = async () => [];
   (prisma.bid as any).count = txMock.bid.count;
   (prisma.auctionLot as any).count = txMock.auctionLot.count;
   (prisma.player as any).groupBy = txMock.player.groupBy;
@@ -448,6 +450,7 @@ test('A6: executeAuctionReset enforces scrypt password, 5-attempt rate limit, dr
     (prisma as any).$transaction = origTx;
     (prisma.tournament as any).findUnique = origFindUnique;
     (prisma.purchase as any).findMany = origPurFind;
+    (prisma as any).retainedPlayer.findMany = origRetainedFind;
     (prisma.bid as any).count = origBidCount;
     (prisma.auctionLot as any).count = origLotCount;
     (prisma.player as any).groupBy = origPlayerGroup;

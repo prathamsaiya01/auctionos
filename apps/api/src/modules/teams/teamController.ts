@@ -7,12 +7,20 @@ import {
   resolvePublicOrMemberTournament,
   resolveTournamentCategoryScope
 } from '../../middleware/tournamentAccess';
-import { createTeamSchema, inviteTeamOwnerSchema, updateTeamSchema } from '@auctionos/shared';
+import {
+  createTeamSchema,
+  inviteTeamOwnerSchema,
+  retainPlayerSchema,
+  updateRetainedPlayerSchema,
+  updateTeamSchema
+} from '@auctionos/shared';
 import crypto from 'crypto';
 import {
   computeTeamPurseSummary,
+  formatRetainedPlayerDto,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
+import { RetentionService } from './retentionService';
 
 export class TeamController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
@@ -40,7 +48,11 @@ export class TeamController {
               where: { isReversed: false },
               include: { player: true }
             },
-            _count: { select: { purchases: { where: { isReversed: false } }, bids: true } }
+            retainedPlayers: {
+              include: { player: true },
+              orderBy: { retainedAt: 'asc' }
+            },
+            _count: { select: { purchases: { where: { isReversed: false } }, retainedPlayers: true, bids: true } }
           },
           orderBy: { name: 'asc' }
         }),
@@ -99,6 +111,14 @@ export class TeamController {
             minBasePrice: purse.minBasePrice,
             utilizationPercent: purse.utilizationPercent,
             isSquadFull: purse.isSquadFull,
+            squadCount: purse.playersPurchased,
+            retainedCount: purse.retainedCount ?? 0,
+            retainedSpent: purse.retainedSpent ?? 0,
+            auctionCount: purse.auctionCount ?? 0,
+            auctionSpent: purse.auctionSpent ?? 0,
+            retainedPlayers: (t.retainedPlayers || []).map((r) =>
+              formatRetainedPlayerDto(r, t.id, t.tournamentId)
+            ),
             purchases: t.purchases.map((p) => ({
               ...p,
               purchasePrice: Number(p.purchasePrice),
@@ -186,6 +206,31 @@ export class TeamController {
                   }
                 }
               }
+            },
+            retainedPlayers: {
+              orderBy: { retainedAt: 'asc' },
+              select: {
+                id: true,
+                tournamentId: true,
+                teamId: true,
+                playerId: true,
+                retentionPrice: true,
+                notes: true,
+                retainedAt: true,
+                player: {
+                  select: {
+                    id: true,
+                    playerNumber: true,
+                    fullName: true,
+                    displayName: true,
+                    photoUrl: true,
+                    role: true,
+                    playerCategory: true,
+                    basePrice: true,
+                    city: true
+                  }
+                }
+              }
             }
           },
           orderBy: { name: 'asc' }
@@ -229,6 +274,13 @@ export class TeamController {
           utilizationPercent: purse.utilizationPercent,
           isSquadFull: purse.isSquadFull,
           squadCount: purse.playersPurchased,
+          retainedCount: purse.retainedCount ?? 0,
+          retainedSpent: purse.retainedSpent ?? 0,
+          auctionCount: purse.auctionCount ?? 0,
+          auctionSpent: purse.auctionSpent ?? 0,
+          retainedPlayers: (t.retainedPlayers || []).map((r) =>
+            formatRetainedPlayerDto(r, t.id, t.tournamentId)
+          ),
           purchases: t.purchases.map((p) => ({
             ...p,
             purchasePrice: Number(p.purchasePrice),
@@ -266,6 +318,14 @@ export class TeamController {
             },
             orderBy: { soldAt: 'desc' }
           },
+          retainedPlayers: {
+            include: {
+              player: {
+                include: { stats: true }
+              }
+            },
+            orderBy: { retainedAt: 'asc' }
+          },
           purseLedgers: {
             orderBy: { createdAt: 'desc' }
           },
@@ -287,6 +347,13 @@ export class TeamController {
           initialPurse: Number(team.initialPurse),
           remainingPurse: Number(team.remainingPurse),
           spentPurse: Number(team.initialPurse) - Number(team.remainingPurse),
+          retainedCount: team.retainedPlayers.length,
+          retainedSpent: team.retainedPlayers.reduce((sum, r) => sum + Number(r.retentionPrice), 0),
+          auctionCount: team.purchases.length,
+          auctionSpent: team.purchases.reduce((sum, p) => sum + Number(p.purchasePrice), 0),
+          retainedPlayers: team.retainedPlayers.map((r) =>
+            formatRetainedPlayerDto(r, team.id, team.tournamentId)
+          ),
           purchases: team.purchases.map((p) => ({
             ...p,
             purchasePrice: Number(p.purchasePrice),
@@ -513,6 +580,127 @@ export class TeamController {
         }
       });
     } catch (err) {
+      next(err);
+    }
+  }
+
+  static async assignRetainedPlayer(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: teamId } = req.params;
+      const targetTeam = await prisma.team.findUnique({ where: { id: teamId }, select: { tournamentId: true } });
+      if (!targetTeam) {
+        res.status(404).json({ success: false, message: 'Franchise not found.' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, targetTeam.tournamentId, 'canManageTeams');
+      if (!access) return;
+
+      const parsed = retainPlayerSchema.safeParse({
+        ...req.body,
+        retentionPrice: Number(req.body?.retentionPrice)
+      });
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          message: parsed.error.issues[0]?.message || 'Invalid retained player payload.'
+        });
+        return;
+      }
+
+      const created = await RetentionService.assignRetainedPlayer({
+        teamId,
+        playerId: parsed.data.playerId,
+        retentionPrice: parsed.data.retentionPrice,
+        actorId: req.user?.id || null,
+        notes: parsed.data.notes || null
+      });
+
+      res.status(201).json({
+        success: true,
+        message: 'Retained player assigned to franchise.',
+        data: created
+      });
+    } catch (err: any) {
+      if (err?.statusCode) {
+        res.status(err.statusCode).json({ success: false, message: err.message });
+        return;
+      }
+      next(err);
+    }
+  }
+
+  static async updateRetainedPlayer(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: teamId, retentionId } = req.params;
+      const targetTeam = await prisma.team.findUnique({ where: { id: teamId }, select: { tournamentId: true } });
+      if (!targetTeam) {
+        res.status(404).json({ success: false, message: 'Franchise not found.' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, targetTeam.tournamentId, 'canManageTeams');
+      if (!access) return;
+
+      const parsed = updateRetainedPlayerSchema.safeParse({
+        ...req.body,
+        retentionPrice: Number(req.body?.retentionPrice)
+      });
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          message: parsed.error.issues[0]?.message || 'Invalid retention price.'
+        });
+        return;
+      }
+
+      const updated = await RetentionService.updateRetainedPlayer({
+        teamId,
+        retentionId,
+        retentionPrice: parsed.data.retentionPrice,
+        actorId: req.user?.id || null,
+        notes: parsed.data.notes
+      });
+
+      res.json({
+        success: true,
+        message: 'Retained player updated.',
+        data: updated
+      });
+    } catch (err: any) {
+      if (err?.statusCode) {
+        res.status(err.statusCode).json({ success: false, message: err.message });
+        return;
+      }
+      next(err);
+    }
+  }
+
+  static async removeRetainedPlayer(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { id: teamId, retentionId } = req.params;
+      const targetTeam = await prisma.team.findUnique({ where: { id: teamId }, select: { tournamentId: true } });
+      if (!targetTeam) {
+        res.status(404).json({ success: false, message: 'Franchise not found.' });
+        return;
+      }
+      const access = await requireHostTournamentAccess(req, res, targetTeam.tournamentId, 'canManageTeams');
+      if (!access) return;
+
+      const result = await RetentionService.removeRetainedPlayer({
+        teamId,
+        retentionId,
+        actorId: req.user?.id || null
+      });
+
+      res.json({
+        success: true,
+        message: 'Retained player removed and returned to available pool.',
+        data: result
+      });
+    } catch (err: any) {
+      if (err?.statusCode) {
+        res.status(err.statusCode).json({ success: false, message: err.message });
+        return;
+      }
       next(err);
     }
   }

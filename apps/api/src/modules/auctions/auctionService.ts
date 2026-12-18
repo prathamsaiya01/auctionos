@@ -328,6 +328,10 @@ export class AuctionService {
           purchases: {
             where: { isReversed: false },
             select: { playerId: true, purchasePrice: true }
+          },
+          retainedPlayers: {
+            include: { player: true },
+            orderBy: { retainedAt: 'asc' }
           }
         },
         orderBy: { name: 'asc' }
@@ -339,8 +343,10 @@ export class AuctionService {
     ]);
 
     const purchasedPlayerIds = new Set<string>();
+    const retainedPlayerIds = new Set<string>();
     for (const tm of teams) {
       for (const pur of tm.purchases) purchasedPlayerIds.add(pur.playerId);
+      for (const ret of tm.retainedPlayers || []) retainedPlayerIds.add(ret.playerId);
     }
 
     const lifecyclePhase = resolveUnifiedLifecyclePhase({
@@ -449,6 +455,8 @@ export class AuctionService {
         l.status !== LotStatus.QUEUED ||
         l.player?.isActive === false ||
         l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+        l.player?.allocationStatus === 'RETAINED' ||
+        retainedPlayerIds.has(l.playerId) ||
         purchasedPlayerIds.has(l.playerId) ||
         seenQueuedPlayerIds.has(l.playerId)
       ) {
@@ -476,6 +484,8 @@ export class AuctionService {
           l.status !== LotStatus.UNSOLD ||
           l.player?.isActive === false ||
           l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+          l.player?.allocationStatus === 'RETAINED' ||
+          retainedPlayerIds.has(l.playerId) ||
           purchasedPlayerIds.has(l.playerId) ||
           seenUnsoldPlayerIds.has(l.playerId)
         ) {
@@ -642,7 +652,19 @@ export class AuctionService {
       include: {
         tournament: { select: { id: true, name: true, status: true } },
         lots: {
-          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          include: {
+            player: {
+              select: {
+                id: true,
+                fullName: true,
+                playerCategory: true,
+                role: true,
+                isActive: true,
+                allocationStatus: true,
+                retainedPlayer: { select: { id: true } }
+              }
+            }
+          },
           orderBy: { sequenceOrder: 'asc' }
         }
       }
@@ -672,7 +694,8 @@ export class AuctionService {
           tournamentId: auction.tournamentId,
           isActive: true,
           isMarquee: false,
-          allocationStatus: { not: 'MARQUEE_ALLOCATED' }
+          allocationStatus: { notIn: ['MARQUEE_ALLOCATED', 'RETAINED'] },
+          retainedPlayer: { is: null }
         },
         orderBy: [{ playerNumber: 'asc' }, { createdAt: 'asc' }],
         select: { id: true, basePrice: true }
@@ -694,7 +717,19 @@ export class AuctionService {
         );
         orderedLots = await prisma.auctionLot.findMany({
           where: { auctionId },
-          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          include: {
+            player: {
+              select: {
+                id: true,
+                fullName: true,
+                playerCategory: true,
+                role: true,
+                isActive: true,
+                allocationStatus: true,
+                retainedPlayer: { select: { id: true } }
+              }
+            }
+          },
           orderBy: { sequenceOrder: 'asc' }
         });
       }
@@ -712,7 +747,19 @@ export class AuctionService {
         });
         orderedLots = await prisma.auctionLot.findMany({
           where: { auctionId },
-          include: { player: { select: { id: true, fullName: true, playerCategory: true, role: true } } },
+          include: {
+            player: {
+              select: {
+                id: true,
+                fullName: true,
+                playerCategory: true,
+                role: true,
+                isActive: true,
+                allocationStatus: true,
+                retainedPlayer: { select: { id: true } }
+              }
+            }
+          },
           orderBy: { sequenceOrder: 'asc' }
         });
       } else {
@@ -736,7 +783,14 @@ export class AuctionService {
     let activeLot = existingActiveLot;
     let newlyActivatedLot = false;
     if (!activeLot) {
-      const firstQueued = orderedLots.find((l) => l.status === LotStatus.QUEUED);
+      const firstQueued = orderedLots.find(
+        (l) =>
+          l.status === LotStatus.QUEUED &&
+          l.player?.isActive !== false &&
+          l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
+          l.player?.allocationStatus !== 'RETAINED' &&
+          !(l.player as any)?.retainedPlayer
+      );
       if (firstQueued) {
         activeLot = firstQueued;
         newlyActivatedLot = true;
@@ -931,11 +985,20 @@ export class AuctionService {
 
       if (!auction) throw new Error('Auction not found');
 
-      const activePurchases = await tx.purchase.findMany({
-        where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
-        select: { playerId: true }
-      });
+      const [activePurchases, retainedRows] = await Promise.all([
+        tx.purchase.findMany({
+          where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
+          select: { playerId: true }
+        }),
+        (tx as any).retainedPlayer?.findMany
+          ? (tx as any).retainedPlayer.findMany({
+              where: { tournamentId: auction.tournamentId },
+              select: { playerId: true }
+            })
+          : Promise.resolve([])
+      ]);
       const soldPlayerIds = new Set(activePurchases.map((p) => p.playerId));
+      const retainedPlayerIds = new Set(retainedRows.map((r: any) => r.playerId));
 
       const currentActive = auction.lots.find((l) => l.status === LotStatus.ACTIVE);
       if (currentActive && currentActive.id !== specificLotId) {
@@ -950,6 +1013,8 @@ export class AuctionService {
       const isEligibleLot = (l: (typeof auction.lots)[number]) =>
         l.player?.isActive !== false &&
         l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
+        l.player?.allocationStatus !== 'RETAINED' &&
+        !retainedPlayerIds.has(l.playerId) &&
         !soldPlayerIds.has(l.playerId);
 
       let nextLot = specificLotId
@@ -959,6 +1024,11 @@ export class AuctionService {
       if (specificLotId) {
         if (!nextLot) {
           throw new Error('Requested lot was not found in this auction.');
+        }
+        if (retainedPlayerIds.has(nextLot.playerId) || nextLot.player?.allocationStatus === 'RETAINED') {
+          throw new Error(
+            `${nextLot.player?.fullName || 'Player'} is retained by a franchise and cannot enter auction bidding.`
+          );
         }
         if (!isEligibleLot(nextLot) || nextLot.status === LotStatus.SOLD) {
           throw new Error(
@@ -1145,11 +1215,20 @@ export class AuctionService {
 
       if (!auction) throw new Error('Auction not found.');
 
-      const activePurchases = await tx.purchase.findMany({
-        where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
-        select: { playerId: true }
-      });
+      const [activePurchases, retainedRows] = await Promise.all([
+        tx.purchase.findMany({
+          where: { isReversed: false, team: { tournamentId: auction.tournamentId } },
+          select: { playerId: true }
+        }),
+        (tx as any).retainedPlayer?.findMany
+          ? (tx as any).retainedPlayer.findMany({
+              where: { tournamentId: auction.tournamentId },
+              select: { playerId: true }
+            })
+          : Promise.resolve([])
+      ]);
       const soldPlayerIds = new Set(activePurchases.map((p) => p.playerId));
+      const retainedPlayerIds = new Set(retainedRows.map((r: any) => r.playerId));
 
       const hasActiveLot = auction.lots.some((l) => l.status === LotStatus.ACTIVE);
       if (hasActiveLot) {
@@ -1165,6 +1244,8 @@ export class AuctionService {
           l.status === LotStatus.QUEUED &&
           l.player?.isActive !== false &&
           l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
+          l.player?.allocationStatus !== 'RETAINED' &&
+          !retainedPlayerIds.has(l.playerId) &&
           !soldPlayerIds.has(l.playerId)
       );
       if (remainingQueued.length > 0) {
@@ -1182,6 +1263,8 @@ export class AuctionService {
             l.status !== LotStatus.UNSOLD ||
             l.player?.isActive === false ||
             l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
+            l.player?.allocationStatus === 'RETAINED' ||
+            retainedPlayerIds.has(l.playerId) ||
             soldPlayerIds.has(l.playerId) ||
             seenUnsoldPlayerIds.has(l.playerId)
           ) {
@@ -1315,12 +1398,26 @@ export class AuctionService {
         throw new Error('Player lot not found in this auction');
       }
 
+      const retainedLock = (tx as any).retainedPlayer?.findUnique
+        ? await (tx as any).retainedPlayer.findUnique({
+            where: { playerId: lot.playerId },
+            select: { id: true }
+          })
+        : null;
+      if (retainedLock) {
+        throw new Error(`${lot.player?.fullName || 'Player'} is permanently retained and cannot receive auction bids.`);
+      }
+
       const team = await tx.team.findUnique({
         where: { id: teamId },
         include: {
           purchases: {
             where: { isReversed: false },
             select: { playerId: true, purchasePrice: true }
+          },
+          retainedPlayers: {
+            include: { player: true },
+            orderBy: { retainedAt: 'asc' }
           }
         }
       });
@@ -1332,7 +1429,10 @@ export class AuctionService {
       const highestBid = lot.bids[0];
       const currentBidNum = Number(lot.currentBid);
       const basePriceNum = Number(lot.basePrice);
-      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(
+        team.purchases,
+        (team as any).retainedPlayers || []
+      );
       const totalKitty = Number(team.initialPurse);
       const teamRemainingPurse = Math.max(0, totalKitty - amountSpent);
       const { minSquadSize, maxSquadSize } = resolveTeamSquadLimits({
@@ -1521,6 +1621,16 @@ export class AuctionService {
         throw new Error('Player has already been sold in an active purchase.');
       }
 
+      const retainedRecord = (tx as any).retainedPlayer?.findUnique
+        ? await (tx as any).retainedPlayer.findUnique({
+            where: { playerId: lot.playerId },
+            select: { id: true }
+          })
+        : null;
+      if (retainedRecord || lot.player?.allocationStatus === 'RETAINED') {
+        throw new Error('Retained player cannot be marked SOLD in the live auction.');
+      }
+
       const highestBid = lot.bids[0];
       const buyerTeamId = winningTeamId || highestBid?.teamId;
       const salePrice = finalPrice !== undefined ? BigInt(Math.round(finalPrice)) : (highestBid ? highestBid.bidAmount : lot.basePrice);
@@ -1542,6 +1652,10 @@ export class AuctionService {
           purchases: {
             where: { isReversed: false },
             select: { playerId: true, purchasePrice: true }
+          },
+          retainedPlayers: {
+            include: { player: true },
+            orderBy: { retainedAt: 'asc' }
           }
         }
       });
@@ -1549,7 +1663,10 @@ export class AuctionService {
         throw new Error('Winning team not found in this auction tournament');
       }
 
-      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+      const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(
+        team.purchases,
+        (team as any).retainedPlayers || []
+      );
       const { minSquadSize, maxSquadSize } = resolveTeamSquadLimits({
         teamMinSquadSize: team.minSquadSize,
         teamMaxSquadSize: team.maxSquadSize,
@@ -1784,6 +1901,16 @@ export class AuctionService {
       }
       if (lot.status !== LotStatus.ACTIVE) {
         throw new Error(`Cannot mark UNSOLD: lot status is ${lot.status}`);
+      }
+
+      const retainedRecord = (tx as any).retainedPlayer?.findUnique
+        ? await (tx as any).retainedPlayer.findUnique({
+            where: { playerId: lot.playerId },
+            select: { id: true }
+          })
+        : null;
+      if (retainedRecord) {
+        throw new Error('Retained player cannot be marked UNSOLD.');
       }
 
       const unsoldAt = new Date();

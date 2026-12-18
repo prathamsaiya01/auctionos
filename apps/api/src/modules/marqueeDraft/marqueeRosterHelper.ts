@@ -91,7 +91,7 @@ export const APPROVED_GOKUL_MARQUEE_ROSTER: readonly ApprovedMarqueePlayerSpec[]
     directTargetTeamName: 'GCC Legends'
   },
 
-  // WOMEN — 6 Marquee Players (6 random mystery cards)
+  // WOMEN — 6 Marquee Players (4 random mystery cards + 2 confirmed direct allocations as retained players)
   {
     category: 'WOMEN',
     suppliedName: 'Bhumi Shah',
@@ -125,14 +125,18 @@ export const APPROVED_GOKUL_MARQUEE_ROSTER: readonly ApprovedMarqueePlayerSpec[]
     suppliedName: 'Shriya Shah',
     dbPlayerName: 'Shriya Ritesh Shah',
     expectedPlayerNumber: 21,
-    marqueePrice: 20000
+    marqueePrice: 30000,
+    isDirectAllocation: true,
+    directTargetTeamName: 'Bhoomi United'
   },
   {
     category: 'WOMEN',
     suppliedName: 'Jiah Ajay Shah',
     dbPlayerName: 'Jiah Ajay Shah',
     expectedPlayerNumber: 2,
-    marqueePrice: 30000
+    marqueePrice: 30000,
+    isDirectAllocation: true,
+    directTargetTeamName: 'Fearless Flames'
   },
 
   // LEGENDS — 3 Marquee Players (3 random mystery cards)
@@ -308,11 +312,16 @@ export async function resolveApprovedMarqueePool(
         Array.isArray(p.purchases) &&
         p.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT');
       const hasActiveLot = Array.isArray(p.lots) && p.lots.some((l: any) => l.status === LotStatus.ACTIVE);
+      const isRetained = p.allocationStatus === 'RETAINED' || Boolean((p as any).retainedPlayer);
+      // Direct marquee allocations that were pre-retained to their designated franchise remain
+      // registered in directAllocations (to exclude that franchise from the random hidden draw)
+      // while NEVER entering the available hidden-card pool.
       const isAlreadyAllocated =
         p.allocationStatus === 'MARQUEE_ALLOCATED' ||
         hasMarqueePurchase ||
         hasActiveLot ||
-        reservedElsewhereIds.has(p.id);
+        reservedElsewhereIds.has(p.id) ||
+        (!spec.isDirectAllocation && isRetained);
 
       if (params.excludeAllocated !== false && isAlreadyAllocated) {
         continue;
@@ -385,6 +394,8 @@ export async function resolveApprovedMarqueePool(
       p.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT');
     const hasActiveLot = Array.isArray(p.lots) && p.lots.some((l: any) => l.status === LotStatus.ACTIVE);
     const isAlreadyAllocated =
+      p.allocationStatus === 'RETAINED' ||
+      Boolean((p as any).retainedPlayer) ||
       p.allocationStatus === 'MARQUEE_ALLOCATED' ||
       hasMarqueePurchase ||
       hasActiveLot ||

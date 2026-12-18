@@ -187,6 +187,17 @@ export function serializePlayerMonetaryFields<T extends Record<string, any>>(pla
     }));
   }
 
+  if (player?.retainedPlayer) {
+    out.retainedPlayer = {
+      ...player.retainedPlayer,
+      retentionPrice:
+        player.retainedPlayer.retentionPrice !== null &&
+        player.retainedPlayer.retentionPrice !== undefined
+          ? Number(player.retainedPlayer.retentionPrice)
+          : 0
+    };
+  }
+
   if (Array.isArray(player.lots)) {
     out.lots = player.lots.map((l: any) => ({
       ...l,
@@ -206,10 +217,11 @@ export function serializePlayerMonetaryFields<T extends Record<string, any>>(pla
   return out as T;
 }
 
-export type AdminPlayerPoolStatus = 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'INACTIVE';
+export type AdminPlayerPoolStatus = 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'RETAINED' | 'INACTIVE';
 
 export function resolveAdminPlayerPoolStatus(player: any): AdminPlayerPoolStatus {
   if (player?.isActive === false) return 'INACTIVE';
+  if (player?.retainedPlayer || player?.allocationStatus === 'RETAINED') return 'RETAINED';
   const hasActivePurchase = Array.isArray(player?.purchases) && player.purchases.length > 0;
   const isMarquee = Boolean(
     player?.isMarquee ||

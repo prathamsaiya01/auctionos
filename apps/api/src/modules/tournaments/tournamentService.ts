@@ -363,12 +363,18 @@ export class TournamentService {
     tx: any,
     teamId: string
   ): Promise<{ team: any; validSpending: bigint; validAdjustments: bigint; computedRemaining: bigint }> {
-    const [team, activePurchasesAgg, adjustmentsAgg] = await Promise.all([
+    const [team, activePurchasesAgg, retainedAgg, adjustmentsAgg] = await Promise.all([
       tx.team.findUnique({ where: { id: teamId } }),
       tx.purchase.aggregate({
         where: { teamId, isReversed: false },
         _sum: { purchasePrice: true }
       }),
+      tx.retainedPlayer?.aggregate
+        ? tx.retainedPlayer.aggregate({
+            where: { teamId },
+            _sum: { retentionPrice: true }
+          })
+        : Promise.resolve({ _sum: { retentionPrice: 0 } }),
       tx.purseLedger.aggregate({
         where: { teamId, entryType: 'ADJUSTMENT' },
         _sum: { amount: true }
@@ -376,7 +382,9 @@ export class TournamentService {
     ]);
 
     if (!team) throw new Error('Franchise not found');
-    const validSpending = BigInt(activePurchasesAgg._sum.purchasePrice ?? 0);
+    const validSpending =
+      BigInt(activePurchasesAgg._sum.purchasePrice ?? 0) +
+      BigInt(retainedAgg?._sum?.retentionPrice ?? 0);
     const validAdjustments = BigInt(adjustmentsAgg._sum.amount ?? 0);
     return {
       team,
@@ -1125,6 +1133,7 @@ export class TournamentService {
     const auctionIds = tournament.auctions.map((a) => a.id);
     const [
       activePurchases,
+      retainedPlayers,
       activeBidsCount,
       soldOrUnsoldLotsCount,
       totalLotsCount,
@@ -1134,6 +1143,12 @@ export class TournamentService {
         where: { team: { tournamentId }, isReversed: false },
         select: { id: true, teamId: true, playerId: true, purchasePrice: true, acquisitionType: true }
       }),
+      (prisma as any).retainedPlayer?.findMany
+        ? (prisma as any).retainedPlayer.findMany({
+            where: { tournamentId },
+            select: { id: true, teamId: true, playerId: true, retentionPrice: true }
+          })
+        : Promise.resolve([]),
       auctionIds.length
         ? prisma.bid.count({ where: { lot: { auctionId: { in: auctionIds } }, isReversed: false } })
         : Promise.resolve(0),
@@ -1153,6 +1168,11 @@ export class TournamentService {
     ]);
 
     const totalRefundAmount = activePurchases.reduce((acc, p) => acc + Number(p.purchasePrice), 0);
+    const retainedPlayersPreserved = retainedPlayers.length;
+    const retainedSpentPreserved = retainedPlayers.reduce(
+      (acc: number, r: any) => acc + Number(r.retentionPrice ?? 0),
+      0
+    );
 
     return {
       tournamentId: tournament.id,
@@ -1162,6 +1182,8 @@ export class TournamentService {
       counts: {
         franchisesPreserved: tournament.teams.length,
         playersPreserved: playersSummary.reduce((acc, r) => acc + r._count._all, 0),
+        retainedPlayersPreserved,
+        retainedSpentPreserved,
         activePurchasesToReverse: activePurchases.length,
         auctionPurchasesToReverse: activePurchases.filter((p) => p.acquisitionType !== 'MARQUEE_DRAFT').length,
         marqueePurchasesToReverse: activePurchases.filter((p) => p.acquisitionType === 'MARQUEE_DRAFT').length,
@@ -1176,6 +1198,7 @@ export class TournamentService {
       preserves: [
         'Tournament settings, squad limits, and base price rules',
         'All player profiles and player numbers',
+        'All permanently retained player assignments and retention prices',
         'All franchise teams, owner names, and owner memberships',
         'Approved marquee roster definitions and direct allocation mappings',
         'Immutable PurseLedger and audit financial history (reconciled via REFUND_REVERSAL)'
@@ -1184,12 +1207,17 @@ export class TournamentService {
         const teamRefund = activePurchases
           .filter((p) => p.teamId === t.id)
           .reduce((acc, p) => acc + Number(p.purchasePrice), 0);
+        const teamRetained = retainedPlayers
+          .filter((r: any) => r.teamId === t.id)
+          .reduce((acc: number, r: any) => acc + Number(r.retentionPrice ?? 0), 0);
         return {
           id: t.id,
           name: t.name,
           abbreviation: t.abbreviation,
           currentRemainingPurse: Number(t.remainingPurse),
-          projectedRemainingPurse: Number(t.remainingPurse) + teamRefund,
+          projectedRemainingPurse: Number(t.initialPurse) - teamRetained,
+          retainedPlayersCount: retainedPlayers.filter((r: any) => r.teamId === t.id).length,
+          retainedSpent: teamRetained,
           initialPurse: Number(t.initialPurse),
           activePurchasesCount: activePurchases.filter((p) => p.teamId === t.id).length
         };
@@ -1259,10 +1287,20 @@ export class TournamentService {
       }
 
       const auctionIds = tournament.auctions.map((a) => a.id);
-      const activePurchases = await tx.purchase.findMany({
-        where: { team: { tournamentId: params.tournamentId }, isReversed: false },
-        orderBy: { soldAt: 'asc' }
-      });
+      const [activePurchases, retainedRows] = await Promise.all([
+        tx.purchase.findMany({
+          where: { team: { tournamentId: params.tournamentId }, isReversed: false },
+          orderBy: { soldAt: 'asc' }
+        }),
+        (tx as any).retainedPlayer?.findMany
+          ? (tx as any).retainedPlayer.findMany({
+              where: { tournamentId: params.tournamentId },
+              select: { id: true, teamId: true, playerId: true, retentionPrice: true }
+            })
+          : Promise.resolve([])
+      ]);
+      const retainedPlayerIds = retainedRows.map((r: any) => r.playerId);
+      const retainedPlayerIdSet = new Set<string>(retainedPlayerIds);
       const lotsBeforeReset = auctionIds.length
         ? await tx.auctionLot.findMany({
             where: { auctionId: { in: auctionIds } },
@@ -1362,7 +1400,10 @@ export class TournamentService {
         reversedBidsCount = bidRes.count;
 
         await tx.auctionLot.updateMany({
-          where: { auctionId: { in: auctionIds } },
+          where: {
+            auctionId: { in: auctionIds },
+            ...(retainedPlayerIds.length ? { playerId: { notIn: retainedPlayerIds } } : {})
+          },
           data: {
             status: LotStatus.QUEUED,
             currentBid: BigInt(0),
@@ -1371,6 +1412,19 @@ export class TournamentService {
             soldAt: null
           }
         });
+
+        if (retainedPlayerIds.length) {
+          await tx.auctionLot.updateMany({
+            where: { auctionId: { in: auctionIds }, playerId: { in: retainedPlayerIds } },
+            data: {
+              status: LotStatus.WITHDRAWN,
+              currentBid: BigInt(0),
+              winningTeamId: null,
+              startedAt: null,
+              soldAt: null
+            }
+          });
+        }
 
         await tx.auction.updateMany({
           where: { id: { in: auctionIds } },
@@ -1386,9 +1440,20 @@ export class TournamentService {
       }
 
       await tx.player.updateMany({
-        where: { tournamentId: params.tournamentId, allocationStatus: { not: 'INACTIVE' } },
+        where: {
+          tournamentId: params.tournamentId,
+          allocationStatus: { not: 'INACTIVE' },
+          ...(retainedPlayerIds.length ? { id: { notIn: retainedPlayerIds } } : {})
+        },
         data: { allocationStatus: 'AVAILABLE' }
       });
+
+      if (retainedPlayerIds.length) {
+        await tx.player.updateMany({
+          where: { tournamentId: params.tournamentId, id: { in: retainedPlayerIds } },
+          data: { allocationStatus: 'RETAINED' }
+        });
+      }
 
       // Reset marquee draft transactional status while preserving approved marquee roster & cards
       for (const draft of tournament.marqueeDrafts) {

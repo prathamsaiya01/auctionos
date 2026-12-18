@@ -22,7 +22,7 @@ import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerShowcaseModal } from '@/components/players/PlayerShowcaseModal';
 
-type PoolStatusFilter = 'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE';
+type PoolStatusFilter = 'ALL' | 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'RETAINED';
 
 export default function PublicCompletePlayerPoolPage() {
   const params = useParams();
@@ -67,25 +67,30 @@ export default function PublicCompletePlayerPoolPage() {
     let available = 0;
     let sold = 0;
     let unsold = 0;
+    let retained = 0;
     let marquee = 0;
     for (const p of players) {
+      const isRetained =
+        p.auctionStatus === 'RETAINED' || p.allocationStatus === 'RETAINED' || Boolean(p.retainedPlayer);
       const isSold =
-        p.auctionStatus === 'SOLD' ||
-        p.auctionStatus === 'MARQUEE_ALLOCATED' ||
-        (Array.isArray(p.purchases) && p.purchases.length > 0);
-      const isUnsold = !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
+        !isRetained &&
+        (p.auctionStatus === 'SOLD' ||
+          p.auctionStatus === 'MARQUEE_ALLOCATED' ||
+          (Array.isArray(p.purchases) && p.purchases.length > 0));
+      const isUnsold = !isRetained && !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
       const isMarquee =
         p.auctionStatus === 'MARQUEE_ALLOCATED' ||
         Boolean(p.isMarquee) ||
         String(p.playerCategory || '').toLowerCase() === 'marquee';
 
-      if (isSold) sold += 1;
+      if (isRetained) retained += 1;
+      else if (isSold) sold += 1;
       else if (isUnsold) unsold += 1;
       else available += 1;
 
       if (isMarquee) marquee += 1;
     }
-    return { total: players.length, available, sold, unsold, marquee };
+    return { total: players.length, available, sold, unsold, retained, marquee };
   }, [players]);
 
   const filteredPlayers = useMemo(() => {
@@ -93,17 +98,21 @@ export default function PublicCompletePlayerPoolPage() {
     return players.filter((p: any) => {
       if (roleFilter !== 'ALL' && p.role !== roleFilter) return false;
 
+      const isRetained =
+        p.auctionStatus === 'RETAINED' || p.allocationStatus === 'RETAINED' || Boolean(p.retainedPlayer);
       const isSold =
-        p.auctionStatus === 'SOLD' ||
-        p.auctionStatus === 'MARQUEE_ALLOCATED' ||
-        (Array.isArray(p.purchases) && p.purchases.length > 0);
-      const isUnsold = !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
+        !isRetained &&
+        (p.auctionStatus === 'SOLD' ||
+          p.auctionStatus === 'MARQUEE_ALLOCATED' ||
+          (Array.isArray(p.purchases) && p.purchases.length > 0));
+      const isUnsold = !isRetained && !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
       const isMarquee =
         p.auctionStatus === 'MARQUEE_ALLOCATED' ||
         Boolean(p.isMarquee) ||
         String(p.playerCategory || '').toLowerCase() === 'marquee';
 
-      if (statusFilter === 'AVAILABLE' && (isSold || isUnsold)) return false;
+      if (statusFilter === 'AVAILABLE' && (isRetained || isSold || isUnsold)) return false;
+      if (statusFilter === 'RETAINED' && !isRetained) return false;
       if (statusFilter === 'SOLD' && !isSold) return false;
       if (statusFilter === 'UNSOLD' && !isUnsold) return false;
       if (statusFilter === 'MARQUEE' && !isMarquee) return false;
@@ -207,6 +216,7 @@ export default function PublicCompletePlayerPoolPage() {
                   { key: 'AVAILABLE', label: `Available (${counts.available})` },
                   { key: 'SOLD', label: `Sold (${counts.sold})` },
                   { key: 'UNSOLD', label: `Unsold (${counts.unsold})` },
+                  { key: 'RETAINED', label: `Retained (${counts.retained})` },
                   { key: 'MARQUEE', label: `Marquee (${counts.marquee})` }
                 ] as const
               ).map((tab) => (
@@ -278,11 +288,16 @@ export default function PublicCompletePlayerPoolPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredPlayers.map((p: any) => {
+              const isRetained =
+                p.auctionStatus === 'RETAINED' ||
+                p.allocationStatus === 'RETAINED' ||
+                Boolean(p.retainedPlayer);
               const isSold =
-                p.auctionStatus === 'SOLD' ||
-                p.auctionStatus === 'MARQUEE_ALLOCATED' ||
-                (Array.isArray(p.purchases) && p.purchases.length > 0);
-              const isUnsold = !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
+                !isRetained &&
+                (p.auctionStatus === 'SOLD' ||
+                  p.auctionStatus === 'MARQUEE_ALLOCATED' ||
+                  (Array.isArray(p.purchases) && p.purchases.length > 0));
+              const isUnsold = !isRetained && !isSold && (p.auctionStatus === 'UNSOLD' || p.allocationStatus === 'UNSOLD');
               const isMarquee =
                 p.auctionStatus === 'MARQUEE_ALLOCATED' ||
                 Boolean(p.isMarquee) ||
@@ -334,30 +349,34 @@ export default function PublicCompletePlayerPoolPage() {
 
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase inline-flex items-center gap-1 shrink-0 ${
-                        isSold
-                          ? 'bg-[#075C4C] text-[#FFF7E6]'
-                          : isUnsold
-                            ? 'bg-amber-100 text-amber-950 border border-amber-500'
-                            : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
+                        isRetained
+                          ? 'bg-[#D99A27] text-[#3B090D]'
+                          : isSold
+                            ? 'bg-[#075C4C] text-[#FFF7E6]'
+                            : isUnsold
+                              ? 'bg-amber-100 text-amber-950 border border-amber-500'
+                              : 'bg-[#FFFDF7] text-[#6E3B1F] border border-[#B77B28]/50'
                       }`}
                     >
-                      {isSold ? (
+                      {isRetained || isSold ? (
                         <CheckCircle2 className="w-3 h-3" />
                       ) : isUnsold ? (
                         <XCircle className="w-3 h-3" />
                       ) : (
                         <Layers className="w-3 h-3" />
                       )}
-                      <span>{isSold ? 'SOLD' : isUnsold ? 'UNSOLD' : 'AVAILABLE'}</span>
+                      <span>{isRetained ? 'RETAINED' : isSold ? 'SOLD' : isUnsold ? 'UNSOLD' : 'AVAILABLE'}</span>
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#B77B28]/30 text-xs">
                     <div className="min-w-0 flex items-center gap-2 flex-wrap">
                       <div>
-                        <span className="text-[#6E3B1F]">{isSold ? 'Sold: ' : 'Base: '}</span>
+                        <span className="text-[#6E3B1F]">
+                          {isRetained ? 'Retained: ' : isSold ? 'Sold: ' : 'Base: '}
+                        </span>
                         <strong className="text-[#8D1619] tabular-nums">
-                          ₹{Number(isSold ? p.soldPrice ?? p.basePrice : p.basePrice).toLocaleString('en-IN')}
+                          ₹{Number(isRetained || isSold ? p.soldPrice ?? p.basePrice : p.basePrice).toLocaleString('en-IN')}
                         </strong>
                       </div>
                       {p.soldToTeam && (

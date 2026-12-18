@@ -901,12 +901,16 @@ export class MarqueeDraftService {
    */
   static async detectFinalizationConflicts(
     db: any,
-    params: { draftId: string; playerIds: string[] }
+    params: {
+      draftId: string;
+      playerIds: string[];
+      entries?: Array<{ playerId: string; teamId: string; isDirectAllocation: boolean }>;
+    }
   ): Promise<MarqueeFinalizationConflictDto[]> {
     const cleanIds = Array.from(new Set(params.playerIds.filter(Boolean)));
     if (cleanIds.length === 0) return [];
 
-    const [existingPurchases, existingMarqueeAllocs] = await Promise.all([
+    const [existingPurchases, existingMarqueeAllocs, existingRetentions] = await Promise.all([
       db.purchase.findMany({
         where: { playerId: { in: cleanIds }, isReversed: false },
         select: {
@@ -931,7 +935,20 @@ export class MarqueeDraftService {
           player: { select: { fullName: true, playerNumber: true } },
           team: { select: { name: true } }
         }
-      })
+      }),
+      (db as any).retainedPlayer?.findMany
+        ? (db as any).retainedPlayer.findMany({
+            where: { playerId: { in: cleanIds } },
+            select: {
+              id: true,
+              playerId: true,
+              teamId: true,
+              retentionPrice: true,
+              player: { select: { fullName: true, playerNumber: true } },
+              team: { select: { name: true } }
+            }
+          })
+        : Promise.resolve([])
     ]);
 
     const conflicts: MarqueeFinalizationConflictDto[] = [];
@@ -974,6 +991,32 @@ export class MarqueeDraftService {
         amount: amt,
         draftId: a.draftId,
         message: `${pName}${pNum ? ` (#${pNum})` : ''} is already MARQUEE_ALLOCATED to ${tName} (₹${amt.toLocaleString('en-IN')}). Resolve the duplicate allocation cleanly before finalizing.`
+      });
+    }
+
+    const entryByPlayerId = new Map((params.entries || []).map((e) => [e.playerId, e]));
+    for (const r of existingRetentions as any[]) {
+      if (conflicts.some((c) => c.playerId === r.playerId)) continue;
+      const matchedEntry = entryByPlayerId.get(r.playerId);
+      // Direct marquee allocations that were pre-retained for the SAME franchise finalize cleanly without double deduction.
+      if (matchedEntry && matchedEntry.isDirectAllocation && matchedEntry.teamId === r.teamId) {
+        continue;
+      }
+      const pName = r.player?.fullName || 'Unknown Player';
+      const pNum = r.player?.playerNumber ?? null;
+      const tName = r.team?.name || 'another franchise';
+      const amt = Number(r.retentionPrice ?? 0);
+      conflicts.push({
+        type: 'EXISTING_MARQUEE_ALLOCATION',
+        playerId: r.playerId,
+        playerNumber: pNum,
+        playerName: pName,
+        teamId: r.teamId,
+        teamName: tName,
+        acquisitionType: 'RETAINED',
+        amount: amt,
+        draftId: params.draftId,
+        message: `${pName}${pNum ? ` (#${pNum})` : ''} is permanently RETAINED by ${tName} (₹${amt.toLocaleString('en-IN')}) and cannot enter random marquee card allocation.`
       });
     }
 
@@ -1905,7 +1948,7 @@ export class MarqueeDraftService {
         };
       }
 
-      const [allTeams, tournamentMeta, rosterPool] = await Promise.all([
+      const [allTeams, tournamentMeta, rosterPool, existingRetentions] = await Promise.all([
         tx.team.findMany({
           where: { tournamentId: targetTournamentId },
           include: {
@@ -1929,7 +1972,13 @@ export class MarqueeDraftService {
           categoryKey,
           existingDraftId: existing?.id ?? null,
           excludeAllocated: true
-        })
+        }),
+        (tx as any).retainedPlayer?.findMany
+          ? (tx as any).retainedPlayer.findMany({
+              where: { tournamentId: targetTournamentId },
+              select: { teamId: true, playerId: true, retentionPrice: true }
+            })
+          : Promise.resolve([])
       ]);
 
       // Resolve direct allocations from both roster spec (e.g. Ankur -> GCC Legends) and existing draft
@@ -2024,30 +2073,48 @@ export class MarqueeDraftService {
         (mx, p) => Math.max(mx, p.marqueePrice || defaultFee),
         defaultFee
       );
+      const retentionsByTeam = new Map<string, any[]>();
+      const retainedPlayerSet = new Map<string, string>();
+      for (const r of existingRetentions as any[]) {
+        retainedPlayerSet.set(r.playerId, r.teamId);
+        const list = retentionsByTeam.get(r.teamId) || [];
+        list.push(r);
+        retentionsByTeam.set(r.teamId, list);
+      }
+
       for (const team of allTeams) {
-        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
-        const { maxSquadSize } = resolveTeamSquadLimits({
-          teamMinSquadSize: team.minSquadSize,
-          teamMaxSquadSize: team.maxSquadSize,
-          auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
-          auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
-          tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
-          tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit
-        });
-        if (playersPurchased >= maxSquadSize) {
-          throw httpError(
-            400,
-            `Franchise ${team.name} already has a full squad (${playersPurchased}/${maxSquadSize}).`
-          );
-        }
+        const teamRetentions = retentionsByTeam.get(team.id) || [];
+        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(
+          team.purchases,
+          teamRetentions
+        );
         const directItem = normalizedDirects.find((d) => d.teamId === team.id);
-        const requiredPurse = directItem ? directItem.allocationFee : maxEligibleFee;
-        const availableBalance = Number(team.initialPurse) - amountSpent;
-        if (requiredPurse > availableBalance) {
-          throw httpError(
-            400,
-            `Franchise ${team.name} has insufficient balance (₹${availableBalance.toLocaleString()}) for ₹${requiredPurse.toLocaleString()} marquee allocation.`
-          );
+        const isDirectAlreadyRetained =
+          Boolean(directItem) && retainedPlayerSet.get(directItem!.playerId) === team.id;
+
+        if (!isDirectAlreadyRetained) {
+          const { maxSquadSize } = resolveTeamSquadLimits({
+            teamMinSquadSize: team.minSquadSize,
+            teamMaxSquadSize: team.maxSquadSize,
+            auctionMinSquadLimit: primaryAuction?.rules?.minSquadLimit,
+            auctionMaxSquadLimit: primaryAuction?.rules?.maxSquadLimit,
+            tournamentMinSquadLimit: tournamentMeta?.settings?.minSquadLimit,
+            tournamentMaxSquadLimit: tournamentMeta?.settings?.maxSquadLimit
+          });
+          if (playersPurchased >= maxSquadSize) {
+            throw httpError(
+              400,
+              `Franchise ${team.name} already has a full squad (${playersPurchased}/${maxSquadSize}).`
+            );
+          }
+          const requiredPurse = directItem ? directItem.allocationFee : maxEligibleFee;
+          const availableBalance = Number(team.initialPurse) - amountSpent;
+          if (requiredPurse > availableBalance) {
+            throw httpError(
+              400,
+              `Franchise ${team.name} has insufficient balance (₹${availableBalance.toLocaleString()}) for ₹${requiredPurse.toLocaleString()} marquee allocation.`
+            );
+          }
         }
       }
 
@@ -4482,16 +4549,27 @@ export class MarqueeDraftService {
         await tx.$queryRaw`SELECT id FROM "Team" WHERE id = ${tid} FOR UPDATE`;
       }
 
-      const [teams, conflicts] = await Promise.all([
+      const [teams, teamRetentionsList, conflicts] = await Promise.all([
         tx.team.findMany({
           where: { id: { in: teamIds } },
           include: {
             purchases: { where: { isReversed: false }, select: { playerId: true, purchasePrice: true } }
           }
         }),
+        (tx as any).retainedPlayer?.findMany
+          ? (tx as any).retainedPlayer.findMany({
+              where: { tournamentId: draft.tournamentId },
+              select: { id: true, teamId: true, playerId: true, retentionPrice: true }
+            })
+          : Promise.resolve([]),
         MarqueeDraftService.detectFinalizationConflicts(tx, {
           draftId: draft.id,
-          playerIds
+          playerIds,
+          entries: entriesToFinalize.map((e) => ({
+            playerId: e.player.id,
+            teamId: e.teamId,
+            isDirectAllocation: e.isDirectAllocation
+          }))
         })
       ]);
 
@@ -4507,6 +4585,16 @@ export class MarqueeDraftService {
       }
 
       const teamMap = new Map(teams.map((t) => [t.id, t]));
+      const retainedByPlayerId = new Map<string, any>(
+        (teamRetentionsList as any[]).map((r) => [r.playerId, r])
+      );
+      const retentionsByTeamId = new Map<string, any[]>();
+      for (const r of teamRetentionsList as any[]) {
+        const list = retentionsByTeamId.get(r.teamId) || [];
+        list.push(r);
+        retentionsByTeamId.set(r.teamId, list);
+      }
+
       const primaryAuction = draft.tournament.auctions?.[0];
       const now = new Date();
       const allocationsCreated: Array<{
@@ -4515,14 +4603,22 @@ export class MarqueeDraftService {
         playerName: string;
         teamName: string;
         allocationFee: number;
-        purchaseId: string;
+        purchaseId: string | null;
       }> = [];
 
       for (const entry of entriesToFinalize) {
         const team = teamMap.get(entry.teamId);
         if (!team) throw httpError(400, 'Selected franchise no longer exists.');
 
-        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+        const teamRetentions = retentionsByTeamId.get(team.id) || [];
+        const existingRetention = retainedByPlayerId.get(entry.player.id);
+        const isAlreadyRetainedSameTeam =
+          entry.isDirectAllocation && existingRetention?.teamId === team.id;
+
+        const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(
+          team.purchases,
+          teamRetentions
+        );
         const { maxSquadSize } = resolveTeamSquadLimits({
           teamMinSquadSize: team.minSquadSize,
           teamMaxSquadSize: team.maxSquadSize,
@@ -4532,11 +4628,60 @@ export class MarqueeDraftService {
           tournamentMaxSquadLimit: draft.tournament.settings?.maxSquadLimit
         });
 
+        const feeNum = Number(entry.feeBigInt);
+
+        if (isAlreadyRetainedSameTeam) {
+          await tx.marqueeAllocation.create({
+            data: {
+              draftId: draft.id,
+              cardId: null,
+              teamId: team.id,
+              playerId: entry.player.id,
+              selectionPosition: null,
+              allocationFee: entry.feeBigInt,
+              isDirectAllocation: true,
+              allocationMethod: 'DIRECT',
+              allocatedByUserId: entry.allocatedByUserId,
+              allocationReason:
+                entry.allocationReason || `Direct marquee allocation (Retained Player — ${team.name})`,
+              status: 'MARQUEE_ALLOCATED',
+              purchaseId: null,
+              allocatedAt: now
+            }
+          });
+
+          await tx.player.update({
+            where: { id: entry.player.id },
+            data: {
+              isMarquee: true,
+              marqueePrice: entry.feeBigInt,
+              allocationStatus: 'RETAINED'
+            }
+          });
+
+          await tx.auctionLot.updateMany({
+            where: {
+              playerId: entry.player.id,
+              status: { in: [LotStatus.QUEUED, LotStatus.UNSOLD] }
+            },
+            data: { status: LotStatus.WITHDRAWN }
+          });
+
+          allocationsCreated.push({
+            teamId: team.id,
+            playerId: entry.player.id,
+            playerName: entry.player.fullName,
+            teamName: team.name,
+            allocationFee: feeNum,
+            purchaseId: null
+          });
+          continue;
+        }
+
         if (playersPurchased >= maxSquadSize) {
           throw httpError(400, `Franchise ${team.name} squad is already full (${playersPurchased}/${maxSquadSize}).`);
         }
 
-        const feeNum = Number(entry.feeBigInt);
         const availableBalance = Number(team.initialPurse) - amountSpent;
         if (feeNum > availableBalance) {
           throw httpError(

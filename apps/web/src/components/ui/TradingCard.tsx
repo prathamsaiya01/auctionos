@@ -28,6 +28,16 @@ export interface TradingCardProps {
       battingAverage?: number | string;
       economy?: number | string;
     } | null;
+    retainedPlayer?: {
+      id: string;
+      retentionPrice: number | bigint;
+      team?: {
+        name: string;
+        color?: string | null;
+        abbreviation?: string | null;
+      };
+    } | null;
+    allocationStatus?: string | null;
     purchases?: Array<{
       team?: {
         name: string;
@@ -42,7 +52,8 @@ export interface TradingCardProps {
 }
 
 export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProps) {
-  const purchase = player.purchases?.[0];
+  const retained = player.retainedPlayer;
+  const purchase = !retained ? player.purchases?.[0] : undefined;
   const roleName = String(player.role).replace('_', ' ');
 
   return (
@@ -81,12 +92,16 @@ export function TradingCard({ player, onViewProfile, onVerify }: TradingCardProp
           )}
         </div>
 
-        {/* Sold Overlay Ribbon if already acquired */}
-        {purchase && (
+        {/* Retained / Sold Overlay Ribbon */}
+        {retained ? (
+          <div className="absolute bottom-2 right-2 px-3 py-1 bg-[#D99A27] text-[#3B090D] rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 border border-[#FFF7E6]/70">
+            <span>RETAINED: {retained.team?.abbreviation || retained.team?.name}</span>
+          </div>
+        ) : purchase ? (
           <div className="absolute bottom-2 right-2 px-3 py-1 bg-royal-emerald/95 backdrop-blur-md text-royal-softCream rounded-xl text-xs font-black shadow-md flex items-center gap-1.5 border border-royal-gold/70">
             <span>SOLD: {purchase.team?.name}</span>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Body details */}

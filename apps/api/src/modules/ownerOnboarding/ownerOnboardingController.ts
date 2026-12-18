@@ -12,6 +12,7 @@ import { UserRole } from '@auctionos/shared';
 import { TournamentService } from '../tournaments/tournamentService';
 import {
   computeTeamPurseSummary,
+  formatRetainedPlayerDto,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
 
@@ -1118,6 +1119,10 @@ export class OwnerOnboardingController {
               where: { isReversed: false },
               include: { player: { select: { id: true, fullName: true, role: true, playerCategory: true, photoUrl: true } } },
               orderBy: { soldAt: 'desc' }
+            },
+            retainedPlayers: {
+              include: { player: { select: { id: true, playerNumber: true, fullName: true, displayName: true, role: true, playerCategory: true, basePrice: true, photoUrl: true, city: true } } },
+              orderBy: { retainedAt: 'asc' }
             }
           }
         }),
@@ -1185,6 +1190,13 @@ export class OwnerOnboardingController {
             utilizationPercent: purse.utilizationPercent,
             isSquadFull: purse.isSquadFull,
             canBid: purse.canBid,
+            retainedCount: purse.retainedCount ?? 0,
+            retainedSpent: purse.retainedSpent ?? 0,
+            auctionCount: purse.auctionCount ?? 0,
+            auctionSpent: purse.auctionSpent ?? 0,
+            retainedPlayers: (team.retainedPlayers || []).map((r) =>
+              formatRetainedPlayerDto(r, team.id, team.tournamentId)
+            ),
             purchases: team.purchases.map((p) => ({
               ...p,
               purchasePrice: Number(p.purchasePrice)
@@ -1391,6 +1403,31 @@ export class OwnerOnboardingController {
                   }
                 }
               }
+            },
+            retainedPlayers: {
+              orderBy: { retainedAt: 'asc' },
+              select: {
+                id: true,
+                tournamentId: true,
+                teamId: true,
+                playerId: true,
+                retentionPrice: true,
+                notes: true,
+                retainedAt: true,
+                player: {
+                  select: {
+                    id: true,
+                    playerNumber: true,
+                    fullName: true,
+                    displayName: true,
+                    photoUrl: true,
+                    role: true,
+                    playerCategory: true,
+                    basePrice: true,
+                    city: true
+                  }
+                }
+              }
             }
           },
           orderBy: { name: 'asc' }
@@ -1448,6 +1485,14 @@ export class OwnerOnboardingController {
               basePrice: true,
               city: true,
               allocationStatus: true,
+              retainedPlayer: {
+                select: {
+                  id: true,
+                  teamId: true,
+                  retentionPrice: true,
+                  team: { select: { id: true, name: true, abbreviation: true, color: true } }
+                }
+              },
               purchases: {
                 where: { isReversed: false },
                 select: {
@@ -1532,11 +1577,23 @@ export class OwnerOnboardingController {
           }
         }));
 
+        const retainedPlayers = (t.retainedPlayers || []).map((r) =>
+          formatRetainedPlayerDto(r, t.id, auction.tournamentId)
+        );
+
         const squadComposition = {
-          batsmen: purchases.filter((p) => p.player.role === 'BATSMAN').length,
-          bowlers: purchases.filter((p) => p.player.role === 'BOWLER').length,
-          allRounders: purchases.filter((p) => p.player.role === 'ALL_ROUNDER').length,
-          wicketKeepers: purchases.filter((p) => p.player.role === 'WICKET_KEEPER').length
+          batsmen:
+            purchases.filter((p) => p.player.role === 'BATSMAN').length +
+            retainedPlayers.filter((r) => r.player.role === 'BATSMAN').length,
+          bowlers:
+            purchases.filter((p) => p.player.role === 'BOWLER').length +
+            retainedPlayers.filter((r) => r.player.role === 'BOWLER').length,
+          allRounders:
+            purchases.filter((p) => p.player.role === 'ALL_ROUNDER').length +
+            retainedPlayers.filter((r) => r.player.role === 'ALL_ROUNDER').length,
+          wicketKeepers:
+            purchases.filter((p) => p.player.role === 'WICKET_KEEPER').length +
+            retainedPlayers.filter((r) => r.player.role === 'WICKET_KEEPER').length
         };
 
         return {
@@ -1562,7 +1619,12 @@ export class OwnerOnboardingController {
           maxSquadLimit: purse.maxSquadSize,
           minSquadLimit: purse.minSquadSize,
           remainingSlots: purse.remainingSlots,
+          retainedCount: purse.retainedCount ?? 0,
+          retainedSpent: purse.retainedSpent ?? 0,
+          auctionCount: purse.auctionCount ?? 0,
+          auctionSpent: purse.auctionSpent ?? 0,
           squadComposition,
+          retainedPlayers,
           purchases
         };
       });
@@ -1582,13 +1644,21 @@ export class OwnerOnboardingController {
         }
       }
 
+      const retainedByPlayerId = new Map<string, any>();
+      for (const p of playersRaw) {
+        if (p.retainedPlayer) retainedByPlayerId.set(p.id, p.retainedPlayer);
+      }
+
       const poolFromLots = lotsRaw.map((lot) => {
         const lotPurchase = lot.purchases?.[0] || null;
         const playerPurchase = activePurchaseByPlayerId.get(lot.player.id) || null;
+        const retained = retainedByPlayerId.get(lot.player.id) || null;
         const activePurchase = lotPurchase || playerPurchase;
         const isMarquee = playerPurchase?.acquisitionType === 'MARQUEE_DRAFT';
-        let auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED' = 'AVAILABLE';
-        if (activePurchase || lot.status === 'SOLD') {
+        let auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED' | 'RETAINED' = 'AVAILABLE';
+        if (retained) {
+          auctionStatus = 'RETAINED';
+        } else if (activePurchase || lot.status === 'SOLD') {
           auctionStatus = isMarquee ? 'REMOVED' : 'SOLD';
         } else if (lot.status === 'ACTIVE') {
           auctionStatus = 'ACTIVE';
@@ -1612,9 +1682,13 @@ export class OwnerOnboardingController {
           currentBid: Number(lot.currentBid),
           city: lot.player.city,
           auctionStatus,
-          acquisitionType: isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
-          soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
-          winningTeam: lotPurchase ? lotPurchase.team : playerPurchase ? playerPurchase.team : null
+          acquisitionType: retained ? 'RETENTION' : isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
+          soldPrice: retained
+            ? Number(retained.retentionPrice)
+            : activePurchase
+              ? Number(activePurchase.purchasePrice)
+              : null,
+          winningTeam: retained ? retained.team : lotPurchase ? lotPurchase.team : playerPurchase ? playerPurchase.team : null
         };
       });
 
@@ -1624,6 +1698,7 @@ export class OwnerOnboardingController {
         .filter((p) => !lotByPlayerId.has(p.id))
         .map((p) => {
           const activePurchase = p.purchases[0] || null;
+          const retained = p.retainedPlayer || null;
           const isMarquee =
             p.allocationStatus === 'MARQUEE_ALLOCATED' ||
             activePurchase?.acquisitionType === 'MARQUEE_DRAFT';
@@ -1640,14 +1715,20 @@ export class OwnerOnboardingController {
             basePrice: Number(p.basePrice),
             currentBid: 0,
             city: p.city,
-            auctionStatus: isMarquee
-              ? ('REMOVED' as const)
+            auctionStatus: retained
+              ? ('RETAINED' as const)
+              : isMarquee
+                ? ('REMOVED' as const)
+                : activePurchase
+                  ? ('SOLD' as const)
+                  : ('AVAILABLE' as const),
+            acquisitionType: retained ? 'RETENTION' : isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
+            soldPrice: retained
+              ? Number(retained.retentionPrice)
               : activePurchase
-                ? ('SOLD' as const)
-                : ('AVAILABLE' as const),
-            acquisitionType: isMarquee ? 'MARQUEE_DRAFT' : 'AUCTION',
-            soldPrice: activePurchase ? Number(activePurchase.purchasePrice) : null,
-            winningTeam: activePurchase ? activePurchase.team : null
+                ? Number(activePurchase.purchasePrice)
+                : null,
+            winningTeam: retained ? retained.team : activePurchase ? activePurchase.team : null
           };
         });
 

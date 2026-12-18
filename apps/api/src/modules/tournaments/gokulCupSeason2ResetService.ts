@@ -4,9 +4,9 @@ import { prisma } from '@auctionos/database';
 import { APPROVED_GOKUL_MARQUEE_ROSTER } from '../marqueeDraft/marqueeRosterHelper';
 
 const CATEGORY_RULES = {
-  MEN: { teams: 10, players: 103, maxSquadLimit: 10 },
-  WOMEN: { teams: 6, players: 56, maxSquadLimit: 9 },
-  LEGENDS: { teams: 3, players: 29, maxSquadLimit: 10 }
+  MEN: { teams: 10, players: 104, maxSquadLimit: 10 },
+  WOMEN: { teams: 6, players: 58, maxSquadLimit: 9 },
+  LEGENDS: { teams: 3, players: 30, maxSquadLimit: 10 }
 } as const;
 
 const PURSE_TARGET = 200_000n;
@@ -137,7 +137,7 @@ export class GokulCupSeason2ResetService {
     const teamIds = scope.categories.flatMap((c) => c.teams.map((t: any) => t.id));
     const draftIds = scope.categories.flatMap((c) => c.marqueeDrafts.map((d: any) => d.id));
 
-    const [purchases, bids, ledgers, teamAdjustments] = await Promise.all([
+    const [purchases, bids, ledgers, teamAdjustments, retainedPlayers] = await Promise.all([
       db.purchase.findMany({
         where: {
           OR: [
@@ -174,6 +174,15 @@ export class GokulCupSeason2ResetService {
             where: { teamId: { in: teamIds }, entryType: 'ADJUSTMENT' },
             select: { id: true, teamId: true, amount: true }
           })
+        : [],
+      db.retainedPlayer?.findMany
+        ? db.retainedPlayer.findMany({
+            where: { tournamentId: { in: tournamentIds } },
+            include: {
+              team: { select: { id: true, name: true, tournamentId: true } },
+              player: { select: { id: true, fullName: true, tournamentId: true } }
+            }
+          })
         : []
     ]);
 
@@ -188,7 +197,7 @@ export class GokulCupSeason2ResetService {
     if (outOfScopeBidTeams.length) {
       throw Object.assign(new Error(`Found ${outOfScopeBidTeams.length} active auction bid(s) linked to a franchise outside the 19-category-franchise reset scope.`), { statusCode: 409 });
     }
-    return { purchases, bids, ledgers, teamAdjustments, teamIds, auctionIds, draftIds };
+    return { purchases, bids, ledgers, teamAdjustments, retainedPlayers, teamIds, auctionIds, draftIds };
   }
 
   private static buildCategoryPreview(category: any, financial: any) {
@@ -196,6 +205,10 @@ export class GokulCupSeason2ResetService {
     const rule = CATEGORY_RULES[categoryKey];
     const approved = GokulCupSeason2ResetService.resolveApprovedPlayers(category);
     const approvedIds = new Set(approved.map((a) => a.player.id));
+    const categoryRetentions = (financial.retainedPlayers || []).filter(
+      (r: any) => r.tournamentId === category.id || r.team?.tournamentId === category.id
+    );
+    const retainedIds = new Set<string>(categoryRetentions.map((r: any) => r.playerId));
     const categoryAuctionIds = category.auctions.map((a: any) => a.id);
     const categoryPurchases = financial.purchases.filter((p: any) => p.team.tournamentId === category.id);
     const categoryBids = financial.bids.filter((b: any) => categoryAuctionIds.includes(b.lot.auctionId));
@@ -207,18 +220,26 @@ export class GokulCupSeason2ResetService {
       list.push(purchase);
       purchasesByTeam.set(purchase.teamId, list);
     }
+    const retentionsByTeam = new Map<string, any[]>();
+    for (const ret of categoryRetentions) {
+      const list = retentionsByTeam.get(ret.teamId) || [];
+      list.push(ret);
+      retentionsByTeam.set(ret.teamId, list);
+    }
     const teams = category.teams.map((team: any) => {
       const teamPurchases = purchasesByTeam.get(team.id) || [];
       const activePurchases = teamPurchases.filter((p: any) => !p.isReversed);
       const purchaseRefundTotal = activePurchases.reduce((sum: number, p: any) => sum + toAmount(p.purchasePrice), 0);
+      const teamRetentions = retentionsByTeam.get(team.id) || [];
+      const retainedTotal = teamRetentions.reduce((sum: number, r: any) => sum + toAmount(r.retentionPrice), 0);
       const adjustmentDelta = financial.teamAdjustments.filter((entry: any) => entry.teamId === team.id).reduce((sum: number, entry: any) => sum + toAmount(entry.amount), 0);
       const teamLedgerRows = financial.ledgers.filter((entry: any) => entry.teamId === team.id);
       const lastLedger = teamLedgerRows[teamLedgerRows.length - 1];
       const draft = category.marqueeDrafts[0];
       const unlinkedAllocationTotal = (draft?.allocations || [])
-        .filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && allocation.teamId === team.id && !allocation.purchaseId)
+        .filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && allocation.teamId === team.id && !allocation.purchaseId && !retainedIds.has(allocation.playerId))
         .reduce((sum: number, allocation: any) => sum + toAmount(allocation.allocationFee), 0);
-      const refundTotal = purchaseRefundTotal + unlinkedAllocationTotal;
+      const expectedPurseAfterReset = toAmount(team.initialPurse) - retainedTotal - adjustmentDelta;
       return {
         id: team.id,
         name: team.name,
@@ -227,18 +248,21 @@ export class GokulCupSeason2ResetService {
         currentRemainingPurse: toAmount(team.remainingPurse),
         activePurchaseCount: activePurchases.length,
         activePurchaseTotal: purchaseRefundTotal,
-        unlinkedMarqueeAllocationCount: (draft?.allocations || []).filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && allocation.teamId === team.id && !allocation.purchaseId).length,
+        retainedPlayerCount: teamRetentions.length,
+        retainedTotal,
+        unlinkedMarqueeAllocationCount: (draft?.allocations || []).filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && allocation.teamId === team.id && !allocation.purchaseId && !retainedIds.has(allocation.playerId)).length,
         unlinkedMarqueeAllocationTotal: unlinkedAllocationTotal,
-        expectedPurseAfterReset: toAmount(team.initialPurse) - adjustmentDelta,
-        purseReconcilesBeforeReset: toAmount(team.remainingPurse) + purchaseRefundTotal + unlinkedAllocationTotal === toAmount(team.initialPurse) - adjustmentDelta && (!lastLedger || toAmount(lastLedger.balanceAfter) === toAmount(team.remainingPurse))
+        expectedPurseAfterReset,
+        purseReconcilesBeforeReset: toAmount(team.remainingPurse) + purchaseRefundTotal + unlinkedAllocationTotal === expectedPurseAfterReset && (!lastLedger || toAmount(lastLedger.balanceAfter) === toAmount(team.remainingPurse))
       };
     });
 
     const roster = category.players.map((player: any) => {
+      const isRetainedAfter = retainedIds.has(player.id);
       const approvedEntry = approved.find((a) => a.player.id === player.id);
       const isMarqueeAfter = Boolean(approvedEntry);
-      const isAuctionEligible = Boolean(player.isActive) && !isMarqueeAfter;
-      const isMarqueeEligible = Boolean(player.isActive) && isMarqueeAfter;
+      const isAuctionEligible = Boolean(player.isActive) && !isMarqueeAfter && !isRetainedAfter;
+      const isMarqueeEligible = Boolean(player.isActive) && isMarqueeAfter && !isRetainedAfter;
       return {
         playerId: player.id,
         playerNumber: player.playerNumber,
@@ -247,10 +271,17 @@ export class GokulCupSeason2ResetService {
         currentAllocationStatus: player.allocationStatus,
         currentIsMarquee: Boolean(player.isMarquee),
         currentMarqueePrice: player.marqueePrice === null ? null : toAmount(player.marqueePrice),
-        allocationStatusAfter: 'AVAILABLE',
+        allocationStatusAfter: isRetainedAfter ? 'RETAINED' : 'AVAILABLE',
+        isRetainedAfter,
         isMarqueeAfter,
         marqueePriceAfter: approvedEntry ? approvedEntry.spec.marqueePrice : null,
-        eligibilityAfter: isAuctionEligible ? 'LIVE_AUCTION_POOL' : isMarqueeEligible ? 'MARQUEE_DRAFT' : 'INACTIVE'
+        eligibilityAfter: isRetainedAfter
+          ? 'RETAINED'
+          : isAuctionEligible
+            ? 'LIVE_AUCTION_POOL'
+            : isMarqueeEligible
+              ? 'MARQUEE_DRAFT'
+              : 'INACTIVE'
       };
     });
 
@@ -315,7 +346,7 @@ export class GokulCupSeason2ResetService {
           playerId: lot.playerId,
           playerName: lot.player?.fullName || null,
           currentStatus: lot.status,
-          statusAfter: approvedIds.has(lot.playerId) ? LotStatus.WITHDRAWN : LotStatus.QUEUED
+          statusAfter: approvedIds.has(lot.playerId) || retainedIds.has(lot.playerId) ? LotStatus.WITHDRAWN : LotStatus.QUEUED
         })),
         auctionEventHistoryPreserved: category.auctions.reduce((sum: number, auction: any) => sum + Number(auction._count?.events || 0), 0),
         auctionAuditHistoryPreserved: category.auctions.reduce((sum: number, auction: any) => sum + Number(auction._count?.auditLogs || 0), 0)
@@ -379,7 +410,7 @@ export class GokulCupSeason2ResetService {
     const issues: string[] = [];
 
     if (franchises.length !== 19) issues.push(`Expected 19 franchises; found ${franchises.length}.`);
-    if (playersAfter.length !== 188) issues.push(`Expected 188 players; found ${playersAfter.length}.`);
+    if (playersAfter.length !== 192) issues.push(`Expected 192 players; found ${playersAfter.length}.`);
     for (const category of categoryPlans) {
       if (category.validations.franchiseCount !== category.validations.expectedFranchiseCount) {
         issues.push(`${category.category}: expected ${category.validations.expectedFranchiseCount} franchises, found ${category.validations.franchiseCount}.`);
@@ -398,13 +429,16 @@ export class GokulCupSeason2ResetService {
       if (category.franchises.some((team: any) => team.initialPurse !== Number(PURSE_TARGET))) issues.push(`${category.category}: one or more franchise initial purses are not ₹200,000.`);
       if (category.franchises.some((team: any) => !team.purseReconcilesBeforeReset)) issues.push(`${category.category}: one or more current franchise purse balances do not reconcile with active purchases or latest ledger balances.`);
       const draft = scope.categories.find((t) => t.id === category.tournamentId)?.marqueeDrafts?.[0];
-      const expectedHiddenCount = category.category === 'MEN' ? 9 : category.category === 'WOMEN' ? 6 : 3;
-      const expectedDirectCount = category.category === 'MEN' ? 1 : 0;
+      const expectedHiddenCount = APPROVED_GOKUL_MARQUEE_ROSTER.filter(
+        (s) => s.category === category.category && !s.isDirectAllocation
+      ).length;
+      const expectedDirectCount = APPROVED_GOKUL_MARQUEE_ROSTER.filter(
+        (s) => s.category === category.category && s.isDirectAllocation
+      ).length;
       if (draft && (draft.cards.length !== expectedHiddenCount || draft.directAllocations.length !== expectedDirectCount)) {
         issues.push(`${category.category}: draft has ${draft.cards.length} hidden cards and ${draft.directAllocations.length} direct mappings; expected ${expectedHiddenCount} and ${expectedDirectCount}.`);
       }
       if (draft) {
-        const expectedHiddenCount = category.category === 'MEN' ? 9 : category.category === 'WOMEN' ? 6 : 3;
         const cardNumbers = new Set(draft.cards.map((card: any) => card.cardNumber));
         for (let cardNumber = 1; cardNumber <= expectedHiddenCount; cardNumber += 1) {
           if (!cardNumbers.has(cardNumber)) issues.push(`${category.category}: configured card #${cardNumber} is missing and cannot be reset in place.`);
@@ -470,9 +504,16 @@ export class GokulCupSeason2ResetService {
       const key = String(category.categoryLabel).toUpperCase() as keyof typeof CATEGORY_RULES;
       const approved = GokulCupSeason2ResetService.resolveApprovedPlayers(category);
       const approvedIds = new Set(approved.map((a) => a.player.id));
-      const lotsClean = category.auctions.every((auction: any) => auction.status === AuctionStatus.READY && !auction.isPaused && !auction.currentLotId && auction.lots.every((lot: any) => lot.status === (approvedIds.has(lot.playerId) ? LotStatus.WITHDRAWN : LotStatus.QUEUED)));
+      const categoryRetentions = (financial.retainedPlayers || []).filter(
+        (r: any) => r.tournamentId === category.id || r.team?.tournamentId === category.id
+      );
+      const retainedIds = new Set<string>(categoryRetentions.map((r: any) => r.playerId));
+      const lotsClean = category.auctions.every((auction: any) => auction.status === AuctionStatus.READY && !auction.isPaused && !auction.currentLotId && auction.lots.every((lot: any) => lot.status === (approvedIds.has(lot.playerId) || retainedIds.has(lot.playerId) ? LotStatus.WITHDRAWN : LotStatus.QUEUED)));
       const allBidsReversed = category.auctions.every((auction: any) => auction.lots.every((lot: any) => lot.bids?.every((bid: any) => bid.isReversed)));
       const playersClean = category.players.every((player: any) => {
+        if (retainedIds.has(player.id)) {
+          return player.allocationStatus === 'RETAINED';
+        }
         const spec = approved.find((a) => a.player.id === player.id)?.spec;
         return player.allocationStatus === 'AVAILABLE' && player.isMarquee === Boolean(spec) && (spec ? Number(player.marqueePrice) === spec.marqueePrice : player.marqueePrice === null);
       });
@@ -488,7 +529,12 @@ export class GokulCupSeason2ResetService {
         const team = category.teams.find((row: any) => normalize(row.name) === normalize(entry.spec.directTargetTeamName));
         return direct?.teamId === team?.id && Number(direct?.allocationFee) === entry.spec.marqueePrice;
       });
-      const purseClean = category.teams.every((team: any) => team.initialPurse === PURSE_TARGET && team.remainingPurse === PURSE_TARGET);
+      const purseClean = category.teams.every((team: any) => {
+        const teamRetained = categoryRetentions
+          .filter((r: any) => r.teamId === team.id)
+          .reduce((sum: bigint, r: any) => sum + BigInt(r.retentionPrice ?? 0), 0n);
+        return team.initialPurse === PURSE_TARGET && team.remainingPurse === PURSE_TARGET - teamRetained;
+      });
       return key in CATEGORY_RULES && category.status === TournamentStatus.UPCOMING && lotsClean && allBidsReversed && playersClean && draftClean && draftSettingsClean && draftRosterClean && purseClean;
     });
   }
@@ -521,8 +567,11 @@ export class GokulCupSeason2ResetService {
       const allTeamIds = lockedScope.categories.flatMap((c) => c.teams.map((t: any) => t.id));
       const allAuctionIds = lockedScope.categories.flatMap((c) => c.auctions.map((a: any) => a.id));
       const allDraftIds = lockedScope.categories.flatMap((c) => c.marqueeDrafts.map((d: any) => d.id));
+      const retainedPlayerIds = new Set<string>(
+        (financial.retainedPlayers || []).map((r: any) => r.playerId)
+      );
       const activePurchases = financial.purchases.filter((p: any) => !p.isReversed);
-      const allUnlinkedMarqueeAllocations = lockedScope.categories.flatMap((category) => category.marqueeDrafts.flatMap((draft: any) => draft.allocations.filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && !allocation.purchaseId)));
+      const allUnlinkedMarqueeAllocations = lockedScope.categories.flatMap((category) => category.marqueeDrafts.flatMap((draft: any) => draft.allocations.filter((allocation: any) => allocation.status === 'MARQUEE_ALLOCATED' && !allocation.purchaseId && !retainedPlayerIds.has(allocation.playerId))));
       const purchasesByTeam = new Map<string, any[]>();
       for (const purchase of activePurchases) {
         const list = purchasesByTeam.get(purchase.teamId) || [];
@@ -596,12 +645,27 @@ export class GokulCupSeason2ResetService {
       }
 
       for (const team of categoryTeams(lockedScope)) {
-        const expectedFinalBalance = BigInt(team.initialPurse) - BigInt(financial.teamAdjustments
-          .filter((entry: any) => entry.teamId === team.id)
-          .reduce((sum: bigint, entry: any) => sum + BigInt(entry.amount), 0n));
+        const teamRetainedTotal = BigInt(
+          (financial.retainedPlayers || [])
+            .filter((r: any) => r.teamId === team.id)
+            .reduce((sum: bigint, r: any) => sum + BigInt(r.retentionPrice ?? 0), 0n)
+        );
+        const expectedFinalBalance =
+          BigInt(team.initialPurse) -
+          teamRetainedTotal -
+          BigInt(
+            financial.teamAdjustments
+              .filter((entry: any) => entry.teamId === team.id)
+              .reduce((sum: bigint, entry: any) => sum + BigInt(entry.amount), 0n)
+          );
         const runningBalance = balanceByTeam.get(team.id) ?? BigInt(team.remainingPurse);
         if (runningBalance !== expectedFinalBalance) {
-          throw Object.assign(new Error(`${team.name}: sequential refund ledger balance reached ${runningBalance}; expected ${expectedFinalBalance}. Entire reset rolled back.`), { statusCode: 409 });
+          throw Object.assign(
+            new Error(
+              `${team.name}: sequential refund ledger balance reached ${runningBalance}; expected ${expectedFinalBalance}. Entire reset rolled back.`
+            ),
+            { statusCode: 409 }
+          );
         }
       }
 
@@ -617,6 +681,11 @@ export class GokulCupSeason2ResetService {
         const approved = GokulCupSeason2ResetService.resolveApprovedPlayers(category);
         const approvedById = new Map(approved.map((entry) => [entry.player.id, entry]));
         const approvedIds = Array.from(approvedById.keys());
+        const categoryRetentions = (financial.retainedPlayers || []).filter(
+          (r: any) => r.tournamentId === category.id || r.team?.tournamentId === category.id
+        );
+        const retainedIds = categoryRetentions.map((r: any) => r.playerId);
+        const retainedIdSet = new Set<string>(retainedIds);
 
         if (approvedIds.length) {
           await tx.player.updateMany({
@@ -625,28 +694,45 @@ export class GokulCupSeason2ResetService {
           });
         }
         await tx.player.updateMany({
-          where: { tournamentId: category.id },
+          where: {
+            tournamentId: category.id,
+            ...(retainedIds.length ? { id: { notIn: retainedIds } } : {})
+          },
           data: { allocationStatus: 'AVAILABLE' }
         });
+        if (retainedIds.length) {
+          await tx.player.updateMany({
+            where: { tournamentId: category.id, id: { in: retainedIds } },
+            data: { allocationStatus: 'RETAINED' }
+          });
+        }
         for (const entry of approved) {
           await tx.player.update({
             where: { id: entry.player.id },
-            data: { isMarquee: true, marqueePrice: BigInt(entry.spec.marqueePrice), allocationStatus: 'AVAILABLE' }
+            data: {
+              isMarquee: true,
+              marqueePrice: BigInt(entry.spec.marqueePrice),
+              allocationStatus: retainedIdSet.has(entry.player.id) ? 'RETAINED' : 'AVAILABLE'
+            }
           });
         }
 
         for (const auction of category.auctions) {
-          const marqueeLotIds = auction.lots.filter((lot: any) => approvedById.has(lot.playerId)).map((lot: any) => lot.id);
-          const regularLotIds = auction.lots.filter((lot: any) => !approvedById.has(lot.playerId)).map((lot: any) => lot.id);
+          const withdrawnLotIds = auction.lots
+            .filter((lot: any) => approvedById.has(lot.playerId) || retainedIdSet.has(lot.playerId))
+            .map((lot: any) => lot.id);
+          const regularLotIds = auction.lots
+            .filter((lot: any) => !approvedById.has(lot.playerId) && !retainedIdSet.has(lot.playerId))
+            .map((lot: any) => lot.id);
           if (regularLotIds.length) {
             await tx.auctionLot.updateMany({
               where: { id: { in: regularLotIds } },
               data: { status: LotStatus.QUEUED, currentBid: 0n, winningTeamId: null, startedAt: null, soldAt: null }
             });
           }
-          if (marqueeLotIds.length) {
+          if (withdrawnLotIds.length) {
             await tx.auctionLot.updateMany({
-              where: { id: { in: marqueeLotIds } },
+              where: { id: { in: withdrawnLotIds } },
               data: { status: LotStatus.WITHDRAWN, currentBid: 0n, winningTeamId: null, startedAt: null, soldAt: null }
             });
           }
@@ -690,11 +776,13 @@ export class GokulCupSeason2ResetService {
               }
             });
           }
+          const unmatchedRows = [...(draft.directAllocations || [])];
           for (const directEntry of direct) {
-            const row = draft.directAllocations[0];
-            if (!row) throw Object.assign(new Error(`${category.categoryLabel}: missing configured direct marquee mapping for ${directEntry.player.fullName}; reset rolled back.`), { statusCode: 409 });
             const directTeam = category.teams.find((t: any) => normalize(t.name) === normalize(directEntry.spec.directTargetTeamName));
             if (!directTeam) throw Object.assign(new Error(`${category.categoryLabel}: direct marquee franchise ${directEntry.spec.directTargetTeamName} is missing; reset rolled back.`), { statusCode: 409 });
+            const matchedIdx = unmatchedRows.findIndex((r: any) => r.playerId === directEntry.player.id);
+            const row = matchedIdx >= 0 ? unmatchedRows.splice(matchedIdx, 1)[0] : unmatchedRows.shift();
+            if (!row) throw Object.assign(new Error(`${category.categoryLabel}: missing configured direct marquee mapping for ${directEntry.player.fullName}; reset rolled back.`), { statusCode: 409 });
             await tx.marqueeDirectAllocation.update({
               where: { id: row.id },
               data: {
@@ -702,7 +790,7 @@ export class GokulCupSeason2ResetService {
                 targetTeamName: directTeam.name,
                 playerId: directEntry.player.id,
                 allocationFee: BigInt(directEntry.spec.marqueePrice),
-                reason: 'Approved GOKUL CUP Season 2 direct marquee assignment'
+                reason: `Approved GOKUL CUP Season 2 direct marquee assignment (${directTeam.name})`
               }
             });
           }
@@ -742,10 +830,23 @@ export class GokulCupSeason2ResetService {
             where: { teamId: team.id, isReversed: false },
             _sum: { purchasePrice: true }
           });
-          const computedRemaining = BigInt(team.initialPurse)
-            - BigInt(activePurchaseAggregate._sum.purchasePrice || 0);
-          if (computedRemaining !== PURSE_TARGET) {
-            throw Object.assign(new Error(`${team.name}: post-reset purse would be ₹${computedRemaining}; expected ₹200,000. Entire reset rolled back.`), { statusCode: 409 });
+          const teamRetainedTotal = BigInt(
+            categoryRetentions
+              .filter((r: any) => r.teamId === team.id)
+              .reduce((sum: bigint, r: any) => sum + BigInt(r.retentionPrice ?? 0), 0n)
+          );
+          const computedRemaining =
+            BigInt(team.initialPurse) -
+            BigInt(activePurchaseAggregate._sum.purchasePrice || 0) -
+            teamRetainedTotal;
+          const expectedPostResetRemaining = PURSE_TARGET - teamRetainedTotal;
+          if (computedRemaining !== expectedPostResetRemaining) {
+            throw Object.assign(
+              new Error(
+                `${team.name}: post-reset purse would be ₹${computedRemaining}; expected ₹${expectedPostResetRemaining.toLocaleString('en-IN')}. Entire reset rolled back.`
+              ),
+              { statusCode: 409 }
+            );
           }
           const updated = await tx.team.update({ where: { id: team.id }, data: { remainingPurse: computedRemaining } });
           teamResults.push({ teamId: team.id, teamName: team.name, category: String(category.categoryLabel), remainingPurse: toAmount(updated.remainingPurse) });
@@ -845,7 +946,7 @@ export class GokulCupSeason2ResetService {
     const teams = categories.flatMap((c) => c.franchises);
     const blockers: string[] = [];
     if (teams.length !== 19) blockers.push(`Expected 19 franchises; found ${teams.length}.`);
-    if (players.length !== 188) blockers.push(`Expected 188 players; found ${players.length}.`);
+    if (players.length !== 192) blockers.push(`Expected 192 players; found ${players.length}.`);
     for (const category of categories) {
       if (category.validations.franchiseCount !== category.validations.expectedFranchiseCount) blockers.push(`${category.category}: unexpected franchise count.`);
       if (category.validations.playerCount !== category.validations.expectedPlayerCount) blockers.push(`${category.category}: unexpected player count.`);
@@ -858,11 +959,11 @@ export class GokulCupSeason2ResetService {
       if (category.settings.maxSquadLimit !== category.settings.expectedMaxSquadLimit) blockers.push(`${category.category}: max squad limit differs from ${category.settings.expectedMaxSquadLimit}.`);
       if (category.franchises.some((t: any) => t.initialPurse !== Number(PURSE_TARGET))) blockers.push(`${category.category}: franchise initial purse differs from ₹200,000.`);
       if (category.franchises.some((t: any) => !t.purseReconcilesBeforeReset)) blockers.push(`${category.category}: franchise remaining purse does not reconcile with active purchases or latest ledger balances.`);
-      if (category.franchises.some((t: any) => t.activePurchaseCount > 0 && t.expectedPurseAfterReset !== 200000)) blockers.push(`${category.category}: franchise reset purse would differ from ₹200,000.`);
+      if (category.franchises.some((t: any) => t.activePurchaseCount > 0 && t.expectedPurseAfterReset !== t.initialPurse - t.retainedTotal)) blockers.push(`${category.category}: franchise reset purse would differ from initial purse minus retained amount.`);
       const source = scope.categories.find((t) => t.id === category.tournamentId);
       const draft = source?.marqueeDrafts?.[0];
-      const expectedCards = category.category === 'MEN' ? 9 : category.category === 'WOMEN' ? 6 : 3;
-      const expectedDirect = category.category === 'MEN' ? 1 : 0;
+      const expectedCards = APPROVED_GOKUL_MARQUEE_ROSTER.filter((s) => s.category === category.category && !s.isDirectAllocation).length;
+      const expectedDirect = APPROVED_GOKUL_MARQUEE_ROSTER.filter((s) => s.category === category.category && s.isDirectAllocation).length;
       if (draft && (draft.cards.length !== expectedCards || draft.directAllocations.length !== expectedDirect)) blockers.push(`${category.category}: draft has ${draft.cards.length} cards and ${draft.directAllocations.length} direct mappings; expected ${expectedCards} and ${expectedDirect}.`);
       if (draft) {
         const hiddenSpecs = APPROVED_GOKUL_MARQUEE_ROSTER.filter((s) => s.category === category.category && !s.isDirectAllocation);

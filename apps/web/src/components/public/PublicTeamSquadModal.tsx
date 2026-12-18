@@ -54,6 +54,12 @@ export function PublicTeamSquadModal({
   }, [team?.id]);
 
   const purchases: any[] = team?.purchases || [];
+  const retainedPlayers: any[] = team?.retainedPlayers || [];
+
+  const filteredRetained = useMemo(() => {
+    if (roleFilter === 'ALL') return retainedPlayers;
+    return retainedPlayers.filter((r: any) => (r.player?.role || r.playerRole) === roleFilter);
+  }, [retainedPlayers, roleFilter]);
 
   const filteredPurchases = useMemo(() => {
     if (roleFilter === 'ALL') return purchases;
@@ -66,8 +72,16 @@ export function PublicTeamSquadModal({
   const remainingPurse = Number(team.remainingPurse ?? initialPurse);
   const spentPurse =
     team.spentPurse !== undefined ? Number(team.spentPurse) : initialPurse - remainingPurse;
+  const retainedSpent =
+    team.retainedSpent !== undefined
+      ? Number(team.retainedSpent)
+      : retainedPlayers.reduce((sum: number, r: any) => sum + Number(r.retentionPrice || 0), 0);
+  const auctionSpent =
+    team.auctionSpent !== undefined
+      ? Number(team.auctionSpent)
+      : Math.max(0, spentPurse - retainedSpent);
   const spentPercent = initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
-  const squadCount = team.squadCount ?? purchases.length;
+  const squadCount = team.squadCount ?? retainedPlayers.length + purchases.length;
   const resolvedMaxSquad = team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
   const remainingSlots =
     team.remainingSlots !== undefined && team.remainingSlots !== null
@@ -209,6 +223,11 @@ export function PublicTeamSquadModal({
             <span className="break-words text-sm font-black text-[#F0C56C] tabular-nums sm:text-base">
               ₹{spentPurse.toLocaleString('en-IN')}
             </span>
+            {retainedPlayers.length > 0 && (
+              <span className="block text-[9px] text-[#E8C58E] mt-0.5 tabular-nums">
+                Retained ₹{retainedSpent.toLocaleString('en-IN')} • Auction ₹{auctionSpent.toLocaleString('en-IN')}
+              </span>
+            )}
           </div>
           <div className="rounded-2xl border border-[#B77B28]/45 bg-[#560D12]/90 p-3">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#E8C58E] block">
@@ -243,7 +262,7 @@ export function PublicTeamSquadModal({
         {/* Role Filter Pills */}
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: 'ALL', label: `All (${purchases.length})` },
+            { id: 'ALL', label: `All (${retainedPlayers.length + purchases.length})` },
             { id: 'BATSMAN', label: 'Batsman' },
             { id: 'BOWLER', label: 'Bowler' },
             { id: 'ALL_ROUNDER', label: 'All Rounder' },
@@ -263,8 +282,95 @@ export function PublicTeamSquadModal({
           ))}
         </div>
 
-        {/* Acquired Players List */}
+        {/* Retained Players Section (Permanent Pre-Auction Retentions) */}
+        {retainedPlayers.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#F0C56C]">
+                Retained Players ({filteredRetained.length}{roleFilter !== 'ALL' ? ` / ${retainedPlayers.length}` : ''})
+              </span>
+              <span className="text-[11px] font-bold text-[#E8C58E] tabular-nums">
+                Retained Spend: ₹{retainedSpent.toLocaleString('en-IN')}
+              </span>
+            </div>
+            {filteredRetained.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {filteredRetained.map((ret: any) => {
+                  const playerName = ret.player?.fullName || ret.playerName || '';
+                  const playerPhotoUrl = ret.player?.photoUrl || ret.playerPhotoUrl || null;
+                  const playerRole = ret.player?.role || ret.playerRole || '';
+                  const playerCategory = ret.player?.playerCategory || ret.playerCategory || null;
+                  return (
+                    <div
+                      key={ret.id || ret.playerId}
+                      className="p-3 bg-[#2A0609] rounded-2xl border border-[#F0C56C]/60 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-[#3B090D] border border-[#F0C56C]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
+                          {playerPhotoUrl ? (
+                            <ResponsivePlayerImage
+                              imageId={ret.player?.id || ret.playerId}
+                              src={playerPhotoUrl}
+                              alt={playerName}
+                              fallbackText={playerName}
+                              subtitle={`${String(playerRole).replace(/_/g, ' ')} • Retained`}
+                              className="h-full w-full"
+                              objectFit="cover"
+                              zoomable={true}
+                            />
+                          ) : (
+                            playerName.charAt(0) || '★'
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-black text-[#FFF7E6] text-xs truncate">
+                              {playerName}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase">
+                              RETAINED
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
+                              {String(playerRole).replace(/_/g, ' ')}
+                            </span>
+                            {playerCategory && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
+                                {playerCategory}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[9px] text-[#F0C56C] uppercase font-bold block">Retention</span>
+                        <span className="font-mono font-black text-[#F0C56C] text-xs tabular-nums">
+                          ₹{Number(ret.retentionPrice || 0).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-[#E8C58E]">No retained players match the selected role filter.</p>
+            )}
+          </div>
+        )}
+
+        {/* Auction Purchases Section */}
         <div className="space-y-2.5">
+          {retainedPlayers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#B77B28]/30">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#FFF7E6]">
+                Auction Acquisitions ({filteredPurchases.length}{roleFilter !== 'ALL' ? ` / ${purchases.length}` : ''})
+              </span>
+              <span className="text-[11px] font-bold text-emerald-300 tabular-nums">
+                Auction Spend: ₹{auctionSpent.toLocaleString('en-IN')}
+              </span>
+            </div>
+          )}
           {filteredPurchases.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {filteredPurchases.map((purchase: any) => (
@@ -319,7 +425,9 @@ export function PublicTeamSquadModal({
               <Users className="w-7 h-7 text-[#F0C56C]/70" />
               <span>
                 {purchases.length === 0
-                  ? 'No players acquired yet. Winning hammer bids will appear here live.'
+                  ? retainedPlayers.length > 0
+                    ? 'No additional auction purchases yet. Retained players appear above.'
+                    : 'No players acquired yet. Winning hammer bids will appear here live.'
                   : 'No acquired players match the selected role filter.'}
               </span>
             </div>

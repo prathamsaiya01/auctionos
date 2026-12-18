@@ -1001,7 +1001,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     assert.deepEqual(snapshotAfterRepeat, snapshotBeforeRepeat);
 
     // -------------------------------------------------------------------------
-    // TEST 4 & 5: WOMEN (6 random) & LEGENDS (3 random) Auto-Fill
+    // TEST 4 & 5: WOMEN (4 random + 2 direct: Shriya -> Bhoomi United, Jiah -> Fearless Flames) & LEGENDS (3 random) Auto-Fill
     // -------------------------------------------------------------------------
     const autoWomen = await apiJson(
       baseUrl,
@@ -1011,11 +1011,11 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
       { categoryKey: 'WOMEN', isPublicVisible: true }
     );
     assert.equal(autoWomen.status, 200);
-    assert.equal(autoWomen.json.data.draft.allocatedCount, 6);
-    assert.equal(autoWomen.json.data.draft.directAllocations.length, 0);
+    assert.equal(autoWomen.json.data.draft.allocatedCount, 4);
+    assert.equal(autoWomen.json.data.draft.directAllocations.length, 2);
     const womenCards = state.marqueeDraftCards.filter((c) => c.draftId === autoWomen.json.data.draft.id);
-    assert.equal(womenCards.length, 6);
-    assert.equal(new Set(womenCards.map((c) => c.playerId)).size, 6);
+    assert.equal(womenCards.length, 4);
+    assert.equal(new Set(womenCards.map((c) => c.playerId)).size, 4);
 
     const autoLegends = await apiJson(
       baseUrl,
@@ -1150,12 +1150,13 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     );
     assert.equal(prepWomen.status, 200);
     const prepWomenCards = prepWomen.json.data.draft.cards;
-    assert.equal(prepWomenCards.length, 6);
+    assert.equal(prepWomenCards.length, 4);
+    assert.equal(prepWomen.json.data.draft.directAllocations.length, 2);
     assert.equal(prepWomen.json.data.draft.allocatedCount, 0);
     assert.ok(prepWomenCards.every((c: any) => c.player === null && c.playerId === null && c.selectedByTeamId === null));
 
     const womenTeams = Array.from(state.teams.values())
-      .filter((t) => t.tournamentId === womenId)
+      .filter((t) => t.tournamentId === womenId && t.name !== 'Bhoomi United' && t.name !== 'Fearless Flames')
       .sort((a, b) => a.name.localeCompare(b.name));
 
     // Host assigns card #01 -> Team 0
@@ -1202,8 +1203,8 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     assert.equal(confirmedReassign.status, 200);
     assert.equal(confirmedReassign.json.data.draft.cards[0].selectedByTeam.id, womenTeams[1].id);
 
-    // Assign remaining franchises (#02 gets Team 0, #03..#06 get Team 2..5)
-    const assignRestTargets = [womenTeams[0].id, womenTeams[2].id, womenTeams[3].id, womenTeams[4].id, womenTeams[5].id];
+    // Assign remaining franchises (#02 gets Team 0, #03..#04 get Team 2..3)
+    const assignRestTargets = [womenTeams[0].id, womenTeams[2].id, womenTeams[3].id];
     for (let idx = 0; idx < assignRestTargets.length; idx++) {
       const r = await apiJson(
         baseUrl,
@@ -1215,7 +1216,7 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
       assert.equal(r.status, 200);
     }
 
-    // Spectator sees all 6 sealed WOMEN cards with assigned franchises BEFORE reveal, ZERO players/fees, plus category tabs
+    // Spectator sees all 4 sealed WOMEN cards with assigned franchises + 2 direct allocations BEFORE reveal
     const specWomen = await apiJson(
       baseUrl,
       'GET',
@@ -1223,7 +1224,8 @@ test('GOKUL CUP S2 Blind Mystery Marquee Allocation: Strict Roster, Privacy, Aut
     );
     assert.equal(specWomen.status, 200);
     assert.equal(specWomen.json.data.draft.status, 'READY_FOR_REVEAL');
-    assert.equal(specWomen.json.data.draft.cards.length, 6);
+    assert.equal(specWomen.json.data.draft.cards.length, 4);
+    assert.equal(specWomen.json.data.draft.directAllocations.length, 2);
     assert.ok(specWomen.json.data.draft.cards.every((c: any) => c.selectedByTeam?.name && c.player === null && c.playerId === null));
 
     // When host explicitly disables visibility, spectator HTTP + socket are blocked cleanly

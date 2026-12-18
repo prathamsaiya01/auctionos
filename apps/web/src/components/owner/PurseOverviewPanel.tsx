@@ -40,7 +40,10 @@ export function PurseOverviewPanel({
     remainingSlots,
     minBasePrice,
     utilizationPercent,
-    isSquadFull
+    isSquadFull,
+    retainedCount = 0,
+    retainedSpent = 0,
+    auctionSpent = 0
   } = purse;
 
   const spentPct = totalKitty > 0 ? Math.min(100, (amountSpent / totalKitty) * 100) : 0;
@@ -136,6 +139,11 @@ export function PurseOverviewPanel({
           </div>
           <span className="text-[10px] text-[#6E3B1F] mt-1 font-semibold">
             Across {playersPurchased} player{playersPurchased === 1 ? '' : 's'}
+            {retainedCount > 0 && (
+              <span className="block text-[9px] text-[#8F5312] font-bold">
+                Retained: {formatPurseAmount(retainedSpent, currency)} ({retainedCount}) • Auction: {formatPurseAmount(auctionSpent, currency)}
+              </span>
+            )}
           </span>
         </div>
 

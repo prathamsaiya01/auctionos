@@ -17,10 +17,16 @@ export function PublicAuctionResults({
   maxSquadLimit,
   onSelectTeam
 }: PublicAuctionResultsProps) {
-  const soldPlayers = players.filter((p) => p.auctionStatus === 'SOLD' || p.isSold);
+  const retainedPlayers = players.filter((p) => p.auctionStatus === 'RETAINED' || p.isRetained);
+  const soldPlayers = players.filter(
+    (p) => (p.auctionStatus === 'SOLD' || p.isSold) && p.auctionStatus !== 'RETAINED' && !p.isRetained
+  );
   const unsoldPlayers = players.filter((p) => p.auctionStatus === 'UNSOLD');
   const availablePlayers = players.filter(
-    (p) => p.auctionStatus === 'AVAILABLE' || p.auctionStatus === 'ACTIVE'
+    (p) =>
+      (p.auctionStatus === 'AVAILABLE' || p.auctionStatus === 'ACTIVE') &&
+      p.auctionStatus !== 'RETAINED' &&
+      !p.isRetained
   );
 
   const totalSpent = teams.reduce((sum, t) => {
@@ -70,6 +76,11 @@ export function PublicAuctionResults({
             {unsoldPlayers.length > 0 && (
               <span className="text-[10px] text-[#8D1619] font-bold block mt-1">
                 {unsoldPlayers.length} Unsold
+              </span>
+            )}
+            {retainedPlayers.length > 0 && (
+              <span className="text-[10px] text-[#8F5312] font-bold block mt-0.5">
+                {retainedPlayers.length} Retained
               </span>
             )}
           </div>

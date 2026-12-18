@@ -6,6 +6,7 @@ import { resolvePublicOrMemberTournament } from '../../middleware/tournamentAcce
 import { config } from '../../config/env';
 import {
   computeTeamPurseSummary,
+  formatRetainedPlayerDto,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
 import { resolveUnifiedLifecyclePhase } from '@auctionos/shared';
@@ -132,6 +133,31 @@ export class PublicController {
                   }
                 }
               }
+            },
+            retainedPlayers: {
+              orderBy: { retainedAt: 'asc' },
+              select: {
+                id: true,
+                tournamentId: true,
+                teamId: true,
+                playerId: true,
+                retentionPrice: true,
+                notes: true,
+                retainedAt: true,
+                player: {
+                  select: {
+                    id: true,
+                    playerNumber: true,
+                    fullName: true,
+                    displayName: true,
+                    role: true,
+                    playerCategory: true,
+                    basePrice: true,
+                    photoUrl: true,
+                    city: true
+                  }
+                }
+              }
             }
           }
         })
@@ -175,6 +201,13 @@ export class PublicController {
           minBasePrice: purse.minBasePrice,
           utilizationPercent: purse.utilizationPercent,
           isSquadFull: purse.isSquadFull,
+          retainedCount: purse.retainedCount ?? 0,
+          retainedSpent: purse.retainedSpent ?? 0,
+          auctionCount: purse.auctionCount ?? 0,
+          auctionSpent: purse.auctionSpent ?? 0,
+          retainedPlayers: (t.retainedPlayers || []).map((r) =>
+            formatRetainedPlayerDto(r, t.id, access.tournament.id)
+          ),
           purchases: t.purchases.map((p) => ({
             ...p,
             purchasePrice: Number(p.purchasePrice)

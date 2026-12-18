@@ -57,7 +57,7 @@ export default function PlayersPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [roleFilter, setRoleFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold' | 'unsold' | 'marquee' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pool' | 'sold' | 'unsold' | 'retained' | 'marquee' | 'inactive'>('all');
   const [search, setSearch] = useState('');
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -129,19 +129,21 @@ export default function PlayersPage() {
     return aucs.some((a: any) => ['LIVE', 'PAUSED', 'COMPLETED'].includes(a.status));
   }, [tournamentInfo]);
 
-  // Filter by status (in pool vs sold vs inactive)
+  // Filter by status (in pool vs sold vs retained vs inactive)
   const players = useMemo(() => {
     return rawPlayers.filter((p) => {
-      const isSold = p.purchases && p.purchases.length > 0;
-      const isUnsold = !isSold && (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD');
+      const isRetained = Boolean(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED');
+      const isSold = !isRetained && p.purchases && p.purchases.length > 0;
+      const isUnsold = !isRetained && !isSold && (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD');
       const isMarquee = Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase() === 'marquee');
       const isActive = p.isActive !== false;
       if (statusFilter === 'inactive') return !isActive;
       if (!isActive) return false;
+      if (statusFilter === 'retained') return isRetained;
       if (statusFilter === 'sold') return isSold;
       if (statusFilter === 'unsold') return isUnsold;
       if (statusFilter === 'marquee') return isMarquee;
-      if (statusFilter === 'pool') return !isSold && !isUnsold;
+      if (statusFilter === 'pool') return !isRetained && !isSold && !isUnsold;
       return true;
     });
   }, [rawPlayers, statusFilter]);
@@ -154,13 +156,24 @@ export default function PlayersPage() {
     const marquee = activePlayers.filter(
       (p) => Boolean(p.isMarquee) || String(p.playerCategory || '').toLowerCase() === 'marquee'
     ).length;
-    const sold = activePlayers.filter((p) => p.purchases && p.purchases.length > 0).length;
-    const unsold = activePlayers.filter(
-      (p) => !(p.purchases && p.purchases.length > 0) && (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD')
+    const retained = activePlayers.filter(
+      (p) => Boolean(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED')
     ).length;
-    const inPool = total - sold - unsold;
+    const sold = activePlayers.filter(
+      (p) =>
+        !(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED') &&
+        p.purchases &&
+        p.purchases.length > 0
+    ).length;
+    const unsold = activePlayers.filter(
+      (p) =>
+        !(p.retainedPlayer || p.allocationStatus === 'RETAINED' || p.poolStatus === 'RETAINED') &&
+        !(p.purchases && p.purchases.length > 0) &&
+        (p.allocationStatus === 'UNSOLD' || p.lots?.[0]?.status === 'UNSOLD')
+    ).length;
+    const inPool = total - retained - sold - unsold;
     const totalBaseVal = activePlayers.reduce((acc, p) => acc + (Number(p.basePrice) || 0), 0);
-    return { total, inactive, marquee, sold, unsold, inPool, totalBaseVal };
+    return { total, inactive, marquee, retained, sold, unsold, inPool, totalBaseVal };
   }, [rawPlayers]);
 
   const openAddModal = () => {
@@ -477,6 +490,16 @@ export default function PlayersPage() {
                   Unsold ({metrics.unsold})
                 </button>
                 <button
+                  onClick={() => setStatusFilter('retained')}
+                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                    statusFilter === 'retained'
+                      ? 'bg-[#D99A27] text-[#3B090D] shadow-xs'
+                      : 'text-[#6E3B1F] hover:text-[#452016]'
+                  }`}
+                >
+                  Retained ({metrics.retained})
+                </button>
+                <button
                   onClick={() => setStatusFilter('marquee')}
                   className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     statusFilter === 'marquee'
@@ -655,7 +678,11 @@ export default function PlayersPage() {
                           </td>
 
                           <td className="py-3.5 px-4">
-                            {purchase ? (
+                            {p.retainedPlayer || p.allocationStatus === 'RETAINED' ? (
+                              <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#D99A27] text-[#3B090D] inline-flex items-center gap-1">
+                                RETAINED: {p.retainedPlayer?.team?.abbreviation || p.retainedPlayer?.team?.name || 'Franchise'} (₹{Number(p.retainedPlayer?.retentionPrice || 0).toLocaleString()})
+                              </span>
+                            ) : purchase ? (
                               <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#075C4C] text-[#FFF7E6] inline-flex items-center gap-1">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-[#F0C56C]" />
                                 SOLD: {purchase.team?.abbreviation || purchase.team?.name}

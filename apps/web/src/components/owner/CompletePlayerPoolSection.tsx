@@ -26,7 +26,7 @@ export interface PoolPlayerItem {
   basePrice: number;
   currentBid: number;
   city?: string | null;
-  auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'REMOVED';
+  auctionStatus: 'ACTIVE' | 'SOLD' | 'UNSOLD' | 'AVAILABLE' | 'RETAINED' | 'REMOVED';
   soldPrice?: number | null;
   winningTeam?: { id: string; name: string; abbreviation: string; color: string; logoUrl?: string | null } | null;
 }
@@ -41,7 +41,7 @@ interface CompletePlayerPoolSectionProps {
   onSaveNote: (playerId: string) => void;
 }
 
-type StatusView = 'REMAINING' | 'AVAILABLE' | 'ACTIVE' | 'UNSOLD' | 'SOLD' | 'ALL';
+type StatusView = 'REMAINING' | 'AVAILABLE' | 'ACTIVE' | 'UNSOLD' | 'SOLD' | 'RETAINED' | 'ALL';
 type SortOption = 'LOT_ASC' | 'NUMBER_ASC' | 'NAME_ASC' | 'PRICE_DESC' | 'PRICE_ASC';
 
 const PAGE_SIZE = 12;
@@ -68,8 +68,9 @@ export function CompletePlayerPoolSection({
     const available = players.filter((p) => p.auctionStatus === 'AVAILABLE').length;
     const unsold = players.filter((p) => p.auctionStatus === 'UNSOLD').length;
     const sold = players.filter((p) => p.auctionStatus === 'SOLD').length;
+    const retained = players.filter((p) => p.auctionStatus === 'RETAINED').length;
     const remaining = active + available + unsold;
-    return { active, available, unsold, sold, remaining, all: players.length };
+    return { active, available, unsold, sold, retained, remaining, all: players.length };
   }, [players]);
 
   const filteredAndSorted = useMemo(() => {
@@ -89,6 +90,7 @@ export function CompletePlayerPoolSection({
       if (statusView === 'ACTIVE' && p.auctionStatus !== 'ACTIVE') return false;
       if (statusView === 'UNSOLD' && p.auctionStatus !== 'UNSOLD') return false;
       if (statusView === 'SOLD' && p.auctionStatus !== 'SOLD') return false;
+      if (statusView === 'RETAINED' && p.auctionStatus !== 'RETAINED') return false;
 
       // Search
       if (q) {
@@ -224,6 +226,7 @@ export function CompletePlayerPoolSection({
               { id: 'AVAILABLE', label: `Available (${counts.available})` },
               { id: 'UNSOLD', label: `Unsold (${counts.unsold})` },
               { id: 'SOLD', label: `Sold (${counts.sold})` },
+              { id: 'RETAINED', label: `Retained (${counts.retained})` },
               { id: 'ALL', label: `All (${counts.all})` }
             ].map((st) => (
               <button
@@ -316,6 +319,7 @@ export function CompletePlayerPoolSection({
                   (s: any) => s.playerId === p.playerId
                 );
                 const isSold = p.auctionStatus === 'SOLD';
+                const isRetained = p.auctionStatus === 'RETAINED';
                 const isActive = p.auctionStatus === 'ACTIVE';
                 const isUnsold = p.auctionStatus === 'UNSOLD';
 
@@ -325,6 +329,8 @@ export function CompletePlayerPoolSection({
                     className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition-all bg-[#FFFDF7] shadow-sm ${
                       isActive
                         ? 'border-[#B51E22] ring-2 ring-[#B51E22]/25'
+                        : isRetained
+                        ? 'border-[#D99A27]'
                         : isUnsold
                         ? 'border-[#B51E22]/45'
                         : 'border-[#B77B28]/60 hover:border-[#8D1619]'
@@ -350,6 +356,8 @@ export function CompletePlayerPoolSection({
                           className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                             isActive
                               ? 'bg-[#B51E22] text-[#FFF7E6] border-[#F0C56C]/50 animate-pulse'
+                              : isRetained
+                              ? 'bg-[#D99A27] text-[#3B090D] border-[#B77B28]'
                               : isSold
                               ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/45'
                               : isUnsold
@@ -393,22 +401,26 @@ export function CompletePlayerPoolSection({
 
                         <div className="text-right shrink-0">
                           <span className="text-[9px] uppercase font-bold text-[#6E3B1F] block">
-                            {isSold ? 'Sold Price' : 'Base Price'}
+                            {isRetained ? 'Retention' : isSold ? 'Sold Price' : 'Base Price'}
                           </span>
                           <span
                             className={`text-sm font-black tabular-nums ${
-                              isSold ? 'text-[#075C4C]' : 'text-[#8D1619]'
+                              isRetained ? 'text-[#8D1619]' : isSold ? 'text-[#075C4C]' : 'text-[#8D1619]'
                             }`}
                           >
-                            ₹{Number(isSold ? p.soldPrice : p.basePrice).toLocaleString()}
+                            ₹{Number(isSold || isRetained ? p.soldPrice : p.basePrice).toLocaleString()}
                           </span>
                         </div>
                       </div>
 
-                      {isSold && p.winningTeam && (
-                        <div className="px-3 py-1.5 rounded-xl bg-[#075C4C]/10 border border-[#075C4C]/35 flex items-center justify-between text-xs gap-2">
+                      {(isSold || isRetained) && p.winningTeam && (
+                        <div className={`px-3 py-1.5 rounded-xl flex items-center justify-between text-xs gap-2 border ${
+                          isRetained
+                            ? 'bg-[#D99A27]/15 border-[#D99A27]/50'
+                            : 'bg-[#075C4C]/10 border-[#075C4C]/35'
+                        }`}>
                           <span className="text-[10px] font-bold text-[#6E3B1F] uppercase shrink-0">
-                            Winning Franchise
+                            {isRetained ? 'Retained By' : 'Winning Franchise'}
                           </span>
                           <span className="font-black text-[#452016] flex items-center gap-1.5 min-w-0">
                             <TeamShield
@@ -427,8 +439,8 @@ export function CompletePlayerPoolSection({
                       )}
                     </div>
 
-                    {/* Private Franchise Watchlist Controls (strictly owner-isolated, hidden for SOLD) */}
-                    {!isSold && (
+                    {/* Private Franchise Watchlist Controls (strictly owner-isolated, hidden for SOLD / RETAINED) */}
+                    {!isSold && !isRetained && (
                       <div className="pt-2.5 border-t border-[#B77B28]/30 flex items-center gap-1.5">
                         <input
                           type="text"

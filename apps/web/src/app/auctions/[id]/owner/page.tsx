@@ -289,7 +289,11 @@ export default function TeamOwnerLivePage() {
         minBasePrice: myTeamSnapshot.minBasePrice,
         utilizationPercent: myTeamSnapshot.utilizationPercent,
         isSquadFull: myTeamSnapshot.isSquadFull,
-        canBid: myTeamSnapshot.canBid
+        canBid: myTeamSnapshot.canBid,
+        retainedCount: myTeamSnapshot.retainedCount ?? ccTeam?.retainedCount ?? myLeagueTeam?.retainedCount ?? 0,
+        retainedSpent: myTeamSnapshot.retainedSpent ?? ccTeam?.retainedSpent ?? myLeagueTeam?.retainedSpent ?? 0,
+        auctionCount: myTeamSnapshot.auctionCount ?? ccTeam?.auctionCount ?? myLeagueTeam?.auctionCount ?? myTeamSnapshot.squadCount,
+        auctionSpent: myTeamSnapshot.auctionSpent ?? ccTeam?.auctionSpent ?? myLeagueTeam?.auctionSpent ?? myTeamSnapshot.amountSpent
       };
     }
 
@@ -310,9 +314,32 @@ export default function TeamOwnerLivePage() {
     const playersPurchased =
       myTeamSnapshot?.squadCount ??
       ccTeam?.playersPurchased ??
-      ccTeam?.purchases?.length ??
+      (ccTeam ? (ccTeam.retainedPlayers?.length || 0) + (ccTeam.purchases?.length || 0) : undefined) ??
       myLeagueTeam?.squadCount ??
       0;
+    const retainedCount =
+      myTeamSnapshot?.retainedCount ??
+      ccTeam?.retainedCount ??
+      ccTeam?.retainedPlayers?.length ??
+      myLeagueTeam?.retainedCount ??
+      myLeagueTeam?.retainedPlayers?.length ??
+      0;
+    const retainedSpent =
+      myTeamSnapshot?.retainedSpent ??
+      ccTeam?.retainedSpent ??
+      myLeagueTeam?.retainedSpent ??
+      0;
+    const auctionCount =
+      myTeamSnapshot?.auctionCount ??
+      ccTeam?.auctionCount ??
+      ccTeam?.purchases?.length ??
+      myLeagueTeam?.auctionCount ??
+      Math.max(0, playersPurchased - retainedCount);
+    const auctionSpent =
+      myTeamSnapshot?.auctionSpent ??
+      ccTeam?.auctionSpent ??
+      myLeagueTeam?.auctionSpent ??
+      Math.max(0, amountSpent - retainedSpent);
     const maxSquadSize =
       myTeamSnapshot?.maxSquadLimit ??
       ccTeam?.maxSquadLimit ??
@@ -338,7 +365,11 @@ export default function TeamOwnerLivePage() {
       playersPurchased,
       maxSquadSize,
       minBasePrice,
-      minSquadSize
+      minSquadSize,
+      retainedCount,
+      retainedSpent,
+      auctionCount,
+      auctionSpent
     });
   }, [myTeamSnapshot, ccTeam, myLeagueTeam, snapshot?.maxSquadLimit, snapshot?.minSquadLimit, snapshot?.minBasePrice]);
 
@@ -403,16 +434,29 @@ export default function TeamOwnerLivePage() {
     return merged;
   }, [snapshot?.recentSoldLots, teamId, ccTeam?.purchases, myLeagueTeam?.purchases]);
 
-  // Squad role composition
+  const myRetainedRoster = useMemo(() => {
+    const raw =
+      ccTeam?.retainedPlayers ||
+      myLeagueTeam?.retainedPlayers ||
+      myTeamSnapshot?.retainedPlayers ||
+      [];
+    return Array.isArray(raw) ? raw : [];
+  }, [ccTeam?.retainedPlayers, myLeagueTeam?.retainedPlayers, myTeamSnapshot?.retainedPlayers]);
+
+  // Squad role composition (includes both retained players and auction acquisitions)
   const squadComposition = useMemo(() => {
+    const allRoles = [
+      ...myRetainedRoster.map((r: any) => r.playerRole || r.player?.role),
+      ...myAcquiredLots.map((l: any) => l.playerRole)
+    ];
     return {
-      batsmen: myAcquiredLots.filter((l: any) => l.playerRole === 'BATSMAN').length,
-      bowlers: myAcquiredLots.filter((l: any) => l.playerRole === 'BOWLER').length,
-      allRounders: myAcquiredLots.filter((l: any) => l.playerRole === 'ALL_ROUNDER').length,
-      wicketKeepers: myAcquiredLots.filter((l: any) => l.playerRole === 'WICKET_KEEPER').length,
-      total: myAcquiredLots.length
+      batsmen: allRoles.filter((r) => r === 'BATSMAN').length,
+      bowlers: allRoles.filter((r) => r === 'BOWLER').length,
+      allRounders: allRoles.filter((r) => r === 'ALL_ROUNDER').length,
+      wicketKeepers: allRoles.filter((r) => r === 'WICKET_KEEPER').length,
+      total: allRoles.length
     };
-  }, [myAcquiredLots]);
+  }, [myRetainedRoster, myAcquiredLots]);
 
   const maxSquad = purseSummary.maxSquadSize;
   const currentSquadCount = purseSummary.playersPurchased;
@@ -908,15 +952,60 @@ export default function TeamOwnerLivePage() {
               </div>
             </div>
 
+            {/* Retained Players Grid */}
+            {myRetainedRoster.length > 0 && (
+              <div className="parchment-surface border-2 border-[#D99A27] rounded-3xl p-5 shadow-2xl space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/30">
+                  <h3 className="font-black text-base text-[#452016] uppercase flex items-center gap-2 font-display">
+                    <ShieldCheck className="w-5 h-5 text-[#D99A27]" />
+                    <span>RETAINED PLAYERS ({myRetainedRoster.length})</span>
+                  </h3>
+                  <span className="text-xs text-[#8D1619] font-bold tabular-nums">
+                    Retained Spend: ₹{(purseSummary.retainedSpent ?? 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {myRetainedRoster.map((ret: any, idx: number) => (
+                    <div
+                      key={ret.id || ret.playerId || idx}
+                      className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#D99A27] flex items-center justify-between gap-3 shadow-sm"
+                    >
+                      <div>
+                        <h4 className="font-black text-sm text-[#452016] uppercase">
+                          {ret.playerName || ret.player?.fullName}
+                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#D99A27] text-[#3B090D]">
+                            RETAINED
+                          </span>
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
+                            {String(ret.playerRole || ret.player?.role || '').replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[9px] uppercase font-bold text-[#8D1619] block">
+                          RETENTION PRICE
+                        </span>
+                        <span className="text-base font-black text-[#8D1619] tabular-nums">
+                          ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Acquired Players Grid */}
             <div className="parchment-surface border-2 border-[#B77B28] rounded-3xl p-5 shadow-2xl space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#B77B28]/30">
                 <h3 className="font-black text-base text-[#452016] uppercase flex items-center gap-2 font-display">
                   <Users className="w-5 h-5 text-[#B51E22]" />
-                  <span>OFFICIAL ACQUIRED ROSTER ({squadComposition.total} PLAYERS)</span>
+                  <span>OFFICIAL AUCTION ACQUISITIONS ({myAcquiredLots.length} PLAYERS)</span>
                 </h3>
                 <span className="text-xs text-[#075C4C] font-bold tabular-nums">
-                  Total Spent: ₹{totalSpentPurse.toLocaleString()}
+                  Total Squad Spent: ₹{totalSpentPurse.toLocaleString()}
                 </span>
               </div>
 

@@ -22,6 +22,10 @@ export interface LeagueTeamPublic {
   minBasePrice?: number;
   isSquadFull?: boolean;
   squadCount: number;
+  retainedCount?: number;
+  retainedSpent?: number;
+  auctionCount?: number;
+  auctionSpent?: number;
   maxSquadLimit: number;
   minSquadLimit: number;
   remainingSlots: number;
@@ -31,6 +35,7 @@ export interface LeagueTeamPublic {
     allRounders: number;
     wicketKeepers: number;
   };
+  retainedPlayers?: any[];
   purchases: any[];
 }
 

@@ -119,6 +119,17 @@ export const updateTeamSchema = z.object({
   description: z.string().optional().nullable()
 });
 
+export const retainPlayerSchema = z.object({
+  playerId: z.string().uuid('Valid playerId is required'),
+  retentionPrice: z.number().int('Retention price must be a whole number').min(0, 'Retention price cannot be negative'),
+  notes: z.string().trim().max(500).optional().nullable()
+});
+
+export const updateRetainedPlayerSchema = z.object({
+  retentionPrice: z.number().int('Retention price must be a whole number').min(0, 'Retention price cannot be negative'),
+  notes: z.string().trim().max(500).optional().nullable()
+});
+
 export const inviteTeamOwnerSchema = z.object({
   teamId: z.string().uuid(),
   fullName: z.string().min(2),

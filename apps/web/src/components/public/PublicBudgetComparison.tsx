@@ -72,7 +72,11 @@ export function PublicBudgetComparison({
             const spentPct =
               initialPurse > 0 ? Math.min(100, Math.round((spentPurse / initialPurse) * 100)) : 0;
             const remainingPct = Math.max(0, 100 - spentPct);
-            const squadCount = team.squadCount ?? team.purchases?.length ?? 0;
+            const squadCount =
+              team.squadCount ??
+              (team.retainedPlayers?.length || 0) + (team.purchases?.length || 0);
+            const retainedCount = team.retainedCount ?? team.retainedPlayers?.length ?? 0;
+            const retainedSpent = team.retainedSpent ?? 0;
             const resolvedMaxSquad =
               team.maxSquadLimit ?? team.maxSquadSize ?? maxSquadLimit ?? null;
             const isLogoPending = !team.logoUrl || team.logoStatus === 'PENDING';
@@ -110,6 +114,9 @@ export function PublicBudgetComparison({
                       <span className="text-[11px] text-[#6E3B1F] block">
                         Initial Purse: ₹{initialPurse.toLocaleString()}
                         {team.ownerName ? ` • Owner: ${team.ownerName}` : ''}
+                        {retainedCount > 0
+                          ? ` • Retained: ${retainedCount} (₹${Number(retainedSpent).toLocaleString('en-IN')})`
+                          : ''}
                       </span>
                     </div>
                   </div>

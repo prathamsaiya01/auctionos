@@ -111,6 +111,28 @@ export interface CurrentPlayerSnapshot {
   bidHistory: BidHistoryItem[];
 }
 
+export interface RetainedPlayerDto {
+  id: string;
+  tournamentId: string;
+  teamId: string;
+  playerId: string;
+  retentionPrice: number;
+  notes?: string | null;
+  retainedAt: string;
+  isRetained: true;
+  player: {
+    id: string;
+    playerNumber?: number | null;
+    fullName: string;
+    displayName?: string | null;
+    photoUrl?: string | null;
+    role: CricketRole;
+    playerCategory?: string | null;
+    basePrice: number;
+    city?: string | null;
+  };
+}
+
 export interface PurseSummary {
   totalKitty: number;
   amountSpent: number;
@@ -125,6 +147,10 @@ export interface PurseSummary {
   utilizationPercent: number;
   isSquadFull: boolean;
   canBid: boolean;
+  retainedCount?: number;
+  retainedSpent?: number;
+  auctionCount?: number;
+  auctionSpent?: number;
 }
 
 export interface TeamPurseSnapshot {
@@ -152,6 +178,11 @@ export interface TeamPurseSnapshot {
   utilizationPercent: number;
   isSquadFull: boolean;
   canBid: boolean;
+  retainedCount?: number;
+  retainedSpent?: number;
+  auctionCount?: number;
+  auctionSpent?: number;
+  retainedPlayers?: RetainedPlayerDto[];
 }
 
 export type UnifiedAuctionLifecyclePhase =

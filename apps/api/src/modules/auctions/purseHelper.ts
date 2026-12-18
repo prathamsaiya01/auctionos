@@ -4,11 +4,66 @@ import {
   calculatePurseState,
   resolveMinBasePrice
 } from '@auctionos/auction-engine';
-import { AuctionStatus, PurseSummary, TeamPurseSnapshot } from '@auctionos/shared';
+import { AuctionStatus, CricketRole, PurseSummary, RetainedPlayerDto, TeamPurseSnapshot } from '@auctionos/shared';
+
+export interface RetainedPlayerInput {
+  id?: string;
+  tournamentId?: string;
+  teamId?: string;
+  playerId: string;
+  retentionPrice: bigint | number;
+  notes?: string | null;
+  retainedAt?: Date | string;
+  player?: {
+    id: string;
+    playerNumber?: number | null;
+    fullName: string;
+    displayName?: string | null;
+    photoUrl?: string | null;
+    role?: string;
+    playerCategory?: string | null;
+    basePrice?: bigint | number;
+    city?: string | null;
+  } | null;
+}
+
+export function formatRetainedPlayerDto(
+  row: RetainedPlayerInput,
+  fallbackTeamId?: string,
+  fallbackTournamentId?: string
+): RetainedPlayerDto {
+  return {
+    id: row.id || `ret-${row.playerId}`,
+    tournamentId: row.tournamentId || fallbackTournamentId || '',
+    teamId: row.teamId || fallbackTeamId || '',
+    playerId: row.playerId,
+    retentionPrice: Number(row.retentionPrice ?? 0),
+    notes: row.notes ?? null,
+    retainedAt:
+      row.retainedAt instanceof Date
+        ? row.retainedAt.toISOString()
+        : row.retainedAt
+          ? String(row.retainedAt)
+          : new Date().toISOString(),
+    isRetained: true,
+    player: {
+      id: row.player?.id || row.playerId,
+      playerNumber: row.player?.playerNumber ?? null,
+      fullName: row.player?.fullName || 'Retained Player',
+      displayName: row.player?.displayName ?? null,
+      photoUrl: row.player?.photoUrl ?? null,
+      role: (row.player?.role as CricketRole) || CricketRole.ALL_ROUNDER,
+      playerCategory: row.player?.playerCategory ?? null,
+      basePrice: Number(row.player?.basePrice ?? row.retentionPrice ?? 0),
+      city: row.player?.city ?? null
+    }
+  };
+}
 
 export interface TeamPurseConfigInput {
   team: {
     id: string;
+    tournamentId?: string;
     name: string;
     abbreviation: string;
     ownerName?: string | null;
@@ -24,6 +79,7 @@ export interface TeamPurseConfigInput {
       purchasePrice: bigint | number;
       isReversed?: boolean;
     }>;
+    retainedPlayers?: RetainedPlayerInput[];
   };
   auctionStatus?: AuctionStatus | string;
   isPaused?: boolean;
@@ -141,7 +197,14 @@ export function computeTeamPurseSummary(input: TeamPurseConfigInput): PurseSumma
     tournamentMaxSquadLimit: input.tournamentMaxSquadLimit
   });
 
-  const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(team.purchases);
+  const {
+    amountSpent,
+    playersPurchased,
+    auctionSpent,
+    auctionCount,
+    retainedSpent,
+    retainedCount
+  } = aggregateAuthoritativePurchases(team.purchases, team.retainedPlayers || []);
 
   const purse = calculatePurseState({
     totalKitty: Number(team.initialPurse),
@@ -149,7 +212,11 @@ export function computeTeamPurseSummary(input: TeamPurseConfigInput): PurseSumma
     playersPurchased,
     maxSquadSize,
     minBasePrice: input.minBasePrice,
-    minSquadSize
+    minSquadSize,
+    retainedCount,
+    retainedSpent,
+    auctionCount,
+    auctionSpent
   });
 
   const requiredNext = Math.max(0, input.requiredNextBidAmount ?? input.minBasePrice);
@@ -193,6 +260,17 @@ export function buildTeamPurseSnapshot(input: TeamPurseConfigInput): TeamPurseSn
     minBasePrice: purse.minBasePrice,
     utilizationPercent: purse.utilizationPercent,
     isSquadFull: purse.isSquadFull,
-    canBid: purse.canBid
+    canBid: purse.canBid,
+    retainedCount: purse.retainedCount ?? 0,
+    retainedSpent: purse.retainedSpent ?? 0,
+    auctionCount: purse.auctionCount ?? 0,
+    auctionSpent: purse.auctionSpent ?? 0,
+    ...(Array.isArray(team.retainedPlayers)
+      ? {
+          retainedPlayers: team.retainedPlayers.map((r) =>
+            formatRetainedPlayerDto(r, team.id, team.tournamentId)
+          )
+        }
+      : {})
   };
 }

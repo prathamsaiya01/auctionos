@@ -271,6 +271,7 @@ model Tournament {
   chatMessages       TournamentChatMessage[]
   chatMutes          TournamentChatMute[]
   marqueeDrafts      MarqueeDraft[]
+  retainedPlayers    RetainedPlayer[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -397,6 +398,7 @@ model Team {
   marqueeSelectionOrders MarqueeSelectionOrder[]
   marqueeAllocations     MarqueeAllocation[]
   marqueeDirectAllocations MarqueeDirectAllocation[]
+  retainedPlayers        RetainedPlayer[]
 
   @@index([tournamentId])
 }
@@ -493,6 +495,7 @@ model Player {
   marqueeCards             MarqueeDraftCard[]
   marqueeAllocations       MarqueeAllocation[]
   marqueeDirectAllocations MarqueeDirectAllocation[]
+  retainedPlayer           RetainedPlayer?
 
   @@unique([tournamentId, playerNumber])
   @@index([tournamentId])
@@ -1061,4 +1064,28 @@ model MarqueeDraftAuditLog {
   actor     User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([draftId, createdAt])
+}
+
+// -------------------------------------------------------------
+// RETAINED PLAYERS (PERMANENT PRE-AUCTION FRANCHISE RETENTION)
+// -------------------------------------------------------------
+
+model RetainedPlayer {
+  id             String     @id @default(uuid())
+  tournamentId   String
+  teamId         String
+  playerId       String     @unique
+  retentionPrice BigInt     @default(0)
+  notes          String?
+  retainedById   String?
+  retainedAt     DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  tournament     Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  team           Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player         Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, playerId])
+  @@index([tournamentId])
+  @@index([teamId])
 }

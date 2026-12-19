@@ -23,6 +23,7 @@ import {
   resolveScheduleStatus,
   ScheduleBadgeStatus
 } from './tournamentService';
+import { toSafeMonetaryNumber } from '../../utils/jsonSafe';
 
 const updateTournamentSchema = z.object({
   name: z.string().min(3).optional(),
@@ -124,11 +125,8 @@ function formatSettings(settings: any) {
   if (!settings) return null;
   return {
     ...settings,
-    initialPurse: Number(settings.initialPurse),
-    minBasePrice:
-      settings.minBasePrice !== null && settings.minBasePrice !== undefined
-        ? Number(settings.minBasePrice)
-        : null
+    initialPurse: toSafeMonetaryNumber(settings.initialPurse, 0),
+    minBasePrice: toSafeMonetaryNumber(settings.minBasePrice, null)
   };
 }
 
@@ -607,7 +605,13 @@ export class TournamentController {
           settings: formatSettings(tournament.settings),
           auctions: tournament.auctions.map((a) => ({
             ...a,
-            rules: a.rules ? { ...a.rules, fixedIncrement: Number(a.rules.fixedIncrement) } : null
+            rules: a.rules
+              ? {
+                  ...a.rules,
+                  fixedIncrement: toSafeMonetaryNumber(a.rules.fixedIncrement, 500),
+                  minBasePrice: toSafeMonetaryNumber(a.rules.minBasePrice, null)
+                }
+              : null
           })),
           childAuctions: (tournament.childAuctions || []).map((c: any) => {
             const cAuc = c.auctions?.[0];

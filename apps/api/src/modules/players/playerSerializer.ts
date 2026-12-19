@@ -1,3 +1,5 @@
+import { toSafeMonetaryNumber } from '../../utils/jsonSafe';
+
 export function toNullableInt(val: any): number | null {
   if (val === null || val === undefined || val === '') return null;
   const n = Number(val);
@@ -170,44 +172,34 @@ export function computePlayerProfileCompletion(player: any): PlayerCompletionSum
 export function serializePlayerMonetaryFields<T extends Record<string, any>>(player: T): T {
   const out: Record<string, any> = {
     ...player,
-    basePrice: Number(player.basePrice ?? 0),
-    marqueePrice:
-      player.marqueePrice !== null && player.marqueePrice !== undefined
-        ? Number(player.marqueePrice)
-        : null
+    basePrice: toSafeMonetaryNumber(player.basePrice, 0),
+    marqueePrice: toSafeMonetaryNumber(player.marqueePrice, null)
   };
 
   if (Array.isArray(player.purchases)) {
     out.purchases = player.purchases.map((pur: any) => ({
       ...pur,
-      purchasePrice:
-        pur.purchasePrice !== null && pur.purchasePrice !== undefined
-          ? Number(pur.purchasePrice)
-          : 0
+      purchasePrice: toSafeMonetaryNumber(pur.purchasePrice, 0)
     }));
   }
 
   if (player?.retainedPlayer) {
     out.retainedPlayer = {
       ...player.retainedPlayer,
-      retentionPrice:
-        player.retainedPlayer.retentionPrice !== null &&
-        player.retainedPlayer.retentionPrice !== undefined
-          ? Number(player.retainedPlayer.retentionPrice)
-          : 0
+      retentionPrice: toSafeMonetaryNumber(player.retainedPlayer.retentionPrice, 0)
     };
   }
 
   if (Array.isArray(player.lots)) {
     out.lots = player.lots.map((l: any) => ({
       ...l,
-      basePrice: l.basePrice !== null && l.basePrice !== undefined ? Number(l.basePrice) : 0,
-      currentBid: l.currentBid !== null && l.currentBid !== undefined ? Number(l.currentBid) : 0,
+      basePrice: toSafeMonetaryNumber(l.basePrice, 0),
+      currentBid: toSafeMonetaryNumber(l.currentBid, 0),
       ...(Array.isArray(l.bids)
         ? {
             bids: l.bids.map((b: any) => ({
               ...b,
-              bidAmount: b.bidAmount !== null && b.bidAmount !== undefined ? Number(b.bidAmount) : 0
+              bidAmount: toSafeMonetaryNumber(b.bidAmount, 0)
             }))
           }
         : {})

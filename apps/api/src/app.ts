@@ -19,9 +19,11 @@ import marqueeDraftRoutes from './modules/marqueeDraft/marqueeDraftRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import { isAllowedOrigin } from './config/env';
 import { getBuildIdentity } from './config/buildIdentity';
+import { bigIntJsonReplacer } from './utils/jsonSafe';
 
 export function createApp(): express.Application {
   const app = express();
+  app.set('json replacer', bigIntJsonReplacer);
 
   // Security & Utility Middleware
   app.use(helmet({ crossOriginResourcePolicy: false }));

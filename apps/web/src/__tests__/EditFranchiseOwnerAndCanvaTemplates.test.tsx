@@ -120,3 +120,20 @@ test('Auctioneer POSTERS section exposes separate Official Marquee Player Card a
   );
   assert.equal(OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.canvaDesignId, 'DAHdWFCWfXc');
 });
+
+test('HostOwnerOnboardingPanel includes Edit Owner trigger and TeamsPage validates 120 chars & surfaces API errors', () => {
+  const onboardingSrc = fs.readFileSync(
+    path.join(__dirname, '../components/host/HostOwnerOnboardingPanel.tsx'),
+    'utf8'
+  );
+  assert.match(onboardingSrc, /data-testid=\{`onboarding-edit-owner-btn-\$\{team\.id\}`\}/);
+  assert.match(onboardingSrc, /Edit Owner/);
+  assert.match(onboardingSrc, /Owner name must not exceed 120 characters\./);
+
+  const teamsPageSrc = fs.readFileSync(
+    path.join(__dirname, '../app/tournaments/[id]/teams/page.tsx'),
+    'utf8'
+  );
+  assert.match(teamsPageSrc, /Unable to Load Franchise Teams/);
+  assert.match(teamsPageSrc, /trimmed\.length > 120/);
+});

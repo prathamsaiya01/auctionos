@@ -61,7 +61,7 @@ export default function TeamsPage() {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canEditOwner = ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'].includes(
-    String(user?.role || '')
+    String(user?.role || '').trim().toUpperCase()
   );
 
   const [showAddTeamModal, setShowAddTeamModal] = useState(false);
@@ -121,7 +121,7 @@ export default function TeamsPage() {
   const [confirmRemoveRetentionId, setConfirmRemoveRetentionId] = useState<string | null>(null);
   const [retentionFeedback, setRetentionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const { data: teamsResponse, isLoading, refetch } = useQuery({
+  const { data: teamsResponse, isLoading, isError: isTeamsError, error: teamsError, refetch } = useQuery({
     queryKey: ['teams', tournamentId, 'series'],
     queryFn: async () => {
       const res: any = await api.get(`/teams/tournament/${tournamentId}?includeSeries=true`);
@@ -378,6 +378,10 @@ export default function TeamsPage() {
       setEditOwnerError('New owner name cannot be empty.');
       return;
     }
+    if (trimmed.length > 120) {
+      setEditOwnerError('Owner name must not exceed 120 characters.');
+      return;
+    }
     setIsSavingOwnerName(true);
     setEditOwnerError(null);
     setOwnerEditToast(null);
@@ -567,6 +571,20 @@ export default function TeamsPage() {
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <CardLoadingSkeleton key={i} />
               ))}
+            </div>
+          ) : isTeamsError ? (
+            <div className="parchment-card rounded-3xl border-2 border-red-400 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div>
+                <h3 className="font-display font-black text-base text-[#8D1619] uppercase">
+                  Unable to Load Franchise Teams
+                </h3>
+                <p className="text-xs font-semibold text-[#6E3B1F] mt-1">
+                  {(teamsError as any)?.message || 'The server returned an unexpected error while loading franchises.'}
+                </p>
+              </div>
+              <Button variant="primary" size="sm" onClick={() => refetch()}>
+                Retry Load
+              </Button>
             </div>
           ) : filteredTeams.length === 0 ? (
             <EmptyState
@@ -893,6 +911,8 @@ export default function TeamsPage() {
               tournamentId={tournamentId}
               activeCategory={categories.length > 1 ? selectedCategory : undefined}
               onCategoryChange={categories.length > 1 ? setSelectedCategory : undefined}
+              canEditOwner={canEditOwner}
+              onEditOwner={openEditOwnerModal}
             />
           </div>
         </div>

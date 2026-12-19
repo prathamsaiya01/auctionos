@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
+import { Modal } from '@/components/ui/Modal';
 import { TeamShield } from '@/components/ui/TeamShield';
 import {
   UserPlus,
@@ -18,13 +20,16 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   Eye,
-  EyeOff
+  EyeOff,
+  Edit3
 } from 'lucide-react';
 
 interface HostOwnerOnboardingPanelProps {
   tournamentId: string;
   activeCategory?: string;
   onCategoryChange?: (categoryKey: string) => void;
+  canEditOwner?: boolean;
+  onEditOwner?: (team: any) => void;
 }
 
 function getCategoryBadgeClasses(categoryKey?: string | null): string {
@@ -37,8 +42,22 @@ function getCategoryBadgeClasses(categoryKey?: string | null): string {
 export function HostOwnerOnboardingPanel({
   tournamentId,
   activeCategory,
-  onCategoryChange
+  onCategoryChange,
+  canEditOwner,
+  onEditOwner
 }: HostOwnerOnboardingPanelProps) {
+  const queryClient = useQueryClient();
+  const authUser = useAuthStore((s) => s.user);
+  const effectiveCanEditOwner =
+    canEditOwner ??
+    ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'].includes(
+      String(authUser?.role || '').trim().toUpperCase()
+    );
+  const [internalEditOwnerTeam, setInternalEditOwnerTeam] = useState<any | null>(null);
+  const [internalOwnerNameInput, setInternalOwnerNameInput] = useState('');
+  const [internalEditOwnerError, setInternalEditOwnerError] = useState<string | null>(null);
+  const [isSavingInternalOwner, setIsSavingInternalOwner] = useState(false);
+
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [temporaryPassword, setTemporaryPassword] = useState('');
@@ -612,18 +631,44 @@ export function HostOwnerOnboardingPanel({
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={actionBusy === `multi-${team.id}`}
-                            onClick={() => handleToggleMultiOwner(team)}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition-colors cursor-pointer shrink-0 ${
-                              team.allowMultipleOwners
-                                ? 'bg-[#075C4C]/15 text-[#075C4C] border-[#075C4C]/35'
-                                : 'bg-[#FFF3D6] text-[#6E3B1F] border-[#B77B28]/45 hover:border-[#8D1619]'
-                            }`}
-                          >
-                            {team.allowMultipleOwners ? 'Multi-Owner ON' : 'Single Owner'}
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {effectiveCanEditOwner && (
+                              <button
+                                type="button"
+                                data-testid={`onboarding-edit-owner-btn-${team.id}`}
+                                onClick={() => {
+                                  if (onEditOwner) {
+                                    onEditOwner(team);
+                                    return;
+                                  }
+                                  const primaryOwner = team.memberships?.find(
+                                    (m: any) => m.role === 'PRIMARY_OWNER'
+                                  )?.user;
+                                  const current = primaryOwner?.fullName || team.ownerName || '';
+                                  setInternalEditOwnerTeam(team);
+                                  setInternalOwnerNameInput(current);
+                                  setInternalEditOwnerError(null);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFDF7] hover:bg-[#F4D79D]/60 border border-[#B77B28]/60 text-[10px] font-black text-[#8D1619] uppercase tracking-wider transition-colors cursor-pointer"
+                                title="Edit Franchise Owner Name"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit Owner</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={actionBusy === `multi-${team.id}`}
+                              onClick={() => handleToggleMultiOwner(team)}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition-colors cursor-pointer shrink-0 ${
+                                team.allowMultipleOwners
+                                  ? 'bg-[#075C4C]/15 text-[#075C4C] border-[#075C4C]/35'
+                                  : 'bg-[#FFF3D6] text-[#6E3B1F] border-[#B77B28]/45 hover:border-[#8D1619]'
+                              }`}
+                            >
+                              {team.allowMultipleOwners ? 'Multi-Owner ON' : 'Single Owner'}
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -837,6 +882,106 @@ export function HostOwnerOnboardingPanel({
           </div>
         )}
       </div>
+
+      {/* Built-in Edit Franchise Owner Modal (used when panel is embedded outside TeamsPage) */}
+      {internalEditOwnerTeam && (
+        <Modal
+          isOpen={!!internalEditOwnerTeam}
+          onClose={() => {
+            if (!isSavingInternalOwner) setInternalEditOwnerTeam(null);
+          }}
+          title="Edit Franchise Owner"
+          subtitle="Updates the display name on the franchise and any linked Primary Owner account."
+          maxWidth="md"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!internalEditOwnerTeam || isSavingInternalOwner) return;
+              const trimmed = internalOwnerNameInput.trim();
+              if (!trimmed) {
+                setInternalEditOwnerError('New owner name cannot be empty.');
+                return;
+              }
+              if (trimmed.length > 120) {
+                setInternalEditOwnerError('Owner name must not exceed 120 characters.');
+                return;
+              }
+              setIsSavingInternalOwner(true);
+              setInternalEditOwnerError(null);
+              try {
+                await api.patch(`/teams/${internalEditOwnerTeam.id}/owner`, { ownerName: trimmed });
+                const franchiseName = internalEditOwnerTeam.name;
+                setInternalEditOwnerTeam(null);
+                setFeedback({
+                  type: 'success',
+                  text: `Updated owner for ${franchiseName} to "${trimmed}".`
+                });
+                await Promise.all([
+                  refetch(),
+                  queryClient.invalidateQueries({ queryKey: ['teams'] }),
+                  queryClient.invalidateQueries({ queryKey: ['tournament-teams'] })
+                ]);
+              } catch (err: any) {
+                setInternalEditOwnerError(
+                  err?.response?.data?.message || err?.message || 'Unable to update franchise owner name.'
+                );
+              } finally {
+                setIsSavingInternalOwner(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="block text-xs font-bold text-admin-text mb-1">Franchise Name</label>
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-black text-slate-900">
+                {internalEditOwnerTeam.name} ({internalEditOwnerTeam.abbreviation})
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-admin-text mb-1">New Owner Name</label>
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={internalOwnerNameInput}
+                disabled={isSavingInternalOwner}
+                onChange={(e) => {
+                  setInternalOwnerNameInput(e.target.value);
+                  if (internalEditOwnerError) setInternalEditOwnerError(null);
+                }}
+                placeholder="Enter updated owner full name"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8D1619]"
+              />
+            </div>
+
+            {internalEditOwnerError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-xs font-bold text-red-900">
+                {internalEditOwnerError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-admin-border">
+              <button
+                type="button"
+                disabled={isSavingInternalOwner}
+                onClick={() => setInternalEditOwnerTeam(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingInternalOwner || !internalOwnerNameInput.trim()}
+                className="px-4 py-2 rounded-xl text-xs font-black uppercase bg-[#8D1619] hover:bg-[#6E1012] text-[#FFF7E6] disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingInternalOwner ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

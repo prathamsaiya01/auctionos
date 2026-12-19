@@ -25,6 +25,8 @@ import {
   formatRetainedPlayerDto,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
+import { serializePlayerMonetaryFields } from '../players/playerSerializer';
+import { toSafeMonetaryNumber } from '../../utils/jsonSafe';
 import { RetentionService } from './retentionService';
 
 const ADMIN_OWNER_EDIT_ROLES = new Set<UserRole>([
@@ -132,11 +134,8 @@ export class TeamController {
             ),
             purchases: t.purchases.map((p) => ({
               ...p,
-              purchasePrice: Number(p.purchasePrice),
-              player: {
-                ...p.player,
-                basePrice: Number(p.player.basePrice)
-              }
+              purchasePrice: toSafeMonetaryNumber(p.purchasePrice, 0),
+              player: serializePlayerMonetaryFields(p.player)
             }))
           };
         })
@@ -294,11 +293,8 @@ export class TeamController {
           ),
           purchases: t.purchases.map((p) => ({
             ...p,
-            purchasePrice: Number(p.purchasePrice),
-            player: {
-              ...p.player,
-              basePrice: Number(p.player.basePrice)
-            }
+            purchasePrice: toSafeMonetaryNumber(p.purchasePrice, 0),
+            player: serializePlayerMonetaryFields(p.player)
           }))
         };
       });
@@ -367,16 +363,13 @@ export class TeamController {
           ),
           purchases: team.purchases.map((p) => ({
             ...p,
-            purchasePrice: Number(p.purchasePrice),
-            player: {
-              ...p.player,
-              basePrice: Number(p.player.basePrice)
-            }
+            purchasePrice: toSafeMonetaryNumber(p.purchasePrice, 0),
+            player: serializePlayerMonetaryFields(p.player)
           })),
           purseLedgers: team.purseLedgers.map((l) => ({
             ...l,
-            amount: Number(l.amount),
-            balanceAfter: Number(l.balanceAfter)
+            amount: toSafeMonetaryNumber(l.amount, 0),
+            balanceAfter: toSafeMonetaryNumber(l.balanceAfter, 0)
           }))
         }
       });

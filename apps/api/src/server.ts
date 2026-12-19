@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { setupSocketServer } from './sockets/socketServer';
 import { config } from './config/env';
 import { startOutboxWorker } from './jobs/outboxWorker';
+import { ChatService } from './modules/chat/chatService';
 import { prisma } from '@auctionos/database';
 
 async function bootstrap() {
@@ -14,8 +15,9 @@ async function bootstrap() {
     const app = createApp();
     const server = http.createServer(app);
 
-    // Initialize real-time Socket.io server
+    // Initialize real-time Socket.io server & cross-instance Redis Chat Pub/Sub
     setupSocketServer(server);
+    ChatService.init();
     console.log('✅ Socket.io Real-time server initialized.');
 
     // Start background outbox notification worker

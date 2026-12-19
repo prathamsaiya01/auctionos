@@ -1,29 +1,88 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { buildProxiedImageUrl } from '@/lib/mediaUrl';
 
 interface TeamShieldProps {
   abbreviation: string;
   name?: string;
+  teamId?: string | null;
   color?: string | null;
+  logoUrl?: string | null;
   size?: 'sm' | 'md' | 'lg';
+  customSize?: { width: number; height: number };
+  fill?: boolean;
+  variant?: 'badge' | 'crest';
   className?: string;
 }
 
 export function TeamShield({
   abbreviation,
   name,
+  teamId,
   color,
+  logoUrl,
   size = 'md',
+  customSize,
+  fill = false,
+  variant = 'badge',
   className = ''
 }: TeamShieldProps) {
   const abbr = (abbreviation || 'WIN').toUpperCase();
+  const effectiveLogoUrl = resolveFranchiseLogoUrl(logoUrl, teamId);
+  const resolvedLogoSrc = buildProxiedImageUrl(effectiveLogoUrl, teamId || name || abbr);
+  const [imgFailed, setImgFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedLogoSrc]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth === 0) {
+      setImgFailed(true);
+    }
+  }, [resolvedLogoSrc]);
 
   const dimensions = {
     sm: { width: 32, height: 36, text: 'text-[9px]' },
     md: { width: 40, height: 46, text: 'text-[11px]' },
     lg: { width: 50, height: 58, text: 'text-sm' },
   }[size];
+  const frameSize = customSize || dimensions;
+  const frameStyle = fill
+    ? { width: '100%', height: '100%' }
+    : { width: frameSize.width, height: frameSize.height };
+
+  if (resolvedLogoSrc && !imgFailed) {
+    return (
+      <div
+        data-team-logo="true"
+        className={
+          variant === 'crest'
+            ? `relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl bg-transparent ${className}`
+            : `relative flex items-center justify-center shrink-0 overflow-hidden rounded-xl border border-[#B77B28]/65 bg-[#1B0305] p-0.5 shadow-md ${className}`
+        }
+        style={frameStyle}
+        title={name || abbr}
+      >
+        <img
+          ref={imgRef}
+          key={resolvedLogoSrc}
+          src={resolvedLogoSrc}
+          alt={`${name || abbr} logo`}
+          onError={() => setImgFailed(true)}
+          className={
+            variant === 'crest'
+              ? 'w-full h-full object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.45)] rounded-xl'
+              : 'w-full h-full object-contain rounded-lg'
+          }
+        />
+      </div>
+    );
+  }
 
   // Specific crests based on official MPL franchise abbreviations
   if (abbr === 'CTN') {
@@ -31,7 +90,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(16,185,129,0.5)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Coastal Titans'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -76,7 +135,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(139,92,246,0.6)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Deccan Kings'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -120,7 +179,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_8px_rgba(2,132,199,0.7)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Mumbai Strikers'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -161,7 +220,7 @@ export function TeamShield({
     return (
       <div
         className={`relative flex items-center justify-center shrink-0 drop-shadow-[0_2px_12px_rgba(239,68,68,0.75)] ${className}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        style={frameStyle}
         title={name || 'Royal Blasters'}
       >
         <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -200,10 +259,19 @@ export function TeamShield({
 
   // Generic fallback shield for dynamic teams
   const teamBg = color || '#2563EB';
+  const displayAbbr = abbr.slice(0, 4);
+  const dynamicTextSize =
+    displayAbbr.length >= 4
+      ? size === 'sm'
+        ? 'text-[7.5px]'
+        : size === 'md'
+          ? 'text-[9px]'
+          : 'text-xs'
+      : dimensions.text;
   return (
     <div
       className={`relative flex items-center justify-center shrink-0 drop-shadow-md ${className}`}
-      style={{ width: dimensions.width, height: dimensions.height }}
+      style={frameStyle}
       title={name || abbr}
     >
       <svg viewBox="0 0 100 115" className="w-full h-full">
@@ -215,9 +283,9 @@ export function TeamShield({
         />
       </svg>
       <span
-        className={`absolute bottom-3 font-black tracking-tight text-white ${dimensions.text} drop-shadow-md`}
+        className={`absolute bottom-3 font-black tracking-tight text-white ${dynamicTextSize} drop-shadow-md`}
       >
-        {abbr.slice(0, 3)}
+        {displayAbbr}
       </span>
     </div>
   );

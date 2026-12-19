@@ -12,15 +12,29 @@ import importRoutes from './modules/imports/importRoutes';
 import auctionRoutes from './modules/auctions/auctionRoutes';
 import notificationRoutes from './modules/notifications/notificationRoutes';
 import publicRoutes from './modules/public/publicRoutes';
+import ownerOnboardingRoutes from './modules/ownerOnboarding/ownerOnboardingRoutes';
+import posterRoutes from './modules/posters/posterRoutes';
+import chatRoutes from './modules/chat/chatRoutes';
+import marqueeDraftRoutes from './modules/marqueeDraft/marqueeDraftRoutes';
 import { errorHandler } from './middleware/errorHandler';
+import { isAllowedOrigin } from './config/env';
+import { getBuildIdentity } from './config/buildIdentity';
+import { bigIntJsonReplacer } from './utils/jsonSafe';
 
 export function createApp(): express.Application {
   const app = express();
+  app.set('json replacer', bigIntJsonReplacer);
 
   // Security & Utility Middleware
   app.use(helmet({ crossOriginResourcePolicy: false }));
   app.use(cors({
-    origin: '*',
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('CORS origin not allowed'));
+      }
+    },
     credentials: true
   }));
   app.use(express.json());
@@ -36,6 +50,12 @@ export function createApp(): express.Application {
     });
   });
 
+  // Public deployment identity: only a validated Git SHA is returned.
+  app.get('/version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getBuildIdentity());
+  });
+
   // REST API Routes under /api/v1
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/organizations', orgRoutes);
@@ -47,6 +67,10 @@ export function createApp(): express.Application {
   app.use('/api/v1/auctions', auctionRoutes);
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/public', publicRoutes);
+  app.use('/api/v1/owner-onboarding', ownerOnboardingRoutes);
+  app.use('/api/v1/posters', posterRoutes);
+  app.use('/api/v1/chat', chatRoutes);
+  app.use('/api/v1/marquee-draft', marqueeDraftRoutes);
 
   // Central Error Handler
   app.use(errorHandler);

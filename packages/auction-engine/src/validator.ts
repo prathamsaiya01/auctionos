@@ -1,9 +1,9 @@
 import {
   AuctionStatus,
-  LotStatus,
-  AuctionMode
+  LotStatus
 } from '@auctionos/shared';
 import { calculateNextBid, BidTierRule } from './increment';
+import { calculatePurseState } from './purse';
 
 export interface BidValidationContext {
   auctionStatus: AuctionStatus;
@@ -18,6 +18,9 @@ export interface BidValidationContext {
   teamSquadCount: number;
   maxSquadLimit: number;
   minSquadLimit: number;
+  minBasePrice?: number;
+  totalKitty?: number;
+  amountSpent?: number;
   customTiers?: BidTierRule[];
 }
 
@@ -80,28 +83,32 @@ export function validateBid(ctx: BidValidationContext): ValidationResult {
     };
   }
 
-  // Validate purse
-  if (ctx.bidAmount > ctx.teamRemainingPurse) {
+  // Compute authoritative purse state (including On Hold & Maximum Bid)
+  const purse = calculatePurseState({
+    totalKitty: ctx.totalKitty ?? ctx.teamRemainingPurse,
+    amountSpent: ctx.amountSpent ?? 0,
+    playersPurchased: ctx.teamSquadCount,
+    maxSquadSize: ctx.maxSquadLimit,
+    minBasePrice: ctx.minBasePrice ?? 0,
+    minSquadSize: ctx.minSquadLimit
+  });
+
+  // Validate available unspent balance
+  if (ctx.bidAmount > purse.availableBalance) {
     return {
       isValid: false,
       errorCode: 'INSUFFICIENT_PURSE',
-      errorMessage: `Insufficient team purse. Available: ₹${ctx.teamRemainingPurse.toLocaleString()}, Required: ₹${ctx.bidAmount.toLocaleString()}`
+      errorMessage: `Insufficient team purse. Available: ₹${purse.availableBalance.toLocaleString('en-IN')}, Required: ₹${ctx.bidAmount.toLocaleString('en-IN')}`
     };
   }
 
-  // Reserve check: Can the team afford to fill minimum squad with base prices?
-  const slotsNeeded = Math.max(0, ctx.minSquadLimit - (ctx.teamSquadCount + 1));
-  const estimatedReserveNeeded = slotsNeeded * 1000; // minimum ₹1000 per future player
-  if (ctx.teamRemainingPurse - ctx.bidAmount < estimatedReserveNeeded) {
-    // If not strictly enforced, we can warn or block:
-    // Block if cannot even fill minimum squad:
-    if (slotsNeeded > 0 && ctx.teamRemainingPurse - ctx.bidAmount < slotsNeeded * 500) {
-      return {
-        isValid: false,
-        errorCode: 'RESERVE_PURSE_EXCEEDED',
-        errorMessage: `Cannot place bid. You must reserve enough purse to fill the remaining ${slotsNeeded} mandatory squad slots.`
-      };
-    }
+  // Enforce Maximum Bid rule (protects On Hold reserve for remaining squad slots)
+  if (ctx.bidAmount > purse.maximumBid) {
+    return {
+      isValid: false,
+      errorCode: 'MAX_BID_EXCEEDED',
+      errorMessage: `Cannot place bid of ₹${ctx.bidAmount.toLocaleString('en-IN')}. Maximum allowed bid is ₹${purse.maximumBid.toLocaleString('en-IN')} (₹${purse.onHold.toLocaleString('en-IN')} on hold for ${purse.remainingSlots} remaining squad slot${purse.remainingSlots === 1 ? '' : 's'}).`
+    };
   }
 
   return { isValid: true };

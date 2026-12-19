@@ -18,6 +18,10 @@ import {
 } from 'lucide-react';
 import { MarqueeDraftCardDto, MarqueeDraftSnapshotDto } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
+import {
+  canDrawMarqueeRandomOrder,
+  canLockMarqueeConfiguration
+} from '@/lib/marqueeOrderState';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { Modal } from '@/components/ui/Modal';
@@ -37,6 +41,7 @@ export interface MarqueeLiveStageFullscreenProps {
   hostActionBusy?: string | null;
   onSelectCategory?: (categoryKey: string) => void;
   onHostAssignCard?: (card: MarqueeDraftCardDto) => Promise<void> | void;
+  onHostLockConfig?: () => void;
   onHostDrawOrder?: () => void;
   onHostStartSelection?: () => void;
   onHostUndoSelection?: () => void;
@@ -59,6 +64,7 @@ export function MarqueeLiveStageFullscreen({
   hostActionBusy = null,
   onSelectCategory,
   onHostAssignCard,
+  onHostLockConfig,
   onHostDrawOrder,
   onHostStartSelection,
   onHostUndoSelection,
@@ -202,7 +208,19 @@ export function MarqueeLiveStageFullscreen({
               <span>{connected ? 'LIVE SYNCED' : 'SYNCING'}</span>
             </span>
 
-            {isHost && draft.status === 'CONFIGURATION_LOCKED' && onHostDrawOrder && (
+            {isHost && canLockMarqueeConfiguration(draft) && onHostLockConfig && (
+              <Button
+                variant="emerald"
+                size="sm"
+                onClick={onHostLockConfig}
+                isLoading={hostActionBusy === 'lock'}
+                icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              >
+                Lock Configuration
+              </Button>
+            )}
+
+            {isHost && canDrawMarqueeRandomOrder(draft) && onHostDrawOrder && (
               <Button
                 variant="gold"
                 size="sm"
@@ -210,7 +228,7 @@ export function MarqueeLiveStageFullscreen({
                 isLoading={hostActionBusy === 'draw'}
                 icon={<Shuffle className="w-3.5 h-3.5" />}
               >
-                Draw Selection Order
+                Draw Random Order
               </Button>
             )}
 

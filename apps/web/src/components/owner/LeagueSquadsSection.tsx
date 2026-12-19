@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { Users, Eye, X, ShieldCheck, Wallet } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { resolveSquadPlayerDetails } from '@/lib/squadPlayerDisplay';
 import type { LeagueTeamPublic } from './LeagueFinancialsSection';
 
 interface LeagueSquadsSectionProps {
@@ -335,52 +336,60 @@ export function LeagueSquadsSection({
                     <span>₹{Number(selectedTeamModal.retainedSpent || 0).toLocaleString()}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {filteredRetained.map((ret: any) => (
-                      <div
-                        key={ret.id || ret.playerId}
-                        className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#D99A27] flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#D99A27]/60 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
-                            {ret.playerPhotoUrl ? (
-                              <ResponsivePlayerImage
-                                imageId={ret.playerId}
-                                src={ret.playerPhotoUrl}
-                                alt={ret.playerName}
-                                fallbackText={ret.playerName}
-                                subtitle={String(ret.playerRole || '').replace(/_/g, ' ')}
-                                className="h-full w-full"
-                                objectFit="cover"
-                                zoomable={true}
-                              />
-                            ) : (
-                              ret.playerName?.charAt(0) || '🏏'
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <span className="font-black text-[#FFF7E6] text-xs block truncate">
-                              {ret.playerName}
-                            </span>
-                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                              <span className="px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase">
-                                RETAINED
+                    {filteredRetained.map((ret: any) => {
+                      const playerInfo = resolveSquadPlayerDetails(ret);
+                      return (
+                        <div
+                          key={ret.id || playerInfo.id}
+                          className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#D99A27] flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#D99A27]/60 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
+                              {playerInfo.photoUrl ? (
+                                <ResponsivePlayerImage
+                                  imageId={playerInfo.id}
+                                  src={playerInfo.photoUrl}
+                                  alt={playerInfo.name}
+                                  fallbackText={playerInfo.initials}
+                                  subtitle={`${playerInfo.roleLabel}${playerInfo.category ? ` • ${playerInfo.category}` : ''}`}
+                                  className="h-full w-full"
+                                  objectFit="cover"
+                                  zoomable={true}
+                                />
+                              ) : (
+                                playerInfo.initials
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="font-black text-[#FFF7E6] text-xs block truncate">
+                                {playerInfo.name}
                               </span>
-                              <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
-                                {String(ret.playerRole || '').replace(/_/g, ' ')}
-                              </span>
+                              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                <span className="px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase">
+                                  {playerInfo.acquisitionBadgeLabel}
+                                </span>
+                                <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
+                                  {playerInfo.roleLabel}
+                                </span>
+                                {playerInfo.category && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
+                                    {playerInfo.category}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
+                          <div className="text-right shrink-0">
+                            <span className="text-[9px] text-[#F0C56C] uppercase font-bold block">
+                              Retained
+                            </span>
+                            <span className="font-mono font-black text-[#F0C56C] text-xs tabular-nums">
+                              ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-[9px] text-[#F0C56C] uppercase font-bold block">
-                            Retained
-                          </span>
-                          <span className="font-mono font-black text-[#F0C56C] text-xs tabular-nums">
-                            ₹{Number(ret.retentionPrice || 0).toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -394,54 +403,68 @@ export function LeagueSquadsSection({
                     </div>
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {filteredPurchases.map((pur: any) => (
-                    <div
-                      key={pur.id}
-                      className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
-                          {pur.player?.photoUrl ? (
-                            <ResponsivePlayerImage
-                              imageId={pur.player.id}
-                              src={pur.player.photoUrl}
-                              alt={pur.player.fullName}
-                              fallbackText={pur.player.fullName}
-                              subtitle={String(pur.player?.role || '').replace(/_/g, ' ')}
-                              className="h-full w-full"
-                              objectFit="cover"
-                              zoomable={true}
-                            />
-                          ) : (
-                            pur.player?.fullName?.charAt(0) || '🏏'
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <span className="font-black text-[#FFF7E6] text-xs block truncate">
-                            {pur.player?.fullName}
-                          </span>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
-                              {String(pur.player?.role || '').replace(/_/g, ' ')}
-                            </span>
-                            {pur.player?.playerCategory && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
-                                {pur.player.playerCategory}
-                              </span>
+                  {filteredPurchases.map((pur: any) => {
+                    const playerInfo = resolveSquadPlayerDetails(pur);
+                    return (
+                      <div
+                        key={pur.id || playerInfo.id}
+                        className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
+                            {playerInfo.photoUrl ? (
+                              <ResponsivePlayerImage
+                                imageId={playerInfo.id}
+                                src={playerInfo.photoUrl}
+                                alt={playerInfo.name}
+                                fallbackText={playerInfo.initials}
+                                subtitle={playerInfo.roleLabel}
+                                className="h-full w-full"
+                                objectFit="cover"
+                                zoomable={true}
+                              />
+                            ) : (
+                              playerInfo.initials
                             )}
                           </div>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-black text-[#FFF7E6] text-xs block truncate">
+                              {playerInfo.name}
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                  playerInfo.acquisitionType === 'MARQUEE_DRAFT'
+                                    ? 'bg-[#D99A27] text-[#3B090D]'
+                                    : playerInfo.acquisitionType === 'DIRECT_ALLOCATION'
+                                      ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                      : 'bg-[#2A0609] text-[#E8C58E] border border-[#B77B28]/40'
+                                }`}
+                              >
+                                {playerInfo.acquisitionBadgeLabel}
+                              </span>
+                              <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
+                                {playerInfo.roleLabel}
+                              </span>
+                              {playerInfo.category && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
+                                  {playerInfo.category}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[9px] text-[#E8C58E] uppercase font-bold block">
+                            Paid
+                          </span>
+                          <span className="font-mono font-black text-emerald-300 text-xs tabular-nums">
+                            ₹{Number(pur.purchasePrice || 0).toLocaleString()}
+                          </span>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-[9px] text-[#E8C58E] uppercase font-bold block">
-                          Paid
-                        </span>
-                        <span className="font-mono font-black text-emerald-300 text-xs tabular-nums">
-                          ₹{Number(pur.purchasePrice).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 </div>
               ) : filteredRetained.length === 0 ? (

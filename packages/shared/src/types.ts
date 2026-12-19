@@ -117,17 +117,25 @@ export interface RetainedPlayerDto {
   teamId: string;
   playerId: string;
   retentionPrice: number;
+  acquisitionType?: 'RETAINED';
   notes?: string | null;
   retainedAt: string;
   isRetained: true;
+  playerName?: string;
+  playerPhotoUrl?: string | null;
+  playerRole?: CricketRole;
+  playerCategory?: string | null;
+  playerNumber?: number | null;
   player: {
     id: string;
     playerNumber?: number | null;
     fullName: string;
+    name?: string;
     displayName?: string | null;
     photoUrl?: string | null;
     role: CricketRole;
     playerCategory?: string | null;
+    category?: string | null;
     basePrice: number;
     city?: string | null;
   };

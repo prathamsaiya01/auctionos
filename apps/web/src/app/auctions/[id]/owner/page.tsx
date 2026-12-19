@@ -33,6 +33,7 @@ import { OwnerOverviewSection } from '@/components/owner/OwnerOverviewSection';
 import { MarqueeOwnerArena } from '@/components/marquee/MarqueeOwnerArena';
 import { SharedLiveChat } from '@/components/chat/SharedLiveChat';
 import { FloatingReactionsOverlay } from '@/components/chat/FloatingReactionsOverlay';
+import { resolveSquadPlayerDetails } from '@/lib/squadPlayerDisplay';
 import { ReactionLeaderboardBar } from '@/components/chat/ReactionLeaderboardBar';
 import {
   Gavel,
@@ -997,34 +998,47 @@ export default function TeamOwnerLivePage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {myRetainedRoster.map((ret: any, idx: number) => (
-                    <div
-                      key={ret.id || ret.playerId || idx}
-                      className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#D99A27] flex items-center justify-between gap-3 shadow-sm"
-                    >
-                      <div>
-                        <h4 className="font-black text-sm text-[#452016] uppercase">
-                          {ret.playerName || ret.player?.fullName}
-                        </h4>
-                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#D99A27] text-[#3B090D]">
-                            RETAINED
+                  {myRetainedRoster.map((ret: any, idx: number) => {
+                    const playerInfo = resolveSquadPlayerDetails(ret, snapshot?.categoryLabel);
+                    return (
+                      <div
+                        key={ret.id || playerInfo.id || idx}
+                        className="p-3.5 bg-[#FFFDF7] rounded-2xl border border-[#D99A27] flex items-center justify-between gap-3 shadow-sm"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-xl bg-[#3B090D] text-[#F0C56C] font-black text-xs flex items-center justify-center shrink-0 border border-[#D99A27]/60 overflow-hidden">
+                            {playerInfo.initials}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-black text-sm text-[#452016] uppercase truncate">
+                              {playerInfo.name}
+                            </h4>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#D99A27] text-[#3B090D]">
+                                {playerInfo.acquisitionBadgeLabel}
+                              </span>
+                              <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
+                                {playerInfo.roleLabel}
+                              </span>
+                              {playerInfo.category && (
+                                <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-[#075C4C] text-[#FFF7E6]">
+                                  {playerInfo.category}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[9px] uppercase font-bold text-[#8D1619] block">
+                            RETENTION PRICE
                           </span>
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#B51E22] text-[#FFF7E6]">
-                            {String(ret.playerRole || ret.player?.role || '').replace(/_/g, ' ')}
+                          <span className="text-base font-black text-[#8D1619] tabular-nums">
+                            ₹{Number(ret.retentionPrice || 0).toLocaleString()}
                           </span>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-[9px] uppercase font-bold text-[#8D1619] block">
-                          RETENTION PRICE
-                        </span>
-                        <span className="text-base font-black text-[#8D1619] tabular-nums">
-                          ₹{Number(ret.retentionPrice || 0).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

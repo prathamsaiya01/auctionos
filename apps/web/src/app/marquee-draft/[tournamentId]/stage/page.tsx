@@ -11,6 +11,10 @@ import { MarqueeDraftCardDto, MarqueeDraftSnapshotDto } from '@auctionos/shared'
 import { MarqueeLiveStageFullscreen } from '@/components/marquee/MarqueeLiveStageFullscreen';
 import { RandomOrderCeremonyModal } from '@/components/marquee/RandomOrderCeremonyModal';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
+import {
+  canDrawMarqueeRandomOrder,
+  hasOfficialMarqueeOrder
+} from '@/lib/marqueeOrderState';
 import { Lock, AlertTriangle } from 'lucide-react';
 
 export default function MarqueeDraftStagePage() {
@@ -116,7 +120,7 @@ export default function MarqueeDraftStagePage() {
   };
 
   const handleHostAction = async (
-    action: 'draw' | 'start-selection' | 'undo-selection' | 'reset' | 'reveal' | 'finalize'
+    action: 'lock' | 'draw' | 'start-selection' | 'undo-selection' | 'reset' | 'reveal' | 'finalize'
   ) => {
     if (!draft?.id || hostActionBusy) return;
     if (action === 'reset' && typeof window !== 'undefined') {
@@ -135,18 +139,20 @@ export default function MarqueeDraftStagePage() {
     }
     setHostActionBusy(action);
     try {
-      const path =
-        action === 'draw'
-          ? `/marquee-draft/host/drafts/${draft.id}/draw-order`
-          : action === 'start-selection'
-            ? `/marquee-draft/host/drafts/${draft.id}/start-selection`
-            : action === 'undo-selection'
-              ? `/marquee-draft/host/drafts/${draft.id}/undo-selection`
-              : action === 'reset'
-                ? `/marquee-draft/host/drafts/${draft.id}/reset-order`
-                : action === 'finalize'
-                  ? `/marquee-draft/host/drafts/${draft.id}/finalize`
-                  : `/marquee-draft/host/drafts/${draft.id}/reveal`;
+    const path =
+        action === 'lock'
+          ? `/marquee-draft/host/drafts/${draft.id}/lock`
+          : action === 'draw'
+            ? `/marquee-draft/host/drafts/${draft.id}/draw-order`
+            : action === 'start-selection'
+              ? `/marquee-draft/host/drafts/${draft.id}/start-selection`
+              : action === 'undo-selection'
+                ? `/marquee-draft/host/drafts/${draft.id}/undo-selection`
+                : action === 'reset'
+                  ? `/marquee-draft/host/drafts/${draft.id}/reset-order`
+                  : action === 'finalize'
+                    ? `/marquee-draft/host/drafts/${draft.id}/finalize`
+                    : `/marquee-draft/host/drafts/${draft.id}/reveal`;
       const body =
         action === 'reset'
           ? {
@@ -213,6 +219,7 @@ export default function MarqueeDraftStagePage() {
         onSelectCategory={(catKey) => setSelectedCategory(catKey)}
         onHostAssignCard={isHostRole ? handleHostAssignCard : undefined}
         onOwnerSelectCard={isOwnerRole ? handleOwnerSelectCard : undefined}
+        onHostLockConfig={() => handleHostAction('lock')}
         onHostDrawOrder={() => handleHostAction('draw')}
         onHostStartSelection={() => handleHostAction('start-selection')}
         onHostUndoSelection={() => handleHostAction('undo-selection')}
@@ -230,6 +237,10 @@ export default function MarqueeDraftStagePage() {
         selectionOrder={draft.selectionOrder}
         ceremonyBgImageUrl={assets.ceremonyBgImageUrl}
         isHost={isHostRole}
+        isOrderLocked={hasOfficialMarqueeOrder(draft)}
+        canDrawOrder={canDrawMarqueeRandomOrder(draft)}
+        drawOrderBusy={hostActionBusy === 'draw'}
+        onDrawOrder={() => handleHostAction('draw')}
         canStartSelection={draft.status === 'ORDER_DRAWN'}
         onStartSelection={() => handleHostAction('start-selection')}
         onClose={() => setShowCeremonyModal(false)}

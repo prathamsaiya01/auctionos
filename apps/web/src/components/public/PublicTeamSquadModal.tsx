@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { X, Users, Wallet, Trophy, ShieldCheck } from 'lucide-react';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
+import { resolveSquadPlayerDetails } from '@/lib/squadPlayerDisplay';
 
 interface PublicTeamSquadModalProps {
   team: any;
@@ -296,48 +297,45 @@ export function PublicTeamSquadModal({
             {filteredRetained.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {filteredRetained.map((ret: any) => {
-                  const playerName = ret.player?.fullName || ret.playerName || '';
-                  const playerPhotoUrl = ret.player?.photoUrl || ret.playerPhotoUrl || null;
-                  const playerRole = ret.player?.role || ret.playerRole || '';
-                  const playerCategory = ret.player?.playerCategory || ret.playerCategory || null;
+                  const playerInfo = resolveSquadPlayerDetails(ret);
                   return (
                     <div
-                      key={ret.id || ret.playerId}
+                      key={ret.id || playerInfo.id}
                       className="p-3 bg-[#2A0609] rounded-2xl border border-[#F0C56C]/60 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="w-11 h-11 rounded-xl bg-[#3B090D] border border-[#F0C56C]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
-                          {playerPhotoUrl ? (
+                          {playerInfo.photoUrl ? (
                             <ResponsivePlayerImage
-                              imageId={ret.player?.id || ret.playerId}
-                              src={playerPhotoUrl}
-                              alt={playerName}
-                              fallbackText={playerName}
-                              subtitle={`${String(playerRole).replace(/_/g, ' ')} • Retained`}
+                              imageId={playerInfo.id}
+                              src={playerInfo.photoUrl}
+                              alt={playerInfo.name}
+                              fallbackText={playerInfo.initials}
+                              subtitle={`${playerInfo.roleLabel} • Retained`}
                               className="h-full w-full"
                               objectFit="cover"
                               zoomable={true}
                             />
                           ) : (
-                            playerName.charAt(0) || '★'
+                            playerInfo.initials
                           )}
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-black text-[#FFF7E6] text-xs truncate">
-                              {playerName}
+                              {playerInfo.name}
                             </span>
                             <span className="px-1.5 py-0.5 rounded bg-[#D99A27] text-[#3B090D] text-[9px] font-black uppercase">
-                              RETAINED
+                              {playerInfo.acquisitionBadgeLabel}
                             </span>
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
                             <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
-                              {String(playerRole).replace(/_/g, ' ')}
+                              {playerInfo.roleLabel}
                             </span>
-                            {playerCategory && (
+                            {playerInfo.category && (
                               <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
-                                {playerCategory}
+                                {playerInfo.category}
                               </span>
                             )}
                           </div>
@@ -373,52 +371,66 @@ export function PublicTeamSquadModal({
           )}
           {filteredPurchases.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {filteredPurchases.map((purchase: any) => (
-                <div
-                  key={purchase.id}
-                  className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
-                      {purchase.player?.photoUrl ? (
-                        <ResponsivePlayerImage
-                          imageId={purchase.player.id || purchase.playerId}
-                          src={purchase.player.photoUrl}
-                          alt={purchase.player.fullName}
-                          fallbackText={purchase.player.fullName}
-                          subtitle={`${String(purchase.player?.role || '').replace(/_/g, ' ')}${purchase.player?.playerCategory ? ` • ${purchase.player.playerCategory}` : ''}`}
-                          className="h-full w-full"
-                          objectFit="cover"
-                          zoomable={true}
-                        />
-                      ) : (
-                        purchase.player?.fullName?.charAt(0) || '🏏'
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <span className="font-black text-[#FFF7E6] text-xs block truncate">
-                        {purchase.player?.fullName}
-                      </span>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
-                          {purchase.player?.role?.replace(/_/g, ' ')}
-                        </span>
-                        {purchase.player?.playerCategory && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
-                            {purchase.player.playerCategory}
-                          </span>
+              {filteredPurchases.map((purchase: any) => {
+                const playerInfo = resolveSquadPlayerDetails(purchase);
+                return (
+                  <div
+                    key={purchase.id || playerInfo.id}
+                    className="p-3 bg-[#560D12]/90 rounded-2xl border border-[#B77B28]/45 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-11 h-11 rounded-xl bg-[#2A0609] border border-[#B77B28]/50 overflow-hidden shrink-0 flex items-center justify-center font-bold text-[#F0C56C] text-sm">
+                        {playerInfo.photoUrl ? (
+                          <ResponsivePlayerImage
+                            imageId={playerInfo.id}
+                            src={playerInfo.photoUrl}
+                            alt={playerInfo.name}
+                            fallbackText={playerInfo.initials}
+                            subtitle={`${playerInfo.roleLabel}${playerInfo.category ? ` • ${playerInfo.category}` : ''}`}
+                            className="h-full w-full"
+                            objectFit="cover"
+                            zoomable={true}
+                          />
+                        ) : (
+                          playerInfo.initials
                         )}
                       </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="font-black text-[#FFF7E6] text-xs block truncate">
+                          {playerInfo.name}
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                              playerInfo.acquisitionType === 'MARQUEE_DRAFT'
+                                ? 'bg-[#D99A27] text-[#3B090D]'
+                                : playerInfo.acquisitionType === 'DIRECT_ALLOCATION'
+                                  ? 'bg-[#075C4C] text-[#FFF7E6]'
+                                  : 'bg-[#2A0609] text-[#E8C58E] border border-[#B77B28]/40'
+                            }`}
+                          >
+                            {playerInfo.acquisitionBadgeLabel}
+                          </span>
+                          <span className="text-[10px] font-bold text-[#E8C58E] uppercase">
+                            {playerInfo.roleLabel}
+                          </span>
+                          {playerInfo.category && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-bold">
+                              {playerInfo.category}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-[9px] text-[#E8C58E] uppercase font-bold block">Paid</span>
+                      <span className="font-mono font-black text-emerald-300 text-xs tabular-nums">
+                        ₹{Number(purchase.purchasePrice || 0).toLocaleString()}
+                      </span>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-[9px] text-[#E8C58E] uppercase font-bold block">Paid</span>
-                    <span className="font-mono font-black text-emerald-300 text-xs tabular-nums">
-                      ₹{Number(purchase.purchasePrice).toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="p-8 text-center text-xs text-[#E8C58E] bg-[#560D12]/70 rounded-2xl border border-[#B77B28]/35 flex flex-col items-center gap-2">

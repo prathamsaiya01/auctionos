@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { MarqueeDraftSnapshotDto } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
+import { hasOfficialMarqueeOrder } from '@/lib/marqueeOrderState';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
 import { RandomOrderCeremonyModal } from './RandomOrderCeremonyModal';
@@ -504,7 +505,7 @@ export function MarqueeOwnerArena({
           </div>
         </div>
 
-        {draft?.selectionOrder && draft.selectionOrder.length > 0 && (
+        {hasOfficialMarqueeOrder(draft) && (
           <button
             type="button"
             onClick={() => setShowCeremonyModal(true)}
@@ -746,6 +747,7 @@ export function MarqueeOwnerArena({
         selectionOrder={draft?.selectionOrder || []}
         ceremonyBgImageUrl={assets.ceremonyBgImageUrl}
         isHost={false}
+        isOrderLocked={hasOfficialMarqueeOrder(draft)}
         onClose={() => setShowCeremonyModal(false)}
       />
 

@@ -201,16 +201,19 @@ export class TeamController {
                 lotId: true,
                 teamId: true,
                 playerId: true,
+                acquisitionType: true,
                 purchasePrice: true,
                 soldAt: true,
                 player: {
                   select: {
                     id: true,
+                    playerNumber: true,
                     fullName: true,
                     displayName: true,
                     photoUrl: true,
                     role: true,
                     playerCategory: true,
+                    isMarquee: true,
                     basePrice: true,
                     city: true
                   }

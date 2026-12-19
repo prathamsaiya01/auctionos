@@ -5,6 +5,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { calculatePurseState } from '@auctionos/auction-engine';
+import { getPlayerInitials, resolveSquadPlayerDetails } from '../lib/squadPlayerDisplay';
 import { PublicTeamSquadModal } from '../components/public/PublicTeamSquadModal';
 import { PublicBudgetComparison } from '../components/public/PublicBudgetComparison';
 import { PublicAuctionResults } from '../components/public/PublicAuctionResults';
@@ -236,4 +237,141 @@ test('Admin teams, owner, auctioneer, and player directory pages wire retained p
 
   assert.match(publicPlayersSrc, /RETAINED/);
   assert.match(adminPlayersSrc, /RETAINED:/);
+});
+
+test('Squad Roster views handle nested-only retainedPlayers (no flat playerName) and show initials, role, category, and acquisition badges across MEN/WOMEN/LEGENDS', () => {
+  assert.equal(getPlayerInitials('Pratham Vijay Saiya'), 'PS');
+  assert.equal(getPlayerInitials('Tarachand Ratansi Gosar'), 'TG');
+  assert.equal(getPlayerInitials(null), 'PL');
+
+  // Reproduces exact production Goregaon Titans nested payload WITHOUT flat playerName/playerRole/playerPhotoUrl
+  const nestedTeam = {
+    id: '7ac315bc-d0e2-40df-9a70-bfacb473075b',
+    name: 'Goregaon Titans',
+    abbreviation: 'GRT',
+    ownerName: 'Tarachand Gosar and Vijay Saiya',
+    color: '#0284C7',
+    initialPurse: 200000,
+    remainingPurse: 148000,
+    spentPurse: 52000,
+    spendingPercent: 26,
+    retainedCount: 2,
+    retainedSpent: 12000,
+    auctionCount: 2,
+    auctionSpent: 40000,
+    squadCount: 4,
+    maxSquadLimit: 10,
+    retainedPlayers: [
+      {
+        id: '93dcbf96-6a6d-46b8-a057-694deff5509c',
+        playerId: '54f4ffad-c613-4fb6-ac7f-88bd2131193a',
+        retentionPrice: 10000,
+        isRetained: true,
+        player: {
+          id: '54f4ffad-c613-4fb6-ac7f-88bd2131193a',
+          playerNumber: 3,
+          fullName: 'Pratham Vijay Saiya',
+          photoUrl: null,
+          role: 'ALL_ROUNDER',
+          playerCategory: 'MEN'
+        }
+      },
+      {
+        id: '55015463-f0c0-4fc8-9cae-e8fe5e59859e',
+        playerId: 'f58852b6-032d-44e4-a98e-0eebccaf848f',
+        retentionPrice: 2000,
+        isRetained: true,
+        player: {
+          id: 'f58852b6-032d-44e4-a98e-0eebccaf848f',
+          playerNumber: 75,
+          fullName: 'Tarachand Ratansi Gosar',
+          photoUrl: 'https://example.com/tarachand.jpg',
+          role: 'BATSMAN',
+          playerCategory: 'LEGENDS'
+        }
+      }
+    ],
+    purchases: [
+      {
+        id: 'pur-marquee-1',
+        acquisitionType: 'MARQUEE_DRAFT',
+        purchasePrice: 30000,
+        player: {
+          id: 'pl-shriya',
+          fullName: 'Shriya Ritesh Shah',
+          role: 'ALL_ROUNDER',
+          playerCategory: 'WOMEN',
+          isMarquee: true,
+          photoUrl: null
+        }
+      },
+      {
+        id: 'pur-auction-1',
+        acquisitionType: 'AUCTION',
+        purchasePrice: 10000,
+        player: {
+          id: 'pl-reg',
+          fullName: 'Ronak Shethia',
+          role: 'BOWLER',
+          playerCategory: 'MEN',
+          photoUrl: null
+        }
+      }
+    ],
+    squadComposition: { batsmen: 1, bowlers: 1, allRounders: 2, wicketKeepers: 0 }
+  };
+
+  const resolvedPratham = resolveSquadPlayerDetails(nestedTeam.retainedPlayers[0]);
+  assert.equal(resolvedPratham.name, 'Pratham Vijay Saiya');
+  assert.equal(resolvedPratham.initials, 'PS');
+  assert.equal(resolvedPratham.roleLabel, 'ALL ROUNDER');
+  assert.equal(resolvedPratham.category, 'MEN');
+  assert.equal(resolvedPratham.acquisitionBadgeLabel, 'RETAINED');
+
+  const leagueHtml = renderToStaticMarkup(
+    React.createElement(LeagueSquadsSection, {
+      teams: [nestedTeam as any],
+      myTeamId: nestedTeam.id,
+      selectedTeamModal: nestedTeam as any,
+      onOpenTeamModal: () => {}
+    })
+  );
+  assert.match(leagueHtml, /Pratham Vijay Saiya/);
+  assert.match(leagueHtml, />PS</);
+  assert.match(leagueHtml, /Tarachand Ratansi Gosar/);
+  assert.match(leagueHtml, /ALL ROUNDER/);
+  assert.match(leagueHtml, /RETAINED/);
+  assert.match(leagueHtml, /MARQUEE/);
+  assert.match(leagueHtml, /AUCTION/);
+  assert.match(leagueHtml, /Shriya Ritesh Shah/);
+  assert.match(leagueHtml, />SS</);
+  assert.match(leagueHtml, /Ronak Shethia/);
+  assert.match(leagueHtml, /WOMEN/);
+  assert.match(leagueHtml, /LEGENDS/);
+  assert.doesNotMatch(leagueHtml, /undefined/);
+
+  const publicHtml = renderToStaticMarkup(
+    React.createElement(PublicTeamSquadModal, {
+      team: nestedTeam,
+      allTeams: [nestedTeam],
+      maxSquadLimit: 10,
+      onSelectTeam: () => {},
+      onClose: () => {}
+    })
+  );
+  assert.match(publicHtml, /Pratham Vijay Saiya/);
+  assert.match(publicHtml, />PS</);
+  assert.match(publicHtml, /MARQUEE/);
+  assert.match(publicHtml, /Shriya Ritesh Shah/);
+  assert.doesNotMatch(publicHtml, /undefined/);
+
+  // Verify Auctioneer, Admin Teams, and Owner views all wire resolveSquadPlayerDetails
+  for (const rel of [
+    '../app/auctions/[id]/auctioneer/page.tsx',
+    '../app/tournaments/[id]/teams/page.tsx',
+    '../app/auctions/[id]/owner/page.tsx'
+  ]) {
+    const src = fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
+    assert.match(src, /resolveSquadPlayerDetails/);
+  }
 });

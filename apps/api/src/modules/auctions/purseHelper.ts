@@ -32,12 +32,19 @@ export function formatRetainedPlayerDto(
   fallbackTeamId?: string,
   fallbackTournamentId?: string
 ): RetainedPlayerDto {
+  const fullName = row.player?.fullName?.trim() || row.player?.displayName?.trim() || 'Retained Player';
+  const role = (row.player?.role as CricketRole) || CricketRole.ALL_ROUNDER;
+  const playerCategory = row.player?.playerCategory ?? null;
+  const photoUrl = row.player?.photoUrl ?? null;
+  const playerNumber = row.player?.playerNumber ?? null;
+
   return {
     id: row.id || `ret-${row.playerId}`,
     tournamentId: row.tournamentId || fallbackTournamentId || '',
     teamId: row.teamId || fallbackTeamId || '',
     playerId: row.playerId,
     retentionPrice: Number(row.retentionPrice ?? 0),
+    acquisitionType: 'RETAINED',
     notes: row.notes ?? null,
     retainedAt:
       row.retainedAt instanceof Date
@@ -46,14 +53,21 @@ export function formatRetainedPlayerDto(
           ? String(row.retainedAt)
           : new Date().toISOString(),
     isRetained: true,
+    playerName: fullName,
+    playerPhotoUrl: photoUrl,
+    playerRole: role,
+    playerCategory,
+    playerNumber,
     player: {
       id: row.player?.id || row.playerId,
-      playerNumber: row.player?.playerNumber ?? null,
-      fullName: row.player?.fullName || 'Retained Player',
+      playerNumber,
+      fullName,
+      name: fullName,
       displayName: row.player?.displayName ?? null,
-      photoUrl: row.player?.photoUrl ?? null,
-      role: (row.player?.role as CricketRole) || CricketRole.ALL_ROUNDER,
-      playerCategory: row.player?.playerCategory ?? null,
+      photoUrl,
+      role,
+      playerCategory,
+      category: playerCategory,
       basePrice: Number(row.player?.basePrice ?? row.retentionPrice ?? 0),
       city: row.player?.city ?? null
     }

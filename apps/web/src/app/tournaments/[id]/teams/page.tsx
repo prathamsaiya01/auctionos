@@ -18,6 +18,7 @@ import { CardLoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { TeamShield } from '@/components/ui/TeamShield';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { HostOwnerOnboardingPanel } from '@/components/host/HostOwnerOnboardingPanel';
+import { resolveSquadPlayerDetails } from '@/lib/squadPlayerDisplay';
 import {
   Users,
   Plus,
@@ -940,51 +941,57 @@ export default function TeamsPage() {
                     </span>
                   </div>
                   <div className="divide-y divide-amber-100/80">
-                    {activeSquadTeam.retainedPlayers.map((ret: any) => (
-                      <div key={ret.id} className="py-2.5 flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                          {ret.playerPhotoUrl ? (
-                            <ResponsivePlayerImage
-                              imageId={ret.playerId}
-                              src={ret.playerPhotoUrl}
-                              alt={ret.playerName}
-                              fallbackText={ret.playerName}
-                              className="h-10 w-10 shrink-0 rounded-2xl border border-amber-300"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 font-bold flex items-center justify-center text-xs">
-                              {ret.playerName?.charAt(0) || 'P'}
-                            </div>
-                          )}
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="font-bold text-admin-text text-sm">{ret.playerName}</p>
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider">
-                                RETAINED
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 text-[11px] text-admin-muted">
-                              {ret.playerNumber ? <span>#{ret.playerNumber}</span> : null}
-                              <span className="font-semibold text-brand-600 uppercase">
-                                {ret.playerRole?.replace(/_/g, ' ')}
-                              </span>
-                              {ret.playerCategory ? (
-                                <>
-                                  <span>•</span>
-                                  <span>{ret.playerCategory}</span>
-                                </>
-                              ) : null}
+                    {activeSquadTeam.retainedPlayers.map((ret: any) => {
+                      const playerInfo = resolveSquadPlayerDetails(
+                        ret,
+                        activeSquadTeam.categoryKey || activeSquadTeam.tournament?.categoryLabel
+                      );
+                      return (
+                        <div key={ret.id || playerInfo.id} className="py-2.5 flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {playerInfo.photoUrl ? (
+                              <ResponsivePlayerImage
+                                imageId={playerInfo.id}
+                                src={playerInfo.photoUrl}
+                                alt={playerInfo.name}
+                                fallbackText={playerInfo.initials}
+                                className="h-10 w-10 shrink-0 rounded-2xl border border-amber-300"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-800 border border-amber-300 font-bold flex items-center justify-center text-xs shrink-0">
+                                {playerInfo.initials}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-bold text-admin-text text-sm truncate">{playerInfo.name}</p>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase tracking-wider shrink-0">
+                                  {playerInfo.acquisitionBadgeLabel}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-admin-muted">
+                                {playerInfo.playerNumber ? <span>#{playerInfo.playerNumber}</span> : null}
+                                <span className="font-semibold text-brand-600 uppercase">
+                                  {playerInfo.roleLabel}
+                                </span>
+                                {playerInfo.category ? (
+                                  <>
+                                    <span>•</span>
+                                    <span>{playerInfo.category}</span>
+                                  </>
+                                ) : null}
+                              </div>
                             </div>
                           </div>
+                          <div className="text-right shrink-0">
+                            <span className="text-[10px] font-bold text-amber-700 uppercase block">Retention</span>
+                            <span className="text-sm font-black text-amber-800 tabular-nums">
+                              ₹{Number(ret.retentionPrice || 0).toLocaleString()}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-[10px] font-bold text-amber-700 uppercase block">Retention</span>
-                          <span className="text-sm font-black text-amber-800 tabular-nums">
-                            ₹{Number(ret.retentionPrice || 0).toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1000,36 +1007,57 @@ export default function TeamsPage() {
                 </div>
                 {activeSquadTeam.purchases && activeSquadTeam.purchases.length > 0 ? (
                   <div className="divide-y divide-gray-100">
-                    {activeSquadTeam.purchases.map((pur: any) => (
-                      <div key={pur.id} className="py-3 flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3">
-                          {pur.player.photoUrl ? (
-                            <ResponsivePlayerImage imageId={pur.player.id} src={pur.player.photoUrl} alt={pur.player.fullName} fallbackText={pur.player.fullName} className="h-10 w-10 shrink-0 rounded-2xl border border-slate-200" />
-                          ) : (
-                            <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 font-bold flex items-center justify-center text-xs">
-                              {pur.player.fullName.charAt(0)}
-                            </div>
-                          )}
-                          <div>
-                            <p className="font-bold text-admin-text text-sm">{pur.player.fullName}</p>
-                            <div className="flex items-center gap-2 text-[11px] text-admin-muted">
-                              <span className="font-semibold text-brand-600 uppercase">
-                                {pur.player.role?.replace(/_/g, ' ')}
-                              </span>
-                              <span>•</span>
-                              <span>{pur.player.playerCategory || 'Regular'}</span>
+                    {activeSquadTeam.purchases.map((pur: any) => {
+                      const playerInfo = resolveSquadPlayerDetails(
+                        pur,
+                        activeSquadTeam.categoryKey || activeSquadTeam.tournament?.categoryLabel
+                      );
+                      return (
+                        <div key={pur.id || playerInfo.id} className="py-3 flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {playerInfo.photoUrl ? (
+                              <ResponsivePlayerImage
+                                imageId={playerInfo.id}
+                                src={playerInfo.photoUrl}
+                                alt={playerInfo.name}
+                                fallbackText={playerInfo.initials}
+                                className="h-10 w-10 shrink-0 rounded-2xl border border-slate-200"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 font-bold flex items-center justify-center text-xs shrink-0">
+                                {playerInfo.initials}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-bold text-admin-text text-sm truncate">{playerInfo.name}</p>
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 text-[9px] font-black uppercase tracking-wider shrink-0">
+                                  {playerInfo.acquisitionBadgeLabel}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-admin-muted">
+                                <span className="font-semibold text-brand-600 uppercase">
+                                  {playerInfo.roleLabel}
+                                </span>
+                                {playerInfo.category ? (
+                                  <>
+                                    <span>•</span>
+                                    <span>{playerInfo.category}</span>
+                                  </>
+                                ) : null}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold text-admin-muted uppercase block">Winning Bid</span>
-                          <span className="text-sm font-black text-emerald-600 tabular-nums">
-                            ₹{Number(pur.purchasePrice).toLocaleString()}
-                          </span>
+                          <div className="text-right shrink-0">
+                            <span className="text-[10px] font-bold text-admin-muted uppercase block">Winning Bid</span>
+                            <span className="text-sm font-black text-emerald-600 tabular-nums">
+                              ₹{Number(pur.purchasePrice || 0).toLocaleString()}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="py-6 text-center text-admin-muted text-xs font-medium">
@@ -1541,33 +1569,37 @@ export default function TeamsPage() {
                   {retentionTeam.retainedPlayers.map((ret: any) => {
                     const isEditingThis = editingRetentionId === ret.id;
                     const isConfirmingRemove = confirmRemoveRetentionId === ret.id;
+                    const playerInfo = resolveSquadPlayerDetails(
+                      ret,
+                      retentionTeam.categoryKey || retentionTeam.tournament?.categoryLabel
+                    );
                     return (
-                      <div key={ret.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {ret.playerPhotoUrl ? (
+                      <div key={ret.id || playerInfo.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          {playerInfo.photoUrl ? (
                             <ResponsivePlayerImage
-                              imageId={ret.playerId}
-                              src={ret.playerPhotoUrl}
-                              alt={ret.playerName}
-                              fallbackText={ret.playerName}
+                              imageId={playerInfo.id}
+                              src={playerInfo.photoUrl}
+                              alt={playerInfo.name}
+                              fallbackText={playerInfo.initials}
                               className="h-10 w-10 shrink-0 rounded-2xl border border-amber-300"
                             />
                           ) : (
                             <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 font-bold flex items-center justify-center text-xs shrink-0">
-                              {ret.playerName?.charAt(0) || 'P'}
+                              {playerInfo.initials}
                             </div>
                           )}
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-admin-text text-sm truncate">{ret.playerName}</span>
+                              <span className="font-bold text-admin-text text-sm truncate">{playerInfo.name}</span>
                               <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
-                                RETAINED
+                                {playerInfo.acquisitionBadgeLabel}
                               </span>
                             </div>
                             <p className="text-[11px] text-admin-muted">
-                              {ret.playerNumber ? `#${ret.playerNumber} • ` : ''}
-                              {ret.playerRole?.replace(/_/g, ' ')}
-                              {ret.playerCategory ? ` • ${ret.playerCategory}` : ''}
+                              {playerInfo.playerNumber ? `#${playerInfo.playerNumber} • ` : ''}
+                              {playerInfo.roleLabel}
+                              {playerInfo.category ? ` • ${playerInfo.category}` : ''}
                             </p>
                           </div>
                         </div>

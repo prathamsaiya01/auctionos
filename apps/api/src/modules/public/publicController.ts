@@ -121,6 +121,7 @@ export class PublicController {
               select: {
                 id: true,
                 playerId: true,
+                acquisitionType: true,
                 purchasePrice: true,
                 soldAt: true,
                 player: {
@@ -129,6 +130,8 @@ export class PublicController {
                     playerNumber: true,
                     fullName: true,
                     role: true,
+                    playerCategory: true,
+                    isMarquee: true,
                     photoUrl: true
                   }
                 }

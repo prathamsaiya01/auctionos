@@ -18,6 +18,7 @@ import {
 import { api } from '@/lib/api';
 import { MarqueeDraftSnapshotDto } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
+import { hasOfficialMarqueeOrder } from '@/lib/marqueeOrderState';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
 import { RandomOrderCeremonyModal } from './RandomOrderCeremonyModal';
@@ -237,7 +238,7 @@ export function MarqueeSpectatorArena({
             <span>{connected ? 'LIVE SYNCED' : 'SYNCING'}</span>
           </span>
 
-          {draft.selectionOrder.length > 0 && (
+          {hasOfficialMarqueeOrder(draft) && (
             <button
               type="button"
               onClick={() => setShowCeremonyModal(true)}
@@ -346,7 +347,7 @@ export function MarqueeSpectatorArena({
               Selection Order ({draft.selectionOrder.length})
             </h3>
             <span className="text-[10px] font-mono font-bold text-[#6E3B1F]">
-              {draft.selectionOrder.length > 0 ? 'Official Draw' : 'Pending Draw'}
+              {hasOfficialMarqueeOrder(draft) ? 'Official Draw' : 'Pending Draw'}
             </span>
           </div>
 
@@ -487,6 +488,7 @@ export function MarqueeSpectatorArena({
         selectionOrder={draft.selectionOrder}
         ceremonyBgImageUrl={assets.ceremonyBgImageUrl}
         isHost={false}
+        isOrderLocked={hasOfficialMarqueeOrder(draft)}
         onClose={() => setShowCeremonyModal(false)}
       />
     </section>

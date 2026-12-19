@@ -35,6 +35,11 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { MarqueeDraftSnapshotDto, formatPlayerNumber } from '@auctionos/shared';
 import { getMarqueeAssetConfig } from '@/lib/marqueeAssets';
+import {
+  canDrawMarqueeRandomOrder,
+  canLockMarqueeConfiguration,
+  hasOfficialMarqueeOrder
+} from '@/lib/marqueeOrderState';
 import { useMarqueeDraftSocket } from '@/lib/useMarqueeDraftSocket';
 import { MysteryMarqueeCard } from './MysteryMarqueeCard';
 import { BlindAllocationPanel, resolveBlindAllocationStageLabel } from './BlindAllocationPanel';
@@ -327,7 +332,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
 
     if (
       draft.status === 'NOT_CONFIGURED' ||
-      draft.status === 'CONFIGURATION_IN_PROGRESS' ||
+      (draft.status === 'CONFIGURATION_IN_PROGRESS' && (draft.cards?.length || 0) === 0) ||
       draft.status === 'READY_FOR_REVEAL'
     ) {
       setSubTab('SETUP');
@@ -361,6 +366,10 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
     draft &&
     draft.status !== 'NOT_CONFIGURED' &&
     draft.status !== 'CONFIGURATION_IN_PROGRESS';
+
+  const officialOrderLocked = hasOfficialMarqueeOrder(draft);
+  const canDrawOrder = canDrawMarqueeRandomOrder(draft);
+  const canLockConfig = canLockMarqueeConfiguration(draft);
 
   const directAllocations = draft?.directAllocations || [];
   const cardCount =
@@ -541,6 +550,27 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
       setFeedback({
         type: 'err',
         text: err?.response?.data?.message || err.message || 'Failed to reset blind allocation.'
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleLockConfig = async () => {
+    if (!draft?.id) return;
+    setBusyAction('lock');
+    setFeedback(null);
+    try {
+      await api.post(`/marquee-draft/host/drafts/${draft.id}/lock`, {});
+      await refetch();
+      setFeedback({
+        type: 'ok',
+        text: 'Configuration locked! Click Draw Random Order to generate and lock the selection order.'
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'err',
+        text: err?.response?.data?.message || err.message || 'Unable to lock configuration.'
       });
     } finally {
       setBusyAction(null);
@@ -958,6 +988,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   type="button"
                   onClick={() => {
                     setSelectedCategory(cat.categoryKey);
+                    setShowCeremonyModal(false);
                     setFeedback(null);
                   }}
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all cursor-pointer flex items-center gap-2 ${
@@ -1143,6 +1174,27 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             </div>
           )}
 
+          {!isLockedOrLater && canLockConfig && (
+            <div className="parchment-surface rounded-2xl p-4 border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs font-bold text-[#452016]">
+                <ShieldCheck className="w-4 h-4 text-[#075C4C]" />
+                <span>
+                  Draft cards ({draft?.cards?.length || 0}) match participating franchises ({selectedTeamIds.length}). Lock configuration to enable <strong>Draw Random Order</strong>.
+                </span>
+              </div>
+              <Button
+                variant="gold"
+                size="sm"
+                onClick={handleLockConfig}
+                isLoading={busyAction === 'lock'}
+                icon={<Lock className="w-3.5 h-3.5" />}
+                className="font-black uppercase tracking-wider"
+              >
+                Lock Configuration
+              </Button>
+            </div>
+          )}
+
           {isLockedOrLater && (
             <div className="parchment-surface rounded-2xl p-4 border-2 border-[#D99A27] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs font-bold text-[#452016]">
@@ -1150,21 +1202,37 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                 <span>
                   Configuration is currently <strong>{draft?.status.replace(/_/g, ' ')}</strong>.
                   {draft?.status === 'CONFIGURATION_LOCKED'
-                    ? ' You can unlock it before drawing the selection order.'
-                    : ' Editing is locked because the selection order has already been drawn.'}
+                    ? ' You can draw the official random selection order or unlock before drawing.'
+                    : canDrawOrder
+                      ? ' Cards are prepared — click Draw Random Order to generate & lock the official selection sequence.'
+                      : ' Editing is locked because the selection order has already been drawn.'}
                 </span>
               </div>
-              {draft?.status === 'CONFIGURATION_LOCKED' && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleUnlockConfig}
-                  isLoading={busyAction === 'unlock'}
-                  icon={<Unlock className="w-3.5 h-3.5" />}
-                >
-                  Unlock Configuration
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {canDrawOrder && (
+                  <Button
+                    variant="gold"
+                    size="sm"
+                    onClick={handleDrawRandomOrder}
+                    isLoading={busyAction === 'draw'}
+                    icon={<Shuffle className="w-3.5 h-3.5" />}
+                    className="font-black uppercase tracking-wider"
+                  >
+                    Draw Random Order
+                  </Button>
+                )}
+                {draft?.status === 'CONFIGURATION_LOCKED' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleUnlockConfig}
+                    isLoading={busyAction === 'unlock'}
+                    icon={<Unlock className="w-3.5 h-3.5" />}
+                  >
+                    Unlock Configuration
+                  </Button>
+                )}
+              </div>
             </div>
           )}
 
@@ -1462,13 +1530,32 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {(draft?.status === 'NOT_CONFIGURED' || draft?.status === 'CONFIGURATION_IN_PROGRESS') && (
+              {(draft?.status === 'NOT_CONFIGURED' ||
+                (draft?.status === 'CONFIGURATION_IN_PROGRESS' && !canLockConfig)) && (
                 <Button variant="primary" size="sm" onClick={() => setSubTab('SETUP')}>
                   Complete Draft Setup First
                 </Button>
               )}
 
-              {draft?.status === 'CONFIGURATION_LOCKED' && (
+              {canLockConfig && (
+                <>
+                  <Button
+                    variant="gold"
+                    size="md"
+                    onClick={handleLockConfig}
+                    isLoading={busyAction === 'lock'}
+                    icon={<Lock className="w-4 h-4" />}
+                    className="font-black uppercase tracking-wider shadow-lg"
+                  >
+                    Lock Configuration
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => setSubTab('SETUP')}>
+                    Edit Draft Setup
+                  </Button>
+                </>
+              )}
+
+              {canDrawOrder && (
                 <Button
                   variant="gold"
                   size="md"
@@ -1477,7 +1564,7 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                   icon={<Shuffle className="w-4 h-4" />}
                   className="font-black uppercase tracking-wider shadow-lg"
                 >
-                  Draw Selection Order
+                  Draw Random Order
                 </Button>
               )}
 
@@ -1513,14 +1600,16 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                     <UserCheck className="w-4 h-4 text-[#D4AF37]" />
                     <span>Assign Card (Override)</span>
                   </button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowCeremonyModal(true)}
-                    icon={<Sparkles className="w-3.5 h-3.5" />}
-                  >
-                    View Order Board
-                  </Button>
+                  {officialOrderLocked && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowCeremonyModal(true)}
+                      icon={<Sparkles className="w-3.5 h-3.5" />}
+                    >
+                      View Order Board
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -1621,19 +1710,72 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
               {/* Selection Order Panel */}
               <div className="xl:col-span-4 parchment-surface rounded-3xl p-5 space-y-3">
-                <h3 className="text-sm font-black uppercase text-[#452016] font-display border-b border-[#B77B28]/35 pb-2 flex items-center justify-between">
+                <h3 className="text-sm font-black uppercase text-[#452016] font-display border-b border-[#B77B28]/35 pb-2 flex items-center justify-between gap-2">
                   <span>Selection Order ({draft.selectionOrder.length})</span>
-                  {draft.orderDrawnAt && (
-                    <span className="text-[10px] font-mono text-[#6E3B1F]">Locked Order</span>
+                  {officialOrderLocked ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black uppercase">
+                      Locked &amp; Synchronized
+                    </span>
+                  ) : canLockConfig ? (
+                    <span className="text-[10px] font-mono text-[#8D1619]">Config Unlocked</span>
+                  ) : (
+                    <span className="text-[10px] font-mono text-[#8D1619]">Order Not Drawn</span>
                   )}
                 </h3>
 
                 {draft.selectionOrder.length === 0 ? (
-                  <p className="text-xs text-[#6E3B1F] py-4">
-                    Lock configuration and click <strong>DRAW RANDOM ORDER</strong> to generate the selection order.
-                  </p>
+                  <div className="space-y-3 py-3">
+                    <p className="text-xs text-[#6E3B1F]">
+                      {canDrawOrder
+                        ? 'Click DRAW RANDOM ORDER to generate, lock, and synchronize the official selection order.'
+                        : 'Lock configuration and click DRAW RANDOM ORDER to generate the selection order.'}
+                    </p>
+                    {canLockConfig && (
+                      <Button
+                        variant="gold"
+                        size="sm"
+                        onClick={handleLockConfig}
+                        isLoading={busyAction === 'lock'}
+                        icon={<Lock className="w-3.5 h-3.5" />}
+                        className="w-full font-black uppercase tracking-wider shadow"
+                      >
+                        Lock Configuration
+                      </Button>
+                    )}
+                    {canDrawOrder && (
+                      <Button
+                        variant="gold"
+                        size="md"
+                        onClick={handleDrawRandomOrder}
+                        isLoading={busyAction === 'draw'}
+                        icon={<Shuffle className="w-4 h-4" />}
+                        className="w-full font-black uppercase tracking-wider shadow-lg"
+                      >
+                        Draw Random Order
+                      </Button>
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
+                    {!officialOrderLocked && (
+                      <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-950 space-y-2">
+                        <p>
+                          Pre-draw franchise lineup — official random order has not been drawn or locked yet.
+                        </p>
+                        {canLockConfig && (
+                          <Button
+                            variant="gold"
+                            size="sm"
+                            onClick={handleLockConfig}
+                            isLoading={busyAction === 'lock'}
+                            icon={<Lock className="w-3.5 h-3.5" />}
+                            className="w-full font-black uppercase tracking-wider"
+                          >
+                            Lock Configuration
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     {draft.selectionOrder.map((entry) => {
                       const isCurrent =
                         draft.status === 'SELECTION_IN_PROGRESS' &&
@@ -2017,6 +2159,10 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
         selectionOrder={draft?.selectionOrder || []}
         ceremonyBgImageUrl={assets.ceremonyBgImageUrl}
         isHost={true}
+        isOrderLocked={officialOrderLocked}
+        canDrawOrder={canDrawOrder}
+        drawOrderBusy={busyAction === 'draw'}
+        onDrawOrder={handleDrawRandomOrder}
         canStartSelection={draft?.status === 'ORDER_DRAWN'}
         onStartSelection={handleStartSelection}
         onClose={() => setShowCeremonyModal(false)}
@@ -2327,8 +2473,10 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
           hostActionBusy={busyAction}
           onSelectCategory={(catKey) => {
             setSelectedCategory(catKey);
+            setShowCeremonyModal(false);
             setFeedback(null);
           }}
+          onHostLockConfig={handleLockConfig}
           onHostDrawOrder={handleDrawRandomOrder}
           onHostStartSelection={handleStartSelection}
           onHostAssignCard={(chosen) => handleDirectAssignConfirm(chosen)}

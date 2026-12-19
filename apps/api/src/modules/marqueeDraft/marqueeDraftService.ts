@@ -2995,6 +2995,9 @@ export class MarqueeDraftService {
                 }
               }
             }
+          },
+          selectionOrders: {
+            select: { id: true, hasSelected: true, isSkipped: true }
           }
         }
       });
@@ -3124,6 +3127,20 @@ export class MarqueeDraftService {
       }
 
       const now = new Date();
+      // Remove any pre-draw placeholder order rows when locking for the first time
+      // (never delete an officially drawn order or one with active selections).
+      const hasAnySelectedCard = draft.cards.some(
+        (c) => c.status !== 'AVAILABLE' || Boolean(c.selectedByTeamId)
+      );
+      if (
+        !draft.orderDrawnAt &&
+        !hasAnySelectedCard &&
+        draft.selectionOrders.length > 0 &&
+        draft.selectionOrders.every((o) => !o.hasSelected && !o.isSkipped)
+      ) {
+        await tx.marqueeSelectionOrder.deleteMany({ where: { draftId: draft.id } });
+      }
+
       const updated = await tx.marqueeDraft.update({
         where: { id: draft.id },
         data: {
@@ -3215,7 +3232,12 @@ export class MarqueeDraftService {
       await tx.$queryRaw`SELECT id FROM "MarqueeDraft" WHERE id = ${params.draftId} FOR UPDATE`;
       const draft = await tx.marqueeDraft.findUnique({
         where: { id: params.draftId },
-        include: { selectionOrders: true }
+        include: {
+          selectionOrders: true,
+          cards: {
+            select: { id: true, status: true, selectedByTeamId: true }
+          }
+        }
       });
 
       if (!draft) throw httpError(404, 'Marquee draft not found.');
@@ -3223,7 +3245,17 @@ export class MarqueeDraftService {
         throw httpError(409, `${draft.categoryLabel} rules are pending administrator confirmation.`);
       }
 
-      if (draft.status !== 'CONFIGURATION_LOCKED') {
+      const hasAnySelectedCard = draft.cards.some(
+        (c) => c.status !== 'AVAILABLE' || Boolean(c.selectedByTeamId)
+      );
+      const canDrawFromPreparedSelectionStage =
+        draft.status === 'SELECTION_IN_PROGRESS' &&
+        !draft.orderDrawnAt &&
+        draft.selectionOrders.length === 0 &&
+        !draft.currentTurnTeamId &&
+        !hasAnySelectedCard;
+
+      if (draft.status !== 'CONFIGURATION_LOCKED' && !canDrawFromPreparedSelectionStage) {
         if (
           draft.status === 'ORDER_DRAWN' ||
           draft.status === 'SELECTION_IN_PROGRESS' ||
@@ -3235,6 +3267,9 @@ export class MarqueeDraftService {
           throw httpError(409, 'Selection order has already been generated and persisted.');
         }
         throw httpError(400, 'Draft configuration must be saved and locked before drawing random order.');
+      }
+      if (draft.orderDrawnAt) {
+        throw httpError(409, 'Selection order has already been generated and persisted.');
       }
 
       const teamIds = Array.isArray(draft.participatingTeamIds)
@@ -3271,6 +3306,8 @@ export class MarqueeDraftService {
         where: { id: draft.id },
         data: {
           status: 'ORDER_DRAWN',
+          configLockedAt: draft.configLockedAt || now,
+          configLockedById: draft.configLockedById || params.actorId,
           currentTurnPosition: 1,
           currentTurnTeamId: shuffledTeamIds[0],
           orderDrawnAt: now,

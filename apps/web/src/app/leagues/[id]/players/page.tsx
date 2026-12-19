@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { getSocket } from '@/lib/socket';
+import { SOCKET_EVENTS } from '@auctionos/shared';
 import {
   ArrowLeft,
   Download,
@@ -44,7 +46,7 @@ export default function PublicCompletePlayerPoolPage() {
 
   const resolvedId = tournament?.id || tournamentId;
 
-  const { data: players = [], isLoading: loadingPlayers } = useQuery({
+  const { data: players = [], isLoading: loadingPlayers, refetch: refetchPublicPlayers } = useQuery({
     queryKey: ['public-players-pool-page', resolvedId],
     queryFn: async () => {
       const res: any = await api.get(`/players/tournament/${resolvedId}/public`);
@@ -53,6 +55,20 @@ export default function PublicCompletePlayerPoolPage() {
     enabled: !!resolvedId,
     refetchInterval: 15000
   });
+
+  useEffect(() => {
+    if (!resolvedId) return;
+    const socket = getSocket();
+    const handleLiveUpdate = () => {
+      refetchPublicPlayers();
+    };
+    socket.on(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, handleLiveUpdate);
+    socket.on(SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED, handleLiveUpdate);
+    return () => {
+      socket.off(SOCKET_EVENTS.AUCTION_STATE_SNAPSHOT, handleLiveUpdate);
+      socket.off(SOCKET_EVENTS.MARQUEE_DRAFT_CORRECTED, handleLiveUpdate);
+    };
+  }, [resolvedId, refetchPublicPlayers]);
 
   const { data: customFields = [] } = useQuery({
     queryKey: ['public-custom-fields-pool', resolvedId],
@@ -365,7 +381,17 @@ export default function PublicCompletePlayerPoolPage() {
                       ) : (
                         <Layers className="w-3 h-3" />
                       )}
-                      <span>{isRetained ? 'RETAINED' : isSold ? 'SOLD' : isUnsold ? 'UNSOLD' : 'AVAILABLE'}</span>
+                      <span>
+                        {isRetained
+                          ? 'RETAINED'
+                          : p.auctionStatus === 'MARQUEE_ALLOCATED'
+                            ? 'ALLOTTED'
+                            : isSold
+                              ? 'SOLD'
+                              : isUnsold
+                                ? 'UNSOLD'
+                                : 'AVAILABLE'}
+                      </span>
                     </span>
                   </div>
 
@@ -373,7 +399,13 @@ export default function PublicCompletePlayerPoolPage() {
                     <div className="min-w-0 flex items-center gap-2 flex-wrap">
                       <div>
                         <span className="text-[#6E3B1F]">
-                          {isRetained ? 'Retained: ' : isSold ? 'Sold: ' : 'Base: '}
+                          {isRetained
+                            ? 'Retained: '
+                            : p.auctionStatus === 'MARQUEE_ALLOCATED'
+                              ? 'Allotted: '
+                              : isSold
+                                ? 'Sold: '
+                                : 'Base: '}
                         </span>
                         <strong className="text-[#8D1619] tabular-nums">
                           ₹{Number(isRetained || isSold ? p.soldPrice ?? p.basePrice : p.basePrice).toLocaleString('en-IN')}

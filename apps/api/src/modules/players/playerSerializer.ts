@@ -217,6 +217,87 @@ export function serializePlayerMonetaryFields<T extends Record<string, any>>(pla
   return out as T;
 }
 
+export function isMarqueeCategoryLabel(category?: string | null): boolean {
+  return String(category || '').trim().toUpperCase().includes('MARQUEE');
+}
+
+export interface CategoryAndMarqueeTransitionInput {
+  existingCategory: string;
+  existingIsMarquee: boolean;
+  existingMarqueeCardNo?: number | null;
+  existingMarqueePrice?: bigint | number | null;
+  nextCategory?: string;
+  nextIsMarquee?: boolean;
+  nextMarqueeCardNo?: number | null;
+  tournamentCategoryLabel?: string | null;
+}
+
+export interface CategoryAndMarqueeTransitionResult {
+  playerCategory: string;
+  isMarquee: boolean;
+  marqueeCardNo: number | null;
+  clearMarqueePrice: boolean;
+  marqueeChanged: boolean;
+}
+
+/**
+ * Resolves authoritative (playerCategory, isMarquee) state transitions so moving a player
+ * from MARQUEE -> MEN permanently clears marquee flags & card assignments in the DB.
+ */
+export function resolveCategoryAndMarqueeUpdate(
+  input: CategoryAndMarqueeTransitionInput
+): CategoryAndMarqueeTransitionResult {
+  const wasMarqueeCat = isMarqueeCategoryLabel(input.existingCategory);
+  const hasExplicitCat = input.nextCategory !== undefined;
+  const trimmedNextCat = hasExplicitCat ? String(input.nextCategory || '').trim() : input.existingCategory;
+  const nextIsMarqueeCat = isMarqueeCategoryLabel(trimmedNextCat);
+
+  const fallbackRegularCategory =
+    input.tournamentCategoryLabel && !isMarqueeCategoryLabel(input.tournamentCategoryLabel)
+      ? input.tournamentCategoryLabel.trim().toUpperCase()
+      : 'MEN';
+
+  let resolvedCategory = trimmedNextCat || input.existingCategory;
+  let resolvedIsMarquee = input.existingIsMarquee;
+
+  if (hasExplicitCat) {
+    if (nextIsMarqueeCat) {
+      if (input.nextIsMarquee === false) {
+        resolvedCategory = fallbackRegularCategory;
+        resolvedIsMarquee = false;
+      } else {
+        resolvedIsMarquee = true;
+      }
+    } else {
+      // Moving into a non-marquee category (e.g. MARQUEE -> MEN)
+      if (wasMarqueeCat || input.nextIsMarquee === false) {
+        resolvedIsMarquee = false;
+      } else if (input.nextIsMarquee !== undefined) {
+        resolvedIsMarquee = Boolean(input.nextIsMarquee);
+      }
+    }
+  } else if (input.nextIsMarquee !== undefined) {
+    resolvedIsMarquee = Boolean(input.nextIsMarquee);
+    if (!resolvedIsMarquee && wasMarqueeCat) {
+      resolvedCategory = fallbackRegularCategory;
+    }
+  }
+
+  const resolvedCardNo = resolvedIsMarquee
+    ? input.nextMarqueeCardNo !== undefined
+      ? input.nextMarqueeCardNo
+      : input.existingMarqueeCardNo ?? null
+    : null;
+
+  return {
+    playerCategory: resolvedCategory,
+    isMarquee: resolvedIsMarquee,
+    marqueeCardNo: resolvedCardNo,
+    clearMarqueePrice: !resolvedIsMarquee && (input.existingIsMarquee || wasMarqueeCat),
+    marqueeChanged: resolvedIsMarquee !== input.existingIsMarquee || wasMarqueeCat !== isMarqueeCategoryLabel(resolvedCategory)
+  };
+}
+
 export type AdminPlayerPoolStatus = 'AVAILABLE' | 'SOLD' | 'UNSOLD' | 'MARQUEE' | 'RETAINED' | 'INACTIVE';
 
 export function resolveAdminPlayerPoolStatus(player: any): AdminPlayerPoolStatus {
@@ -225,6 +306,7 @@ export function resolveAdminPlayerPoolStatus(player: any): AdminPlayerPoolStatus
   const hasActivePurchase = Array.isArray(player?.purchases) && player.purchases.length > 0;
   const isMarquee = Boolean(
     player?.isMarquee ||
+      isMarqueeCategoryLabel(player?.playerCategory) ||
       player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
       (Array.isArray(player?.purchases) &&
         player.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT'))

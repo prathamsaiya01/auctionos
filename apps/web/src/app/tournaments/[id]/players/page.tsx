@@ -80,6 +80,7 @@ export default function PlayersPage() {
   const [mobileNumber, setMobileNumber] = useState('');
   const [battingStyle, setBattingStyle] = useState('RIGHT_HAND');
   const [bowlingStyle, setBowlingStyle] = useState('RIGHT_ARM_MEDIUM');
+  const [isMarqueeFlag, setIsMarqueeFlag] = useState(false);
 
   const { data: tournamentInfo } = useQuery({
     queryKey: ['tournament', tournamentId],
@@ -110,9 +111,9 @@ export default function PlayersPage() {
     const rawCfg = tournamentInfo?.settings?.categoriesConfigJson;
     const configured: string[] = Array.isArray(rawCfg)
       ? rawCfg.map((c: any) => (typeof c === 'string' ? c : c?.name || '')).filter(Boolean)
-      : ['Marquee', 'A-Grade', 'B-Grade', 'Regular'];
+      : ['MEN', 'WOMEN', 'LEGENDS', 'Marquee', 'Regular'];
     const dynamic = rawPlayers.map((p) => p.playerCategory).filter(Boolean);
-    const merged = Array.from(new Set([...configured, ...dynamic]));
+    const merged = Array.from(new Set([...configured, ...dynamic, 'MEN']));
     return merged.map((name) => ({ value: name, label: name }));
   }, [tournamentInfo, rawPlayers]);
 
@@ -189,13 +190,16 @@ export default function PlayersPage() {
     setFullName(p.fullName || '');
     setDisplayName(p.displayName || '');
     setRole(p.role || 'ALL_ROUNDER');
-    setCategory(p.playerCategory || categoryOptions[0]?.value || 'Regular');
+    setCategory(p.playerCategory || categoryOptions[0]?.value || 'MEN');
     setBasePrice(Number(p.basePrice) || 1000);
     setAge(Number(p.age) || 24);
     setCity(p.city || '');
     setMobileNumber(p.mobileNumber || '');
     setBattingStyle(p.battingStyle || 'RIGHT_HAND');
     setBowlingStyle(p.bowlingStyle || 'RIGHT_ARM_MEDIUM');
+    setIsMarqueeFlag(
+      Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase().includes('marquee'))
+    );
     setFormError('');
     setShowAddModal(true);
   };
@@ -228,6 +232,7 @@ export default function PlayersPage() {
           battingStyle,
           bowlingStyle,
           playerCategory: category,
+          isMarquee: isMarqueeFlag,
           basePrice: basePriceCheck.value,
           age: Number(age),
           city: city.trim() || undefined,
@@ -250,6 +255,7 @@ export default function PlayersPage() {
           battingStyle,
           bowlingStyle,
           playerCategory: category,
+          isMarquee: isMarqueeFlag,
           basePrice: basePriceCheck.value,
           age: Number(age),
           city: city.trim() || undefined,
@@ -1048,10 +1054,37 @@ export default function PlayersPage() {
               <Select
                 label="Player Category"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  const nextCat = e.target.value;
+                  const wasMarqueeCat = String(category || '').toUpperCase().includes('MARQUEE');
+                  const nextIsMarqueeCat = String(nextCat || '').toUpperCase().includes('MARQUEE');
+                  setCategory(nextCat);
+                  if (nextIsMarqueeCat) {
+                    setIsMarqueeFlag(true);
+                  } else if (wasMarqueeCat) {
+                    setIsMarqueeFlag(false);
+                  }
+                }}
                 options={categoryOptions}
               />
             </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isMarqueeFlag}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIsMarqueeFlag(checked);
+                  if (!checked && String(category || '').toUpperCase().includes('MARQUEE')) {
+                    const fallbackCat = String(tournamentInfo?.categoryLabel || 'MEN').trim().toUpperCase();
+                    setCategory(fallbackCat.includes('MARQUEE') ? 'MEN' : fallbackCat);
+                  }
+                }}
+                className="accent-amber-600 w-4 h-4 rounded"
+              />
+              <span>Marquee Player (include in Marquee pool; uncheck to keep strictly in regular category)</span>
+            </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select

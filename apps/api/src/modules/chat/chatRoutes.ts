@@ -68,6 +68,7 @@ router.post('/tournament/:tournamentId/messages', optionalAuthenticate, ChatCont
 
 // Host Moderation Endpoints (requires authenticated Host/Creator/Co-Host/Auctioneer)
 router.patch('/tournament/:tournamentId/settings', authenticate, ChatController.updateSettings);
+router.delete('/tournament/:tournamentId/messages', authenticate, ChatController.clearChat);
 router.delete('/tournament/:tournamentId/messages/:messageId', authenticate, ChatController.deleteMessage);
 router.get('/tournament/:tournamentId/mutes', authenticate, ChatController.listMutes);
 router.post('/tournament/:tournamentId/mutes', authenticate, ChatController.muteParticipant);

@@ -226,7 +226,24 @@ export default function PlayerDetailsEditorPage() {
   }, [player, form]);
 
   const updateField = <K extends keyof EditorFormState>(key: K, val: EditorFormState[K]) => {
-    setForm((prev) => (prev ? { ...prev, [key]: val } : prev));
+    setForm((prev) => {
+      if (!prev) return prev;
+      const next: EditorFormState = { ...prev, [key]: val };
+      if (key === 'playerCategory') {
+        const isMarqueeCat = String(val || '').trim().toUpperCase().includes('MARQUEE');
+        if (isMarqueeCat) {
+          next.isMarquee = true;
+        } else if (String(prev.playerCategory || '').trim().toUpperCase().includes('MARQUEE')) {
+          next.isMarquee = false;
+        }
+      } else if (key === 'isMarquee' && val === false) {
+        if (String(prev.playerCategory || '').trim().toUpperCase().includes('MARQUEE')) {
+          const fallbackCat = String(player?.tournament?.categoryLabel || 'MEN').trim().toUpperCase();
+          next.playerCategory = fallbackCat.includes('MARQUEE') ? 'MEN' : fallbackCat;
+        }
+      }
+      return next;
+    });
     setDirty(true);
     setFeedback(null);
   };
@@ -360,6 +377,8 @@ export default function PlayerDetailsEditorPage() {
       setDirty(false);
       queryClient.invalidateQueries({ queryKey: ['players-admin-summary'] });
       queryClient.invalidateQueries({ queryKey: ['players-admin-manage'] });
+      queryClient.invalidateQueries({ queryKey: ['tournament-players'] });
+      queryClient.invalidateQueries({ queryKey: ['players'] });
       await refetch();
 
       if (opts.redirectAfter) {

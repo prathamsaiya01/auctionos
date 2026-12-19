@@ -1,11 +1,18 @@
 import { Response, NextFunction } from 'express';
 import { prisma } from '@auctionos/database';
+import { UserRole } from '@auctionos/shared';
 import { AuthenticatedRequest } from '../../middleware/auth';
 import {
   requireHostTournamentAccess,
   resolvePublicOrMemberTournament
 } from '../../middleware/tournamentAccess';
 import { ChatService } from './chatService';
+
+const CHAT_CLEAR_ADMIN_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.ORG_ADMIN,
+  UserRole.TOURNAMENT_ADMIN
+]);
 
 function extractGuestToken(req: AuthenticatedRequest): string | undefined {
   const header = req.headers['x-guest-token'];
@@ -163,6 +170,43 @@ export class ChatController {
       res.json({ success: true, data: deleted });
     } catch (err: any) {
       res.status(400).json({ success: false, message: err.message || 'Failed to delete message.' });
+    }
+  }
+
+  /**
+   * DELETE /api/v1/chat/tournament/:tournamentId/messages
+   * Admin-only: Clear all chat messages for a tournament and broadcast to all rooms
+   */
+  static async clearChat(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ success: false, message: 'Authentication required.' });
+        return;
+      }
+      if (!CHAT_CLEAR_ADMIN_ROLES.has(req.user.role)) {
+        res.status(403).json({
+          success: false,
+          message: 'Forbidden: Only authorized Admin users can clear chat history.'
+        });
+        return;
+      }
+
+      const { tournamentId } = req.params;
+      const access = await requireHostTournamentAccess(req, res, tournamentId, 'canConfigure');
+      if (!access) return;
+
+      const cleared = await ChatService.clearChat({
+        tournamentId,
+        actorId: req.user.id
+      });
+
+      res.json({
+        success: true,
+        message: 'Chat history cleared for all connected participants.',
+        data: cleared
+      });
+    } catch (err: any) {
+      next(err);
     }
   }
 

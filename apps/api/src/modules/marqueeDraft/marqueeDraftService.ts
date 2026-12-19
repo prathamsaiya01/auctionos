@@ -279,7 +279,7 @@ export class MarqueeDraftService {
             city: null,
             basePrice: 2000,
             marqueePrice: d.marqueePrice,
-            allocationStatus: 'AVAILABLE'
+            allocationStatus: d.allocationStatus || 'AVAILABLE'
           },
           allocationFee: d.marqueePrice,
           reason: 'Confirmed direct marquee allocation',
@@ -951,8 +951,14 @@ export class MarqueeDraftService {
         : Promise.resolve([])
     ]);
 
+    const entryByPlayerId = new Map((params.entries || []).map((e) => [e.playerId, e]));
     const conflicts: MarqueeFinalizationConflictDto[] = [];
     for (const p of existingPurchases) {
+      const matchedEntry = entryByPlayerId.get(p.playerId);
+      // Pre-allotted direct marquee players (e.g. Ankur Gala -> GCC Legends) finalize idempotently without double deduction.
+      if (matchedEntry && matchedEntry.isDirectAllocation && matchedEntry.teamId === p.teamId) {
+        continue;
+      }
       const pName = p.player?.fullName || 'Unknown Player';
       const pNum = p.player?.playerNumber ?? null;
       const tName = p.team?.name || 'another franchise';
@@ -976,6 +982,10 @@ export class MarqueeDraftService {
 
     for (const a of existingMarqueeAllocs) {
       if (conflicts.some((c) => c.playerId === a.playerId)) continue;
+      const matchedEntry = entryByPlayerId.get(a.playerId);
+      if (matchedEntry && matchedEntry.isDirectAllocation && matchedEntry.teamId === a.teamId) {
+        continue;
+      }
       const pName = a.player?.fullName || 'Unknown Player';
       const pNum = a.player?.playerNumber ?? null;
       const tName = a.team?.name || 'another franchise';
@@ -994,7 +1004,6 @@ export class MarqueeDraftService {
       });
     }
 
-    const entryByPlayerId = new Map((params.entries || []).map((e) => [e.playerId, e]));
     for (const r of existingRetentions as any[]) {
       if (conflicts.some((c) => c.playerId === r.playerId)) continue;
       const matchedEntry = entryByPlayerId.get(r.playerId);
@@ -2969,7 +2978,7 @@ export class MarqueeDraftService {
             include: {
               player: {
                 include: {
-                  purchases: { where: { isReversed: false }, select: { id: true } },
+                  purchases: { where: { isReversed: false }, select: { id: true, teamId: true } },
                   lots: { select: { id: true, status: true } }
                 }
               }
@@ -2981,7 +2990,7 @@ export class MarqueeDraftService {
               team: true,
               player: {
                 include: {
-                  purchases: { where: { isReversed: false }, select: { id: true } },
+                  purchases: { where: { isReversed: false }, select: { id: true, teamId: true } },
                   lots: { select: { id: true, status: true } }
                 }
               }
@@ -3040,7 +3049,14 @@ export class MarqueeDraftService {
         if (teamIds.includes(linkedTeamId)) {
           throw httpError(400, 'Direct allocation franchise cannot participate in hidden card selection.');
         }
-        if (!direct.player.isActive || direct.player.allocationStatus === 'MARQUEE_ALLOCATED' || direct.player.purchases.length > 0) {
+        const alreadyAllottedSameTeam =
+          direct.player.purchases.length > 0 &&
+          direct.player.purchases.every((p: any) => !p.teamId || p.teamId === linkedTeamId);
+        if (
+          !direct.player.isActive ||
+          ((direct.player.allocationStatus === 'MARQUEE_ALLOCATED' || direct.player.purchases.length > 0) &&
+            !alreadyAllottedSameTeam)
+        ) {
           throw httpError(400, `Direct-allocated player ${direct.player.fullName} is no longer eligible.`);
         }
       }
@@ -4614,6 +4630,12 @@ export class MarqueeDraftService {
         const existingRetention = retainedByPlayerId.get(entry.player.id);
         const isAlreadyRetainedSameTeam =
           entry.isDirectAllocation && existingRetention?.teamId === team.id;
+        const existingDirectPurchase = entry.isDirectAllocation
+          ? await tx.purchase.findFirst({
+              where: { playerId: entry.player.id, teamId: team.id, isReversed: false },
+              select: { id: true, purchasePrice: true }
+            })
+          : null;
 
         const { amountSpent, playersPurchased } = aggregateAuthoritativePurchases(
           team.purchases,
@@ -4674,6 +4696,64 @@ export class MarqueeDraftService {
             teamName: team.name,
             allocationFee: feeNum,
             purchaseId: null
+          });
+          continue;
+        }
+
+        if (existingDirectPurchase) {
+          const existingAllocRow = await tx.marqueeAllocation.findFirst({
+            where: {
+              draftId: draft.id,
+              playerId: entry.player.id,
+              teamId: team.id,
+              status: 'MARQUEE_ALLOCATED'
+            }
+          });
+          if (!existingAllocRow) {
+            await tx.marqueeAllocation.create({
+              data: {
+                draftId: draft.id,
+                cardId: null,
+                teamId: team.id,
+                playerId: entry.player.id,
+                selectionPosition: null,
+                allocationFee: existingDirectPurchase.purchasePrice ?? entry.feeBigInt,
+                isDirectAllocation: true,
+                allocationMethod: 'DIRECT',
+                allocatedByUserId: entry.allocatedByUserId,
+                allocationReason:
+                  entry.allocationReason || `Confirmed ${team.name} direct marquee allocation`,
+                status: 'MARQUEE_ALLOCATED',
+                purchaseId: existingDirectPurchase.id,
+                allocatedAt: now
+              }
+            });
+          }
+
+          await tx.player.update({
+            where: { id: entry.player.id },
+            data: {
+              isMarquee: true,
+              marqueePrice: existingDirectPurchase.purchasePrice ?? entry.feeBigInt,
+              allocationStatus: 'MARQUEE_ALLOCATED'
+            }
+          });
+
+          await tx.auctionLot.updateMany({
+            where: {
+              playerId: entry.player.id,
+              status: { in: [LotStatus.QUEUED, LotStatus.UNSOLD] }
+            },
+            data: { status: LotStatus.WITHDRAWN }
+          });
+
+          allocationsCreated.push({
+            teamId: team.id,
+            playerId: entry.player.id,
+            playerName: entry.player.fullName,
+            teamName: team.name,
+            allocationFee: Number(existingDirectPurchase.purchasePrice ?? entry.feeBigInt),
+            purchaseId: existingDirectPurchase.id
           });
           continue;
         }

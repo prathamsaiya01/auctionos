@@ -158,19 +158,17 @@ export default function PublicAuctionDisplayPage() {
       <header className="flex flex-col md:flex-row items-center justify-between gap-4 pb-4 border-b border-[#B77B28]/40 relative z-10">
         {!snapshot?.tournamentId || snapshot.tournamentName?.toLowerCase().includes('gokul') ? (
           <>
-            <div className="flex items-center gap-3.5">
-              <img
-                src="/images/gokul/kvo_mandal_logo.png"
-                alt="Shree Goregaon KVO Jain Pragati Mandal"
-                className="w-12 h-12 object-contain drop-shadow-[0_0_12px_rgba(240,197,108,0.45)]"
-              />
-              <div>
-                <h2 className="text-xs sm:text-sm font-black tracking-wider uppercase text-[#FFF7E6] leading-tight">
+            <div className="flex items-center">
+              <div className="space-y-0.5">
+                <h2 className="text-xs sm:text-sm font-serif-royal font-bold tracking-wider uppercase text-[#FFF7E6] leading-tight">
                   SHREE GOREGAON KVO JAIN PRAGATI MANDAL
                 </h2>
-                <p className="text-[10px] text-[#F0C56C] italic font-semibold tracking-wide">
-                  GKUG – Goregaon Kutchi United Group • PRESENTS
+                <p className="text-xs sm:text-sm font-serif-royal font-bold tracking-wider text-[#FFF7E6] leading-tight">
+                  GKUG – Goregaon Kutchi United Group
                 </p>
+                <span className="inline-block text-[9px] text-[#F0C56C] font-black uppercase tracking-[0.22em] pt-0.5">
+                  PRESENTS
+                </span>
               </div>
             </div>
 

@@ -708,6 +708,54 @@ export class ChatService {
   }
 
   /**
+   * Admin moderation: Permanently clear all chat messages for a tournament without
+   * touching users, franchises, players, auction history, notifications, or mutes.
+   */
+  static async clearChat(params: {
+    tournamentId: string;
+    actorId: string;
+  }): Promise<{ tournamentId: string; deletedCount: number; clearedAt: string }> {
+    const clearedAt = new Date().toISOString();
+
+    const deletedCount = await prisma.$transaction(async (tx) => {
+      const result = await tx.tournamentChatMessage.deleteMany({
+        where: { tournamentId: params.tournamentId }
+      });
+
+      if (typeof (tx as any).tournamentAuditLog?.create === 'function') {
+        await tx.tournamentAuditLog
+          .create({
+            data: {
+              tournamentId: params.tournamentId,
+              actorId: params.actorId,
+              action: 'CHAT_CLEARED',
+              details: {
+                deletedCount: result.count,
+                clearedAt
+              }
+            }
+          })
+          .catch(() => {});
+      }
+
+      return result.count;
+    });
+
+    ChatService.emitRoomEvent(params.tournamentId, SOCKET_EVENTS.CHAT_CLEARED, {
+      tournamentId: params.tournamentId,
+      deletedCount,
+      clearedById: params.actorId,
+      clearedAt
+    });
+
+    return {
+      tournamentId: params.tournamentId,
+      deletedCount,
+      clearedAt
+    };
+  }
+
+  /**
    * Host moderation: Mute or unmute a chat participant
    */
   static async muteParticipant(params: {

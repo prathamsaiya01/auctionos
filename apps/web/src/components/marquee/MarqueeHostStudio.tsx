@@ -1120,10 +1120,15 @@ export function MarqueeHostStudio({ tournamentId }: MarqueeHostStudioProps) {
                       <p className="font-black text-[#452016] truncate">
                         {d.player?.fullName || 'Marquee Player'}
                       </p>
-                      <p className="text-[11px] font-bold text-[#075C4C]">
-                        → {d.team?.name || d.targetTeamName || 'Pending Franchise'}
+                      <p className="text-[11px] font-bold text-[#075C4C] flex items-center gap-1.5 flex-wrap">
+                        <span>→ {d.team?.name || d.targetTeamName || 'Pending Franchise'}</span>
+                        {d.isLinkedTeam && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase">
+                            Allotted
+                          </span>
+                        )}
                         {!d.isLinkedTeam && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-black uppercase">
                             Pending Franchise Creation
                           </span>
                         )}

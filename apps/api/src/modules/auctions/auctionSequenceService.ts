@@ -50,6 +50,7 @@ export class AuctionSequenceService {
                 playerNumber: true,
                 fullName: true,
                 playerCategory: true,
+                isMarquee: true,
                 role: true,
                 basePrice: true,
                 photoUrl: true,
@@ -79,6 +80,9 @@ export class AuctionSequenceService {
       (l) =>
         l.status !== LotStatus.WITHDRAWN &&
         l.player?.isActive !== false &&
+        !(l.player as any)?.isMarquee &&
+        !String(l.player?.playerCategory || '').toLowerCase().includes('marquee') &&
+        l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
         l.player?.allocationStatus !== 'RETAINED' &&
         !(l.player as any)?.retainedPlayer
     );
@@ -150,6 +154,7 @@ export class AuctionSequenceService {
                 id: true,
                 fullName: true,
                 playerCategory: true,
+                isMarquee: true,
                 isActive: true,
                 allocationStatus: true,
                 retainedPlayer: { select: { id: true } }
@@ -182,6 +187,9 @@ export class AuctionSequenceService {
       (l) =>
         l.status === LotStatus.QUEUED &&
         l.player?.isActive !== false &&
+        !(l.player as any)?.isMarquee &&
+        !String(l.player?.playerCategory || '').toLowerCase().includes('marquee') &&
+        l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
         l.player?.allocationStatus !== 'RETAINED' &&
         !(l.player as any)?.retainedPlayer
     );

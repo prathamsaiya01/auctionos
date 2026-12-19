@@ -18,7 +18,9 @@ import { resolveMinBasePrice } from '@auctionos/auction-engine';
 import {
   computePlayerProfileCompletion,
   formatPlayerStatistics,
+  isMarqueeCategoryLabel,
   resolveAdminPlayerPoolStatus,
+  resolveCategoryAndMarqueeUpdate,
   serializePlayerMonetaryFields,
   toNullableInt,
   toNullableNumber,
@@ -172,7 +174,7 @@ export class PlayerController {
       let incompleteProfiles = 0;
       let missingStatistics = 0;
       let notesPending = 0;
-      const byCategory: Record<string, number> = { LEGENDS: 0, MEN: 0, WOMEN: 0 };
+      const byCategory: Record<string, number> = { LEGENDS: 0, MEN: 0, WOMEN: 0, MARQUEE: 0 };
 
       for (const p of players) {
         const comp = computePlayerProfileCompletion({
@@ -186,9 +188,10 @@ export class PlayerController {
         if (comp.notesPending) notesPending += 1;
 
         const catUpper = `${p.playerCategory || ''}`.toUpperCase();
+        if (p.isMarquee || catUpper.includes('MARQUEE')) byCategory.MARQUEE += 1;
         if (catUpper.includes('LEGEND')) byCategory.LEGENDS += 1;
         else if (catUpper.includes('WOMEN') || catUpper.includes('WOMAN')) byCategory.WOMEN += 1;
-        else byCategory.MEN += 1;
+        else if (!catUpper.includes('MARQUEE')) byCategory.MEN += 1;
       }
 
       res.json({
@@ -322,14 +325,23 @@ export class PlayerController {
       });
 
       const filtered = enriched.filter((p) => {
-        if (categoryFilter !== 'ALL' && p.canonicalCategory !== categoryFilter) {
-          return false;
+        if (categoryFilter !== 'ALL') {
+          if (categoryFilter === 'MARQUEE') {
+            if (!p.isMarquee && !isMarqueeCategoryLabel(p.playerCategory)) return false;
+          } else if (p.canonicalCategory !== categoryFilter) {
+            return false;
+          }
         }
         if (poolStatusFilter !== 'ALL') {
           if (poolStatusFilter === 'AVAILABLE' && p.poolStatus !== 'AVAILABLE') return false;
           if (poolStatusFilter === 'SOLD' && !(p.purchases.length > 0 || p.poolStatus === 'SOLD')) return false;
           if (poolStatusFilter === 'UNSOLD' && p.poolStatus !== 'UNSOLD') return false;
-          if (poolStatusFilter === 'MARQUEE' && !(p.isMarquee || p.poolStatus === 'MARQUEE')) return false;
+          if (
+            poolStatusFilter === 'MARQUEE' &&
+            !(p.isMarquee || isMarqueeCategoryLabel(p.playerCategory) || p.poolStatus === 'MARQUEE')
+          ) {
+            return false;
+          }
           if (poolStatusFilter === 'RETAINED' && p.poolStatus !== 'RETAINED') return false;
           if (poolStatusFilter === 'INACTIVE' && p.poolStatus !== 'INACTIVE') return false;
         }
@@ -407,7 +419,17 @@ export class PlayerController {
       else if (req.query.isActive === 'false') where.isActive = false;
 
       if (role) where.role = String(role);
-      if (category) where.playerCategory = { equals: String(category), mode: 'insensitive' };
+      if (category) {
+        const catStr = String(category).trim();
+        if (catStr.toUpperCase() === 'MARQUEE') {
+          where.AND = [
+            ...(where.AND || []),
+            { OR: [{ playerCategory: { equals: 'MARQUEE', mode: 'insensitive' } }, { isMarquee: true }] }
+          ];
+        } else {
+          where.playerCategory = { equals: catStr, mode: 'insensitive' };
+        }
+      }
       if (isVerified !== undefined) where.isVerified = isVerified === 'true';
       if (search) {
         const s = String(search).trim();
@@ -510,7 +532,17 @@ export class PlayerController {
       const where: any = { tournamentId: access.tournament.id, isActive: true };
 
       if (role) where.role = String(role);
-      if (category) where.playerCategory = String(category);
+      if (category) {
+        const catStr = String(category).trim();
+        if (catStr.toUpperCase() === 'MARQUEE') {
+          where.AND = [
+            ...(where.AND || []),
+            { OR: [{ playerCategory: { equals: 'MARQUEE', mode: 'insensitive' } }, { isMarquee: true }] }
+          ];
+        } else {
+          where.playerCategory = { equals: catStr, mode: 'insensitive' };
+        }
+      }
       if (isVerified !== undefined) where.isVerified = isVerified === 'true';
       if (search) {
         const s = String(search).trim();
@@ -543,6 +575,8 @@ export class PlayerController {
           previousTeam: true,
           customFieldsJson: true,
           playerCategory: true,
+          isMarquee: true,
+          marqueePrice: true,
           basePrice: true,
           isVerified: true,
           allocationStatus: true,
@@ -606,6 +640,8 @@ export class PlayerController {
           ...p,
           stats: formatPlayerStatistics(p.stats, false),
           basePrice: Number(p.basePrice),
+          marqueePrice:
+            p.marqueePrice !== null && p.marqueePrice !== undefined ? Number(p.marqueePrice) : null,
           auctionStatus,
           isRetained: Boolean(retained || p.allocationStatus === 'RETAINED'),
           retentionPrice: retained ? Number(retained.retentionPrice) : null,
@@ -740,6 +776,8 @@ export class PlayerController {
 
       const statsCreateData = buildStatsPayload(data.stats, 'create');
 
+      const createIsMarquee = Boolean(data.isMarquee) || isMarqueeCategoryLabel(data.playerCategory);
+
       const player = await prisma.$transaction(async (tx) => {
         const assignedNumber = await resolveUniquePlayerNumber(tx, data.tournamentId, data.playerNumber);
 
@@ -769,8 +807,8 @@ export class PlayerController {
             updatedById: req.user?.id || null,
             customFieldsJson: data.customFieldsJson ?? undefined,
             basePrice: BigInt(validatedCreateBasePrice),
-            isMarquee: Boolean(data.isMarquee),
-            marqueeCardNo: data.isMarquee ? (data.marqueeCardNo ?? null) : null,
+            isMarquee: createIsMarquee,
+            marqueeCardNo: createIsMarquee ? (data.marqueeCardNo ?? null) : null,
             isVerified: true,
             isActive: true,
             stats: {
@@ -907,7 +945,9 @@ export class PlayerController {
       const existing = await prisma.player.findUnique({
         where: { id },
         include: {
+          tournament: { select: { id: true, categoryLabel: true } },
           stats: true,
+          retainedPlayer: { select: { id: true } },
           purchases: { where: { isReversed: false }, select: { id: true, purchasePrice: true } },
           lots: {
             include: { auction: { select: { id: true, status: true, startedAt: true } } },
@@ -939,7 +979,10 @@ export class PlayerController {
         validatedBasePrice = basePriceCheck.value;
       }
 
-      const isSold = existing.purchases.length > 0 || existing.lots.some((l) => l.status === LotStatus.SOLD);
+      const isSold =
+        existing.purchases.length > 0 ||
+        existing.allocationStatus === 'MARQUEE_ALLOCATED' ||
+        existing.lots.some((l) => l.status === LotStatus.SOLD);
       const isOnStageActive = existing.lots.some((l) => l.status === LotStatus.ACTIVE);
       const hasAuctionStarted = existing.lots.some(
         (l) =>
@@ -960,14 +1003,26 @@ export class PlayerController {
         }
       }
 
+      const transition = resolveCategoryAndMarqueeUpdate({
+        existingCategory: existing.playerCategory,
+        existingIsMarquee: Boolean(existing.isMarquee),
+        existingMarqueeCardNo: existing.marqueeCardNo,
+        existingMarqueePrice: existing.marqueePrice,
+        nextCategory: data.playerCategory,
+        nextIsMarquee: data.isMarquee,
+        nextMarqueeCardNo: data.marqueeCardNo,
+        tournamentCategoryLabel: existing.tournament?.categoryLabel ?? null
+      });
+
       if (isSold) {
         if (
           (data.basePrice !== undefined && BigInt(data.basePrice) !== existing.basePrice) ||
-          (data.playerCategory !== undefined && data.playerCategory !== existing.playerCategory)
+          transition.playerCategory !== existing.playerCategory ||
+          transition.isMarquee !== Boolean(existing.isMarquee)
         ) {
           res.status(400).json({
             success: false,
-            message: 'Cannot modify category or base price for an already SOLD player.'
+            message: 'Cannot modify category, marquee status, or base price for an already SOLD or MARQUEE_ALLOCATED player.'
           });
           return;
         }
@@ -997,7 +1052,10 @@ export class PlayerController {
           ...(data.role !== undefined ? { role: data.role as any } : {}),
           ...(data.battingStyle !== undefined ? { battingStyle: data.battingStyle as any } : {}),
           ...(data.bowlingStyle !== undefined ? { bowlingStyle: data.bowlingStyle as any } : {}),
-          ...(data.playerCategory !== undefined ? { playerCategory: data.playerCategory } : {}),
+          playerCategory: transition.playerCategory,
+          isMarquee: transition.isMarquee,
+          marqueeCardNo: transition.marqueeCardNo,
+          ...(transition.clearMarqueePrice ? { marqueePrice: null } : {}),
           ...(data.previousTeam !== undefined ? { previousTeam: data.previousTeam } : {}),
           ...(data.notes !== undefined ? { notes: data.notes } : {}),
           ...(data.auctionTags !== undefined ? { auctionTags: toNullableString(data.auctionTags) } : {}),
@@ -1007,9 +1065,7 @@ export class PlayerController {
           ...(data.profileStatus !== undefined ? { profileStatus: data.profileStatus } : {}),
           ...(data.customFieldsJson !== undefined ? { customFieldsJson: data.customFieldsJson ?? undefined } : {}),
           ...(validatedBasePrice !== undefined ? { basePrice: BigInt(validatedBasePrice) } : {}),
-          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
-          ...(data.isMarquee !== undefined ? { isMarquee: data.isMarquee } : {}),
-          ...(data.marqueeCardNo !== undefined ? { marqueeCardNo: data.marqueeCardNo } : {})
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {})
         };
 
         const saved = await tx.player.update({
@@ -1024,6 +1080,62 @@ export class PlayerController {
             where: { playerId: existing.id, status: LotStatus.QUEUED },
             data: { status: LotStatus.WITHDRAWN }
           });
+        }
+
+        // If player transitioned OUT of Marquee (e.g. MARQUEE -> MEN), remove from unfinalized
+        // marquee cards/directs and restore into the regular auction pool.
+        if (!saved.isMarquee && transition.marqueeChanged && !isSold && !isOnStageActive) {
+          if (typeof (tx as any).marqueeDraftCard?.updateMany === 'function') {
+            await tx.marqueeDraftCard.updateMany({
+              where: {
+                playerId: existing.id,
+                draft: { finalizedAt: null, status: { not: 'COMPLETED' } }
+              },
+              data: { playerId: null, marqueeFee: null }
+            });
+          }
+          if (typeof (tx as any).marqueeDirectAllocation?.deleteMany === 'function') {
+            await tx.marqueeDirectAllocation.deleteMany({
+              where: {
+                playerId: existing.id,
+                draft: { finalizedAt: null, status: { not: 'COMPLETED' } }
+              }
+            });
+          }
+
+          if (saved.isActive && !existing.retainedPlayer && saved.allocationStatus !== 'RETAINED') {
+            const withdrawnLot = existing.lots.find((l) => l.status === LotStatus.WITHDRAWN);
+            const hasQueuedLot = existing.lots.some((l) => l.status === LotStatus.QUEUED);
+            if (withdrawnLot) {
+              await tx.auctionLot.update({
+                where: { id: withdrawnLot.id },
+                data: { status: LotStatus.QUEUED, basePrice: saved.basePrice }
+              });
+            } else if (!hasQueuedLot) {
+              const primaryAuction = await tx.auction.findFirst({
+                where: { tournamentId: existing.tournamentId },
+                orderBy: { createdAt: 'asc' },
+                select: { id: true }
+              });
+              if (primaryAuction) {
+                const lastLot = await tx.auctionLot.findFirst({
+                  where: { auctionId: primaryAuction.id },
+                  orderBy: { sequenceOrder: 'desc' },
+                  select: { sequenceOrder: true }
+                });
+                await tx.auctionLot.create({
+                  data: {
+                    auctionId: primaryAuction.id,
+                    playerId: existing.id,
+                    sequenceOrder: (lastLot?.sequenceOrder || 0) + 1,
+                    basePrice: saved.basePrice,
+                    currentBid: BigInt(0),
+                    status: LotStatus.QUEUED
+                  }
+                });
+              }
+            }
+          }
         }
 
         // Keep queued lot basePrice synced before bidding starts
@@ -1064,6 +1176,8 @@ export class PlayerController {
               newName: saved.fullName,
               previousCategory: existing.playerCategory,
               newCategory: saved.playerCategory,
+              previousIsMarquee: Boolean(existing.isMarquee),
+              newIsMarquee: Boolean(saved.isMarquee),
               previousBasePrice: Number(existing.basePrice),
               newBasePrice: Number(saved.basePrice)
             }
@@ -1072,6 +1186,27 @@ export class PlayerController {
 
         return saved;
       });
+
+      // Broadcast updated auction & marquee snapshots so connected clients reflect category changes immediately
+      try {
+        const [{ AuctionService }, { MarqueeDraftService }] = await Promise.all([
+          import('../auctions/auctionService'),
+          import('../marqueeDraft/marqueeDraftService')
+        ]);
+        const auctions = await prisma.auction.findMany({
+          where: { tournamentId: existing.tournamentId },
+          select: { id: true }
+        });
+        await Promise.all(
+          auctions.map((a) => AuctionService.broadcastSnapshot(a.id).catch(() => {}))
+        );
+        if (transition.marqueeChanged) {
+          const catKey = String(existing.tournament?.categoryLabel || 'MEN').toUpperCase();
+          await MarqueeDraftService.broadcastPublicState(existing.tournamentId, catKey).catch(() => {});
+        }
+      } catch {
+        // Non-blocking outside live Socket.IO runtime
+      }
 
       const refreshed = await prisma.player.findUnique({
         where: { id: updated.id },

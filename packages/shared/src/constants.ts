@@ -42,6 +42,7 @@ export const SOCKET_EVENTS = {
   CHAT_MESSAGE: 'chat:message',
   CHAT_SYSTEM_EVENT: 'chat:system_event',
   CHAT_MESSAGE_DELETED: 'chat:message:deleted',
+  CHAT_CLEARED: 'chat:cleared',
   CHAT_STATE_UPDATED: 'chat:state:updated',
   CHAT_ERROR: 'chat:error',
 

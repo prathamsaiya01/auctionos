@@ -19,6 +19,7 @@ export interface ChatRoomControllerCallbacks {
   onJoined: (ackPayload: any) => void;
   onMessage: (msg: ChatMessageItem) => void;
   onMessageDeleted: (payload: { tournamentId: string; messageId: string }) => void;
+  onChatCleared?: (payload: { tournamentId: string; deletedCount?: number; clearedAt?: string }) => void;
   onRoomStateUpdated: (nextState: ChatRoomState) => void;
   onRoomControlsUpdated: (ctrl: {
     tournamentId: string;
@@ -228,6 +229,11 @@ export class ChatRoomConnectionController {
       this.callbacks.onMessageDeleted(payload);
     };
 
+    const onChatCleared = (payload: { tournamentId: string; deletedCount?: number; clearedAt?: string }) => {
+      if (this.destroyed || !payload || payload.tournamentId !== this.tournamentId) return;
+      this.callbacks.onChatCleared?.(payload);
+    };
+
     const onRoomStateUpdated = (nextState: ChatRoomState) => {
       if (this.destroyed || !nextState || nextState.tournamentId !== this.tournamentId) return;
       this.callbacks.onRoomStateUpdated(nextState);
@@ -256,6 +262,7 @@ export class ChatRoomConnectionController {
       ['reconnect_attempt', onReconnectAttempt],
       [SOCKET_EVENTS.CHAT_MESSAGE, onMessage],
       [SOCKET_EVENTS.CHAT_MESSAGE_DELETED, onMessageDeleted],
+      [SOCKET_EVENTS.CHAT_CLEARED, onChatCleared],
       [SOCKET_EVENTS.CHAT_STATE_UPDATED, onRoomStateUpdated],
       [SOCKET_EVENTS.ROOM_CONTROLS_UPDATED, onRoomControlsUpdated],
       [SOCKET_EVENTS.CHAT_ERROR, onChatError]

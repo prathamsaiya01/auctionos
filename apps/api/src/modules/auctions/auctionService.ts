@@ -451,9 +451,13 @@ export class AuctionService {
 
     const seenQueuedPlayerIds = new Set<string>();
     const allQueuedLots = auction.lots.filter((l) => {
+      const isMarqueeLot =
+        Boolean((l.player as any)?.isMarquee) ||
+        String(l.player?.playerCategory || '').toLowerCase().includes('marquee');
       if (
         l.status !== LotStatus.QUEUED ||
         l.player?.isActive === false ||
+        isMarqueeLot ||
         l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
         l.player?.allocationStatus === 'RETAINED' ||
         retainedPlayerIds.has(l.playerId) ||
@@ -480,9 +484,13 @@ export class AuctionService {
     const seenUnsoldPlayerIds = new Set<string>();
     const unsoldLots = auction.lots
       .filter((l) => {
+        const isMarqueeLot =
+          Boolean((l.player as any)?.isMarquee) ||
+          String(l.player?.playerCategory || '').toLowerCase().includes('marquee');
         if (
           l.status !== LotStatus.UNSOLD ||
           l.player?.isActive === false ||
+          isMarqueeLot ||
           l.player?.allocationStatus === 'MARQUEE_ALLOCATED' ||
           l.player?.allocationStatus === 'RETAINED' ||
           retainedPlayerIds.has(l.playerId) ||
@@ -658,6 +666,7 @@ export class AuctionService {
                 id: true,
                 fullName: true,
                 playerCategory: true,
+                isMarquee: true,
                 role: true,
                 isActive: true,
                 allocationStatus: true,
@@ -723,6 +732,7 @@ export class AuctionService {
                 id: true,
                 fullName: true,
                 playerCategory: true,
+                isMarquee: true,
                 role: true,
                 isActive: true,
                 allocationStatus: true,
@@ -753,6 +763,7 @@ export class AuctionService {
                 id: true,
                 fullName: true,
                 playerCategory: true,
+                isMarquee: true,
                 role: true,
                 isActive: true,
                 allocationStatus: true,
@@ -787,6 +798,8 @@ export class AuctionService {
         (l) =>
           l.status === LotStatus.QUEUED &&
           l.player?.isActive !== false &&
+          !(l.player as any)?.isMarquee &&
+          !String(l.player?.playerCategory || '').toLowerCase().includes('marquee') &&
           l.player?.allocationStatus !== 'MARQUEE_ALLOCATED' &&
           l.player?.allocationStatus !== 'RETAINED' &&
           !(l.player as any)?.retainedPlayer

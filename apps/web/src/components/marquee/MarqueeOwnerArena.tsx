@@ -647,11 +647,16 @@ export function MarqueeOwnerArena({
                     Confirmed Direct Marquee Allocation (Excluded from Hidden Cards)
                   </span>
                   {draft.directAllocations.map((d) => (
-                    <p key={d.id} className="text-xs font-black text-[#452016]">
-                      {d.player?.fullName || 'Marquee Player'} →{' '}
+                    <p key={d.id} className="text-xs font-black text-[#452016] flex items-center gap-1.5 flex-wrap">
+                      <span>{d.player?.fullName || 'Marquee Player'} →</span>
                       <span className="text-[#075C4C]">
                         {d.team?.name || d.targetTeamName || 'Pending Franchise'}
-                      </span>{' '}
+                      </span>
+                      {d.isLinkedTeam && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#075C4C] text-[#FFF7E6] text-[9px] font-black uppercase">
+                          Allotted
+                        </span>
+                      )}
                       <span className="font-mono text-[#8D1619]">
                         (₹{d.allocationFee.toLocaleString()})
                       </span>

@@ -17,6 +17,7 @@ import {
 import { ReactionSelector } from './ReactionSelector';
 import { ReactionLeaderboardBar } from './ReactionLeaderboardBar';
 import { useReactionStore } from '@/stores/reactionStore';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import {
   MessageSquare,
   Send,
@@ -100,6 +101,13 @@ export function SharedLiveChat({
   const [localGuestSession, setLocalGuestSession] = useState<GuestChatSession | null>(null);
   const [mutedList, setMutedList] = useState<any[]>([]);
   const [showMutesDrawer, setShowMutesDrawer] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearingChat, setClearingChat] = useState(false);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
+
+  const isAdminUser = Boolean(
+    user && ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'].includes(String(user.role || ''))
+  );
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -242,6 +250,12 @@ export function SharedLiveChat({
               ? { ...prev, pinnedAnnouncement: null }
               : prev
           );
+        },
+        onChatCleared: () => {
+          setMessages([]);
+          setHasMore(false);
+          setUnreadCount(0);
+          setRoomState((prev) => ({ ...prev, pinnedAnnouncement: null }));
         },
         onRoomStateUpdated: (nextState) => {
           setRoomState(nextState);
@@ -403,6 +417,27 @@ export function SharedLiveChat({
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
     } catch (err: any) {
       setChatError(err?.message || 'Failed to delete message.');
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (mode !== 'HOST' || !isAdminUser || clearingChat) return;
+    setClearingChat(true);
+    setChatError(null);
+    setChatNotice(null);
+    try {
+      await api.delete(`/chat/tournament/${tournamentId}/messages`);
+      setMessages([]);
+      setHasMore(false);
+      setUnreadCount(0);
+      setRoomState((prev) => ({ ...prev, pinnedAnnouncement: null }));
+      setShowClearConfirm(false);
+      setChatNotice('Chat history cleared for all connected users.');
+    } catch (err: any) {
+      setShowClearConfirm(false);
+      setChatError(err?.response?.data?.message || err?.message || 'Failed to clear chat history.');
+    } finally {
+      setClearingChat(false);
     }
   };
 
@@ -586,6 +621,27 @@ export function SharedLiveChat({
                 >
                   Muted ({mutedList.length})
                 </button>
+              )}
+
+              {isAdminUser && (
+                <>
+                  <span className="h-4 w-px bg-[#B77B28]/45 mx-0.5" aria-hidden="true" />
+                  <button
+                    type="button"
+                    data-testid="admin-clear-chat-button"
+                    disabled={clearingChat}
+                    onClick={() => {
+                      setChatError(null);
+                      setChatNotice(null);
+                      setShowClearConfirm(true);
+                    }}
+                    title="Permanently clear all chat messages for this tournament"
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border-2 border-[#B51E22]/80 bg-[#FFFDF7] text-[#8D1619] hover:bg-[#B51E22] hover:text-[#FFF7E6] disabled:opacity-50 cursor-pointer transition-all flex items-center gap-1 shadow-xs"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{clearingChat ? 'Clearing...' : 'Clear Chat'}</span>
+                  </button>
+                </>
               )}
             </>
           )}
@@ -825,6 +881,20 @@ export function SharedLiveChat({
             </button>
           )}
 
+          {/* Success Feedback Banner */}
+          {chatNotice && !chatError && !connectionError && (
+            <div className="px-3.5 py-2 bg-[#075C4C]/12 border-t border-[#075C4C]/35 text-[11px] font-bold text-[#073D35] flex items-center justify-between gap-2">
+              <span className="truncate">{chatNotice}</span>
+              <button
+                type="button"
+                onClick={() => setChatNotice(null)}
+                className="text-[#075C4C] hover:text-[#073D35] font-black cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Error & Connection Feedback Banner */}
           {(connectionError || chatError) && (
             <div className="px-3.5 py-2 bg-[#B51E22]/15 border-t border-[#B51E22]/40 text-[11px] font-bold text-[#8D1619] flex items-center justify-between gap-2">
@@ -967,6 +1037,22 @@ export function SharedLiveChat({
           </div>
         </div>
       )}
+
+      {/* Admin Clear Chat Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showClearConfirm}
+        onClose={() => {
+          if (!clearingChat) setShowClearConfirm(false);
+        }}
+        onConfirm={handleClearChat}
+        title="Clear Chat History?"
+        description="Are you sure you want to erase all messages from the chat? This action cannot be undone."
+        cancelLabel="Cancel"
+        confirmLabel="Clear All Messages"
+        variant="danger"
+        iconType="alert"
+        isLoading={clearingChat}
+      />
 
       {/* Mandatory Guest Display Name Modal */}
       <GuestJoinModal

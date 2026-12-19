@@ -94,7 +94,7 @@ test('BlindAllocationPanel renders Waiting for Allocation + Auto-Fill with zero 
   assert.match(html, /#09/);
   assert.match(html, /Unassigned/);
   assert.doesNotMatch(html, /<select/);
-  assert.doesNotMatch(html, /Malay|Sameer|Priyank|Dhairya Chheda/);
+  assert.doesNotMatch(html, /Fenil|Yug|Ronak|Sameer|Priyank|Dhairya Chheda/);
 });
 
 test('BlindAllocationPanel renders 9/9 allocated, Ready for Grand Reveal, masked cards #01..#09, and ZERO hidden player names pre-reveal', () => {
@@ -118,7 +118,7 @@ test('BlindAllocationPanel renders 9/9 allocated, Ready for Grand Reveal, masked
   assert.match(html, /Reset Allocation/);
   assert.match(html, /Player identities remain encrypted\/hidden from host-facing responses until authorized reveal\./);
   assert.doesNotMatch(html, /<select/);
-  assert.doesNotMatch(html, /Malay|Manan|Priyank|Sameer|Shashank|Vaibhav|Nihal|Karan|Himay|Dhairya/);
+  assert.doesNotMatch(html, /Shashank|Sameer|Vaibhav|Fenil|Yug|Ronak|Nihal|Priyank|Karan|Dhairya/);
 });
 
 test('BlindAllocationPanel reveals allocated players and teams only after Grand Reveal', () => {
@@ -200,7 +200,7 @@ test('MysteryMarqueeCard masks AUTO_FILL card before reveal without leaking play
 
   assert.match(html, /ASSIGNED/);
   assert.match(html, /Identity Sealed/);
-  assert.doesNotMatch(html, /Sameer|Priyank|Malay/);
+  assert.doesNotMatch(html, /Sameer|Priyank|Fenil|Yug|Ronak/);
 });
 
 test('BlindAllocationPanel shows Assign Franchise / Change Franchise and assigned franchise logo/name pre-reveal without leaking players', () => {
@@ -250,7 +250,7 @@ test('BlindAllocationPanel shows Assign Franchise / Change Franchise and assigne
   assert.match(html, /Change Franchise/);
   assert.match(html, /Assign Franchise/);
   assert.match(html, /1\/9 allocated/);
-  assert.doesNotMatch(html, /Malay|Manan|Priyank|Sameer|Shashank|Vaibhav|Nihal|Karan|Himay|Dhairya/);
+  assert.doesNotMatch(html, /Shashank|Sameer|Vaibhav|Fenil|Yug|Ronak|Nihal|Priyank|Karan|Dhairya/);
 });
 
 test('MysteryMarqueeCard mobile/desktop sealed card renders assigned franchise for MANUAL mode and stays full-width aspect locked', () => {

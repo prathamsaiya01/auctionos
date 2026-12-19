@@ -237,20 +237,10 @@ export default function LoginPage() {
             </div>
 
             {/* Official Tournament Organizer Footnote */}
-            <div className="hidden lg:flex items-center gap-4 text-xs text-royal-parchment pt-2">
-              <div className="w-10 h-10 rounded-xl bg-royal-softCream border border-royal-gold/70 p-1 flex items-center justify-center shrink-0 shadow-sm">
-                <img
-                  src="/images/gokul/kvo_mandal_logo.png"
-                  alt="KVO Mandal"
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                  }}
-                />
-              </div>
-              <div className="text-[11px] leading-tight">
+            <div className="hidden lg:flex items-center text-xs text-royal-parchment pt-2">
+              <div className="text-xs font-serif-royal leading-snug space-y-0.5">
                 <span className="font-bold text-royal-cream block">Shree Goregaon KVO Jain Pragati Mandal</span>
-                <span className="text-royal-parchment/85">GKUG — Goregaon Kutchi United Group</span>
+                <span className="font-bold text-royal-cream block">GKUG — Goregaon Kutchi United Group</span>
               </div>
             </div>
           </div>

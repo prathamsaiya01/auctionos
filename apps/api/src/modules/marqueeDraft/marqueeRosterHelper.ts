@@ -20,23 +20,9 @@ export const APPROVED_GOKUL_MARQUEE_ROSTER: readonly ApprovedMarqueePlayerSpec[]
   // MEN — 10 Marquee Players (9 random mystery cards + 1 confirmed direct allocation to GCC Legends)
   {
     category: 'MEN',
-    suppliedName: 'Malay Shah',
-    dbPlayerName: 'Malay Jayesh Shah',
-    expectedPlayerNumber: 33,
-    marqueePrice: 30000
-  },
-  {
-    category: 'MEN',
-    suppliedName: 'Manan Chheda',
-    dbPlayerName: 'Manan Ramesh Chheda',
-    expectedPlayerNumber: 56,
-    marqueePrice: 30000
-  },
-  {
-    category: 'MEN',
-    suppliedName: 'Priyank Lapasiya',
-    dbPlayerName: 'Priyank Dilip Lapisya',
-    expectedPlayerNumber: 31,
+    suppliedName: 'Shashank Chheda',
+    dbPlayerName: 'Shashank Harish Chheda',
+    expectedPlayerNumber: 5,
     marqueePrice: 30000
   },
   {
@@ -48,16 +34,39 @@ export const APPROVED_GOKUL_MARQUEE_ROSTER: readonly ApprovedMarqueePlayerSpec[]
   },
   {
     category: 'MEN',
-    suppliedName: 'Shashank Chheda',
-    dbPlayerName: 'Shashank Harish Chheda',
-    expectedPlayerNumber: 5,
+    suppliedName: 'Vaibhav Gala',
+    dbPlayerName: 'Vaibhav Dhiraj Gala',
+    expectedPlayerNumber: 26,
     marqueePrice: 30000
   },
   {
     category: 'MEN',
-    suppliedName: 'Vaibhav Gala',
-    dbPlayerName: 'Vaibhav Dhiraj Gala',
-    expectedPlayerNumber: 26,
+    suppliedName: 'Fenil Gala',
+    dbPlayerName: 'Fenil Bharat Gala',
+    expectedPlayerNumber: 69,
+    marqueePrice: 30000
+  },
+  {
+    category: 'MEN',
+    suppliedName: 'Ankur Gala',
+    dbPlayerName: 'Ankur Rajendra Gala',
+    expectedPlayerNumber: 12,
+    marqueePrice: 30000,
+    isDirectAllocation: true,
+    directTargetTeamName: 'GCC Legends'
+  },
+  {
+    category: 'MEN',
+    suppliedName: 'Yug Gada',
+    dbPlayerName: 'Yug Mithoon Gada',
+    expectedPlayerNumber: 52,
+    marqueePrice: 30000
+  },
+  {
+    category: 'MEN',
+    suppliedName: 'Ronak Shethia',
+    dbPlayerName: 'Ronak Paresh Shethia',
+    expectedPlayerNumber: 91,
     marqueePrice: 30000
   },
   {
@@ -69,26 +78,17 @@ export const APPROVED_GOKUL_MARQUEE_ROSTER: readonly ApprovedMarqueePlayerSpec[]
   },
   {
     category: 'MEN',
-    suppliedName: 'Karan Dedhia',
-    dbPlayerName: 'Karan Jayesh Dedhia',
-    expectedPlayerNumber: 13,
-    marqueePrice: 20000
-  },
-  {
-    category: 'MEN',
-    suppliedName: 'Himay Maru',
-    dbPlayerName: 'Himay Praful Maru',
-    expectedPlayerNumber: 89,
+    suppliedName: 'Priyank Lapasiya',
+    dbPlayerName: 'Priyank Dilip Lapisya',
+    expectedPlayerNumber: 31,
     marqueePrice: 30000
   },
   {
     category: 'MEN',
-    suppliedName: 'Ankur Gala',
-    dbPlayerName: 'Ankur Rajendra Gala',
-    expectedPlayerNumber: 12,
-    marqueePrice: 30000,
-    isDirectAllocation: true,
-    directTargetTeamName: 'GCC Legends'
+    suppliedName: 'Karan Dedhia',
+    dbPlayerName: 'Karan Jayesh Dedhia',
+    expectedPlayerNumber: 13,
+    marqueePrice: 20000
   },
 
   // WOMEN — 6 Marquee Players (4 random mystery cards + 2 confirmed direct allocations as retained players)
@@ -194,6 +194,7 @@ export interface EligibleRosterPlayerEntry {
   marqueePrice: number;
   isDirectAllocation: boolean;
   directTargetTeamName: string | null;
+  allocationStatus?: string | null;
 }
 
 export interface ResolvedEligibleMarqueeRoster {
@@ -313,9 +314,9 @@ export async function resolveApprovedMarqueePool(
         p.purchases.some((pur: any) => pur.acquisitionType === 'MARQUEE_DRAFT');
       const hasActiveLot = Array.isArray(p.lots) && p.lots.some((l: any) => l.status === LotStatus.ACTIVE);
       const isRetained = p.allocationStatus === 'RETAINED' || Boolean((p as any).retainedPlayer);
-      // Direct marquee allocations that were pre-retained to their designated franchise remain
-      // registered in directAllocations (to exclude that franchise from the random hidden draw)
-      // while NEVER entering the available hidden-card pool.
+      // Direct marquee allocations (such as Ankur Gala -> GCC Legends) remain registered
+      // in directAllocations (excluding that franchise from the random hidden draw and
+      // preserving allotted status display) while NEVER entering the available hidden-card pool.
       const isAlreadyAllocated =
         p.allocationStatus === 'MARQUEE_ALLOCATED' ||
         hasMarqueePurchase ||
@@ -323,7 +324,7 @@ export async function resolveApprovedMarqueePool(
         reservedElsewhereIds.has(p.id) ||
         (!spec.isDirectAllocation && isRetained);
 
-      if (params.excludeAllocated !== false && isAlreadyAllocated) {
+      if (params.excludeAllocated !== false && isAlreadyAllocated && !spec.isDirectAllocation) {
         continue;
       }
 
@@ -338,7 +339,8 @@ export async function resolveApprovedMarqueePool(
         fullName: p.fullName,
         marqueePrice: resolvedFee,
         isDirectAllocation: Boolean(spec.isDirectAllocation),
-        directTargetTeamName: spec.directTargetTeamName || null
+        directTargetTeamName: spec.directTargetTeamName || null,
+        allocationStatus: p.allocationStatus || null
       };
 
       if (entry.isDirectAllocation) {

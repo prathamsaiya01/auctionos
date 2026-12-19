@@ -206,6 +206,7 @@ export default function AuctioneerConsolePage() {
   const [crudBasePrice, setCrudBasePrice] = useState(1000);
   const [crudAge, setCrudAge] = useState(24);
   const [crudCity, setCrudCity] = useState('');
+  const [crudIsMarquee, setCrudIsMarquee] = useState(false);
   const [showSequenceDrawer, setShowSequenceDrawer] = useState(false);
   const [sequenceBusy, setSequenceBusy] = useState(false);
   const [sequenceMsg, setSequenceMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -1133,7 +1134,7 @@ export default function AuctioneerConsolePage() {
   const allPlayersList: any[] = tournamentPlayersData || [];
   const consoleCategoryOptions = useMemo(() => {
     const dyn = allPlayersList.map((p) => p.playerCategory).filter(Boolean);
-    return Array.from(new Set(['Marquee', 'A-Grade', 'B-Grade', 'Regular', ...dyn]));
+    return Array.from(new Set(['MEN', 'WOMEN', 'LEGENDS', 'Marquee', 'Regular', ...dyn]));
   }, [allPlayersList]);
   const consoleInactiveCount = useMemo(
     () => allPlayersList.filter((p) => p.isActive === false).length,
@@ -1146,10 +1147,11 @@ export default function AuctioneerConsolePage() {
     setCrudPlayerNumber('');
     setCrudFullName('');
     setCrudRole('ALL_ROUNDER');
-    setCrudCategory(consoleCategoryOptions[0] || 'Regular');
+    setCrudCategory(snapshot?.categoryLabel || consoleCategoryOptions[0] || 'MEN');
     setCrudBasePrice(1000);
     setCrudAge(24);
     setCrudCity('');
+    setCrudIsMarquee(false);
     setPlayerCrudError('');
     setShowPlayerCrudModal(true);
   };
@@ -1159,10 +1161,13 @@ export default function AuctioneerConsolePage() {
     setCrudPlayerNumber(p.playerNumber ? String(p.playerNumber) : '');
     setCrudFullName(p.fullName || '');
     setCrudRole(p.role || 'ALL_ROUNDER');
-    setCrudCategory(p.playerCategory || 'Regular');
+    setCrudCategory(p.playerCategory || 'MEN');
     setCrudBasePrice(Number(p.basePrice) || 1000);
     setCrudAge(Number(p.age) || 24);
     setCrudCity(p.city || '');
+    setCrudIsMarquee(
+      Boolean(p.isMarquee || String(p.playerCategory || '').toLowerCase().includes('marquee'))
+    );
     setPlayerCrudError('');
     setShowPlayerCrudModal(true);
   };
@@ -1191,6 +1196,7 @@ export default function AuctioneerConsolePage() {
           fullName: crudFullName.trim(),
           role: crudRole,
           playerCategory: crudCategory,
+          isMarquee: crudIsMarquee,
           basePrice: basePriceCheck.value,
           age: Number(crudAge),
           city: crudCity.trim() || undefined
@@ -1206,6 +1212,7 @@ export default function AuctioneerConsolePage() {
           fullName: crudFullName.trim(),
           role: crudRole,
           playerCategory: crudCategory,
+          isMarquee: crudIsMarquee,
           basePrice: basePriceCheck.value,
           age: Number(crudAge),
           city: crudCity.trim() || undefined
@@ -1338,25 +1345,18 @@ export default function AuctioneerConsolePage() {
           {!snapshot?.tournamentId || snapshot.tournamentName?.toLowerCase().includes('gokul') ? (
             <>
               {/* LEFT: Organization Stamp Card (Gokul Cup) */}
-              <div className="hidden sm:flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-2xl bg-royal-softCream border-2 border-royal-gold p-1.5 shadow-lg shrink-0 flex items-center justify-center">
-                  <img
-                    src="/images/gokul/kvo_mandal_logo.png"
-                    alt="Shree Goregaon KVO Jain Pragati Mandal"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="text-left">
+              <div className="hidden sm:flex items-center">
+                <div className="text-left space-y-0.5">
                   <h2 className="text-xs sm:text-sm font-serif-royal font-bold tracking-wider uppercase text-royal-cream leading-tight">
                     SHREE GOREGAON KVO
                   </h2>
                   <h2 className="text-xs sm:text-sm font-serif-royal font-bold tracking-wider uppercase text-royal-cream leading-tight">
                     JAIN PRAGATI MANDAL
                   </h2>
-                  <p className="text-[10px] text-royal-parchment/90 italic font-medium tracking-wide">
+                  <p className="text-xs sm:text-sm font-serif-royal font-bold tracking-wider text-royal-cream leading-tight">
                     GKUG – Goregaon Kutchi United Group
                   </p>
-                  <div className="inline-flex items-center gap-1.5 mt-1 flex-wrap">
+                  <div className="inline-flex items-center gap-1.5 pt-1 flex-wrap">
                     <span className="bg-gradient-to-r from-royal-antique via-royal-gold to-royal-borderGold text-royal-brown text-[9px] font-black uppercase tracking-[0.22em] px-3 py-0.5 rounded-full shadow-sm border border-royal-cream/70">
                       PRESENTS
                     </span>
@@ -4420,7 +4420,17 @@ export default function AuctioneerConsolePage() {
               <label className="block text-[11px] font-bold text-[#E8C58E] mb-1">Category</label>
               <select
                 value={crudCategory}
-                onChange={(e) => setCrudCategory(e.target.value)}
+                onChange={(e) => {
+                  const nextCat = e.target.value;
+                  const wasMarqueeCat = String(crudCategory || '').toUpperCase().includes('MARQUEE');
+                  const nextIsMarqueeCat = String(nextCat || '').toUpperCase().includes('MARQUEE');
+                  setCrudCategory(nextCat);
+                  if (nextIsMarqueeCat) {
+                    setCrudIsMarquee(true);
+                  } else if (wasMarqueeCat) {
+                    setCrudIsMarquee(false);
+                  }
+                }}
                 className="w-full px-3 py-2 bg-[#2A0609] border border-[#B77B28]/50 rounded-xl text-xs font-semibold text-[#FFF7E6] focus:outline-none"
               >
                 {consoleCategoryOptions.map((c) => (
@@ -4431,6 +4441,23 @@ export default function AuctioneerConsolePage() {
               </select>
             </div>
           </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#E8C58E] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={crudIsMarquee}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setCrudIsMarquee(checked);
+                if (!checked && String(crudCategory || '').toUpperCase().includes('MARQUEE')) {
+                  const fallbackCat = String(snapshot?.categoryLabel || 'MEN').trim().toUpperCase();
+                  setCrudCategory(fallbackCat.includes('MARQUEE') ? 'MEN' : fallbackCat);
+                }
+              }}
+              className="w-4 h-4 accent-[#D99A27] rounded"
+            />
+            <span>Marquee Player (uncheck to place strictly in regular category queue)</span>
+          </label>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>

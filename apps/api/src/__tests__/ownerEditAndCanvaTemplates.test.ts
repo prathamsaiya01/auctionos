@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '@auctionos/database';
 import {
   OFFICIAL_CANVA_TEMPLATES,
+  OFFICIAL_MARQUEE_CARD_CANVA_URL,
   OFFICIAL_SOLD_POSTER_CANVA_URL,
   SOCKET_EVENTS,
   UserRole,
@@ -353,8 +354,17 @@ test('Centralized OFFICIAL_CANVA_TEMPLATES distinguishes Regular Sold, Marquee, 
   );
   assert.equal(OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.sharedWithSoldPoster, true);
 
-  // Marquee uses a separate Canva design (DAHdWFCWfXc) and separate card-front plate
+  // Marquee uses a separate Canva design (DAHdWFCWfXc), new official link, and separate card-front plate
+  assert.equal(OFFICIAL_MARQUEE_CARD_CANVA_URL, 'https://canva.link/pmvdnlxqglir1ft');
   assert.equal(OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.canvaDesignId, 'DAHdWFCWfXc');
+  assert.equal(
+    OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.officialUrl,
+    'https://canva.link/pmvdnlxqglir1ft'
+  );
+  assert.equal(
+    OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.templateRef,
+    'https://canva.link/pmvdnlxqglir1ft'
+  );
   assert.equal(
     OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.baseAssetPath,
     '/images/marquee/marquee-player-card-front-base.png'

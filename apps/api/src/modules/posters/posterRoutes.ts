@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import { prisma } from '@auctionos/database';
-import { UserRole, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { UserRole, resolveFranchiseLogoUrl, resolvePosterTemplateMetadata } from '@auctionos/shared';
 import { authenticate, authorizeRoles, AuthenticatedRequest } from '../../middleware/auth';
 import {
   requireHostTournamentAccess,
@@ -92,6 +92,7 @@ router.get('/auction/:auctionId', async (req: Request, res: Response, next: Next
           outboxStatus: ob ? (ob.isProcessed ? 'PROCESSED' : 'PENDING') : p.posterStatus === 'READY' ? 'PROCESSED' : 'PENDING',
           posterUrl: p.posterUrl,
           posterTemplateRef: p.posterTemplateRef,
+          posterTemplateUrl: resolvePosterTemplateMetadata(p.posterTemplateRef).officialUrl,
           posterGeneratedAt: p.posterGeneratedAt?.toISOString() || null,
           posterError: p.posterError
         };

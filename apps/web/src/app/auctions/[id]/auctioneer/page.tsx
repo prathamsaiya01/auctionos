@@ -11,7 +11,7 @@ import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { api } from '@/lib/api';
-import { BidSource, LotStatus, AuctionStatus, SOCKET_EVENTS, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { BidSource, LotStatus, AuctionStatus, SOCKET_EVENTS, OFFICIAL_CANVA_TEMPLATES, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
 import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import {
@@ -80,7 +80,8 @@ import {
   Ban,
   Trash2,
   ArrowLeftRight,
-  Smartphone
+  Smartphone,
+  ExternalLink
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -3112,6 +3113,27 @@ export default function AuctioneerConsolePage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.officialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF7] hover:bg-[#F4D79D]/60 text-[#8D1619] border border-[#B77B28]/60 text-xs font-black uppercase tracking-wider transition-colors"
+                  title="Open Official Sold Poster Canva Design"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Canva Template ({OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.canvaDesignId})</span>
+                </a>
+                <a
+                  href={OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.officialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="edit-marquee-canva-link"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF7] hover:bg-[#F4D79D]/60 text-[#6E3B1F] border border-[#B77B28]/60 text-xs font-black uppercase tracking-wider transition-colors"
+                  title={`Open Official Marquee Player Card Canva Design (${OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.canvaDesignId})`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#D99A27]" />
+                  <span>Edit Marquee Player Card in Canva</span>
+                </a>
                 <span className="px-3 py-1 rounded-full text-xs font-black bg-[#075C4C] text-[#FFF7E6] border border-[#F0C56C]/50">
                   {auctionPosters.filter((p: any) => p.posterStatus === 'READY').length} / {hostPosterEntries.length} Posters Ready
                 </span>

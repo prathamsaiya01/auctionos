@@ -100,3 +100,23 @@ test('SoldPoster, soldPosterRenderer, and marqueeAssets read from centralized OF
   assert.match(html, /GCC Legends/);
   assert.match(html, /DOWNLOAD OFFICIAL POSTER \(PNG\)/);
 });
+
+test('Auctioneer POSTERS section exposes separate Official Marquee Player Card and Regular Sold Poster Canva links', () => {
+  const auctioneerSrc = fs.readFileSync(
+    path.join(__dirname, '../app/auctions/[id]/auctioneer/page.tsx'),
+    'utf8'
+  );
+  assert.match(auctioneerSrc, /OFFICIAL_CANVA_TEMPLATES\.REGULAR_SOLD_POSTER\.officialUrl/);
+  assert.match(auctioneerSrc, /OFFICIAL_CANVA_TEMPLATES\.MARQUEE_PLAYER_CARD\.officialUrl/);
+  assert.match(auctioneerSrc, /Edit Marquee Player Card in Canva/);
+
+  assert.equal(
+    OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.officialUrl,
+    'https://canva.link/n3z1yc4aqewaim7'
+  );
+  assert.equal(
+    OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.officialUrl,
+    'https://canva.link/pmvdnlxqglir1ft'
+  );
+  assert.equal(OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.canvaDesignId, 'DAHdWFCWfXc');
+});

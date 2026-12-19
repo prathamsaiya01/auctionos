@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Download, Check, AlertTriangle } from 'lucide-react';
-import { resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { TeamShield } from './TeamShield';
 import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
@@ -17,6 +17,7 @@ export interface SoldPosterData {
   winningTeamName: string;
   winningTeamId?: string | null;
   winningTeamAbbr: string;
+  winningTeamOwnerName?: string | null;
   winningTeamColor?: string | null;
   winningTeamLogoUrl?: string | null;
   finalPrice: number;
@@ -111,7 +112,7 @@ export function SoldPoster({
 
         {/* 2. Official Canva Reference Artwork Layer (borders, GKUG + AuctionOS, SOLD, frame, wreaths, Gateway) */}
         <img
-          src="/images/posters/canva-sold-master-base.png"
+          src={OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath}
           alt="Official Gokul Cup & AuctionOS SOLD Template"
           className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-10"
           draggable={false}

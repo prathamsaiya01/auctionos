@@ -2,9 +2,10 @@
 
 import React, { useState, useMemo } from 'react';
 import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminNavbar } from '@/components/layout/AdminNavbar';
 import { Modal } from '@/components/ui/Modal';
@@ -57,6 +58,11 @@ const PRESET_COLORS = [
 export default function TeamsPage() {
   const params = useParams();
   const tournamentId = params?.id as string;
+  const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const canEditOwner = ['SUPER_ADMIN', 'ORG_ADMIN', 'TOURNAMENT_ADMIN'].includes(
+    String(user?.role || '')
+  );
 
   const [showAddTeamModal, setShowAddTeamModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -83,6 +89,17 @@ export default function TeamsPage() {
   const [editTeamLogoUrl, setEditTeamLogoUrl] = useState('');
   const [editTeamColor, setEditTeamColor] = useState('#2563EB');
   const [isUpdatingTeam, setIsUpdatingTeam] = useState(false);
+
+  // Dedicated Edit Franchise Owner modal state
+  const [editOwnerTeam, setEditOwnerTeam] = useState<any | null>(null);
+  const [editOwnerCurrentName, setEditOwnerCurrentName] = useState('');
+  const [newOwnerNameInput, setNewOwnerNameInput] = useState('');
+  const [editOwnerError, setEditOwnerError] = useState<string | null>(null);
+  const [isSavingOwnerName, setIsSavingOwnerName] = useState(false);
+  const [ownerEditToast, setOwnerEditToast] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Owner invite form state
   const [ownerName, setOwnerName] = useState('');
@@ -344,6 +361,48 @@ export default function TeamsPage() {
     }
   };
 
+  const openEditOwnerModal = (team: any) => {
+    const primaryOwner = team.memberships?.find((m: any) => m.role === 'PRIMARY_OWNER')?.user;
+    const current = primaryOwner?.fullName || team.ownerName || '';
+    setEditOwnerTeam(team);
+    setEditOwnerCurrentName(current);
+    setNewOwnerNameInput(current);
+    setEditOwnerError(null);
+  };
+
+  const handleSaveOwnerName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editOwnerTeam || isSavingOwnerName) return;
+    const trimmed = newOwnerNameInput.trim();
+    if (!trimmed) {
+      setEditOwnerError('New owner name cannot be empty.');
+      return;
+    }
+    setIsSavingOwnerName(true);
+    setEditOwnerError(null);
+    setOwnerEditToast(null);
+    try {
+      await api.patch(`/teams/${editOwnerTeam.id}/owner`, { ownerName: trimmed });
+      const updatedFranchiseName = editOwnerTeam.name;
+      setEditOwnerTeam(null);
+      setOwnerEditToast({
+        type: 'success',
+        message: `Updated owner for ${updatedFranchiseName} to "${trimmed}".`
+      });
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ['host-owner-onboarding'] }),
+        queryClient.invalidateQueries({ queryKey: ['tournament-teams'] })
+      ]);
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message || err?.message || 'Unable to update franchise owner name.';
+      setEditOwnerError(msg);
+    } finally {
+      setIsSavingOwnerName(false);
+    }
+  };
+
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTeamForInvite) return;
@@ -393,6 +452,27 @@ export default function TeamsPage() {
         />
 
         <div className="p-4 sm:p-8 space-y-6">
+          {ownerEditToast && (
+            <div
+              role="status"
+              data-testid="edit-owner-toast"
+              className={`px-4 py-3 rounded-2xl border-2 text-xs font-bold flex items-center justify-between gap-3 ${
+                ownerEditToast.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                  : 'bg-red-50 border-red-400 text-red-950'
+              }`}
+            >
+              <span>{ownerEditToast.message}</span>
+              <button
+                type="button"
+                onClick={() => setOwnerEditToast(null)}
+                className="underline text-[11px] font-black cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Category Filter Tabs across MEN / WOMEN / LEGENDS */}
           {categories.length > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-3 parchment-card px-4 py-3 rounded-2xl border-2 border-[#B77B28]/75">
@@ -703,9 +783,23 @@ export default function TeamsPage() {
 
                               {/* Owner Section */}
                               <div>
-                                <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block mb-1.5">
-                                  Franchise Owner
-                                </span>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <span className="text-[10px] font-bold text-[#6E3B1F] uppercase tracking-wider block">
+                                    Franchise Owner
+                                  </span>
+                                  {canEditOwner && (
+                                    <button
+                                      type="button"
+                                      data-testid={`edit-owner-btn-${team.id}`}
+                                      onClick={() => openEditOwnerModal(team)}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FFFDF7] hover:bg-[#F4D79D]/60 border border-[#B77B28]/60 text-[10px] font-black text-[#8D1619] uppercase tracking-wider transition-colors cursor-pointer"
+                                      title="Edit Franchise Owner Name"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span>Edit Owner</span>
+                                    </button>
+                                  )}
+                                </div>
                                 {owner ? (
                                   <div className="flex items-center justify-between p-3 bg-[#075C4C]/10 rounded-2xl border border-[#075C4C]/35">
                                     <div className="flex items-center gap-2.5">
@@ -1157,6 +1251,84 @@ export default function TeamsPage() {
                 icon={Check}
               >
                 Save Franchise
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit Franchise Owner Modal */}
+      {editOwnerTeam && (
+        <Modal
+          isOpen={!!editOwnerTeam}
+          onClose={() => {
+            if (!isSavingOwnerName) setEditOwnerTeam(null);
+          }}
+          title="Edit Franchise Owner"
+          subtitle="Updates the display name on the franchise and any linked Primary Owner account without altering login credentials or purse."
+          maxWidth="md"
+        >
+          <form
+            data-testid="edit-owner-modal-form"
+            onSubmit={handleSaveOwnerName}
+            className="space-y-4"
+          >
+            <div>
+              <label className="block text-xs font-bold text-admin-text mb-1">
+                Franchise Name
+              </label>
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-black text-slate-900">
+                {editOwnerTeam.name} ({editOwnerTeam.abbreviation})
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-admin-text mb-1">
+                Current Owner Name
+              </label>
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+                {editOwnerCurrentName || 'Unassigned'}
+              </div>
+            </div>
+
+            <Input
+              label="New Owner Name"
+              required
+              maxLength={120}
+              value={newOwnerNameInput}
+              disabled={isSavingOwnerName}
+              onChange={(e) => {
+                setNewOwnerNameInput(e.target.value);
+                if (editOwnerError) setEditOwnerError(null);
+              }}
+              placeholder="Enter updated owner full name"
+            />
+
+            {editOwnerError && (
+              <div className="p-2.5 rounded-xl bg-red-50 border border-red-300 text-xs font-bold text-red-900">
+                {editOwnerError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-admin-border">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isSavingOwnerName}
+                onClick={() => setEditOwnerTeam(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                loading={isSavingOwnerName}
+                disabled={isSavingOwnerName || !newOwnerNameInput.trim()}
+                icon={Check}
+              >
+                Save Changes
               </Button>
             </div>
           </form>

@@ -3,6 +3,7 @@ export * from './constants';
 export * from './types';
 export * from './schemas';
 export * from './reactions';
+export * from './templates';
 
 export function formatPlayerNumber(playerNumber?: number | null): string {
   if (!playerNumber || !Number.isFinite(playerNumber) || playerNumber <= 0) {

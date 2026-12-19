@@ -8,19 +8,30 @@ import {
   resolveTournamentCategoryScope
 } from '../../middleware/tournamentAccess';
 import {
+  SOCKET_EVENTS,
+  SOCKET_ROOMS,
+  UserRole,
   createTeamSchema,
   inviteTeamOwnerSchema,
   retainPlayerSchema,
   updateRetainedPlayerSchema,
+  updateTeamOwnerSchema,
   updateTeamSchema
 } from '@auctionos/shared';
 import crypto from 'crypto';
+import { getIO } from '../../sockets/socketServer';
 import {
   computeTeamPurseSummary,
   formatRetainedPlayerDto,
   resolveTournamentMinBasePrice
 } from '../auctions/purseHelper';
 import { RetentionService } from './retentionService';
+
+const ADMIN_OWNER_EDIT_ROLES = new Set<UserRole>([
+  UserRole.SUPER_ADMIN,
+  UserRole.ORG_ADMIN,
+  UserRole.TOURNAMENT_ADMIN
+]);
 
 export class TeamController {
   static async listByTournament(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
@@ -519,6 +530,173 @@ export class TeamController {
           ...updated,
           initialPurse: Number(updated.initialPurse),
           remainingPurse: Number(updated.remainingPurse)
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  /**
+   * PATCH /api/v1/teams/:id/owner
+   * Admin-only transactional update of franchise ownerName + linked PRIMARY_OWNER user fullName.
+   */
+  static async updateOwner(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ success: false, message: 'Authentication required.' });
+        return;
+      }
+      if (!ADMIN_OWNER_EDIT_ROLES.has(req.user.role)) {
+        res.status(403).json({
+          success: false,
+          message: 'Forbidden: Only Tournament Admins or Super Admins can edit franchise owner names.'
+        });
+        return;
+      }
+
+      const { id } = req.params;
+      const existing = await prisma.team.findUnique({
+        where: { id },
+        include: {
+          tournament: { select: { id: true, name: true, categoryLabel: true, season: true } }
+        }
+      });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Franchise not found' });
+        return;
+      }
+
+      const access = await requireHostTournamentAccess(req, res, existing.tournamentId, 'canManageTeams');
+      if (!access) return;
+
+      const parsed = updateTeamOwnerSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          message: parsed.error.issues[0]?.message || 'Invalid franchise owner name.'
+        });
+        return;
+      }
+      const nextOwnerName = parsed.data.ownerName;
+      const updatedAtIso = new Date().toISOString();
+
+      const result = await prisma.$transaction(async (tx) => {
+        const linkedPrimaryMemberships = await tx.teamMembership.findMany({
+          where: {
+            teamId: existing.id,
+            role: 'PRIMARY_OWNER',
+            status: { not: 'REVOKED' }
+          },
+          include: {
+            user: { select: { id: true, fullName: true } }
+          },
+          orderBy: { createdAt: 'asc' }
+        });
+
+        const preferredPrimary =
+          linkedPrimaryMemberships.find((m) => m.status === 'APPROVED') ||
+          linkedPrimaryMemberships[0] ||
+          null;
+        const previousOwnerName =
+          preferredPrimary?.user?.fullName || existing.ownerName || null;
+
+        const updatedTeam = await tx.team.update({
+          where: { id: existing.id },
+          data: { ownerName: nextOwnerName }
+        });
+
+        const linkedUserIds = Array.from(
+          new Set(linkedPrimaryMemberships.map((m) => m.userId).filter(Boolean))
+        );
+        for (const uid of linkedUserIds) {
+          await tx.user.update({
+            where: { id: uid },
+            data: { fullName: nextOwnerName }
+          });
+        }
+
+        if (typeof (tx as any).tournamentAuditLog?.create === 'function') {
+          await tx.tournamentAuditLog.create({
+            data: {
+              tournamentId: existing.tournamentId,
+              actorId: req.user!.id,
+              action: 'FRANCHISE_OWNER_UPDATED',
+              details: {
+                franchiseId: existing.id,
+                franchiseName: existing.name,
+                previousOwnerName,
+                previousTeamOwnerName: existing.ownerName ?? null,
+                newOwnerName: nextOwnerName,
+                linkedPrimaryOwnerUserIds: linkedUserIds,
+                adminId: req.user!.id,
+                adminEmail: req.user!.email,
+                timestamp: updatedAtIso
+              },
+              reason: `Updated franchise owner for ${existing.name}: "${previousOwnerName || 'Unassigned'}" -> "${nextOwnerName}"`
+            }
+          });
+        }
+
+        return {
+          updatedTeam,
+          previousOwnerName,
+          linkedUserIds
+        };
+      });
+
+      // Broadcast owner name update & refreshed auction/marquee snapshots so all connected screens sync immediately
+      try {
+        const auctions = await prisma.auction.findMany({
+          where: { tournamentId: existing.tournamentId },
+          select: { id: true }
+        });
+        try {
+          const io = getIO();
+          const payload = {
+            tournamentId: existing.tournamentId,
+            teamId: existing.id,
+            teamName: result.updatedTeam.name,
+            ownerName: result.updatedTeam.ownerName,
+            previousOwnerName: result.previousOwnerName,
+            updatedAt: updatedAtIso
+          };
+          io.to(SOCKET_ROOMS.tournament(existing.tournamentId)).emit(
+            SOCKET_EVENTS.TEAM_OWNER_UPDATED,
+            payload
+          );
+          for (const a of auctions) {
+            io.to(SOCKET_ROOMS.auction(a.id)).emit(SOCKET_EVENTS.TEAM_OWNER_UPDATED, payload);
+          }
+        } catch {
+          // Socket server may not be running in isolated tests
+        }
+
+        const [{ AuctionService }, { MarqueeDraftService }] = await Promise.all([
+          import('../auctions/auctionService'),
+          import('../marqueeDraft/marqueeDraftService')
+        ]);
+        await Promise.all(
+          auctions.map((a) => AuctionService.broadcastSnapshot(a.id).catch(() => {}))
+        );
+        const catKey = String(existing.tournament?.categoryLabel || 'MEN').toUpperCase();
+        await MarqueeDraftService.broadcastPublicState(existing.tournamentId, catKey).catch(() => {});
+      } catch {
+        // Non-blocking broadcast
+      }
+
+      res.json({
+        success: true,
+        message: 'Franchise owner name updated successfully.',
+        data: {
+          id: result.updatedTeam.id,
+          tournamentId: result.updatedTeam.tournamentId,
+          name: result.updatedTeam.name,
+          abbreviation: result.updatedTeam.abbreviation,
+          ownerName: result.updatedTeam.ownerName,
+          previousOwnerName: result.previousOwnerName,
+          linkedPrimaryOwnerUserIds: result.linkedUserIds,
+          updatedAt: updatedAtIso
         }
       });
     } catch (err) {

@@ -119,6 +119,14 @@ export const updateTeamSchema = z.object({
   description: z.string().optional().nullable()
 });
 
+export const updateTeamOwnerSchema = z.object({
+  ownerName: z
+    .string()
+    .trim()
+    .min(1, 'New owner name is required')
+    .max(120, 'Owner name must be 120 characters or fewer')
+});
+
 export const retainPlayerSchema = z.object({
   playerId: z.string().uuid('Valid playerId is required'),
   retentionPrice: z.number().int('Retention price must be a whole number').min(0, 'Retention price cannot be negative'),

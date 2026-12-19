@@ -3,14 +3,15 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
+import { getSocket } from '@/lib/socket';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { api } from '@/lib/api';
-import { BidSource, LotStatus, AuctionStatus, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { BidSource, LotStatus, AuctionStatus, SOCKET_EVENTS, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
 import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import {
@@ -117,6 +118,7 @@ type HostTab = 'LIVE' | 'PLAYERS' | 'TEAMS' | 'OWNERS' | 'MARQUEE' | 'HISTORY' |
 export default function AuctioneerConsolePage() {
   const params = useParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const auctionId = params?.id as string;
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
@@ -381,6 +383,7 @@ export default function AuctioneerConsolePage() {
           winningTeamId: p.winningTeamId,
           winningTeamName: p.winningTeamName,
           winningTeamAbbr: p.winningTeamAbbr,
+          winningTeamOwnerName: p.winningTeamOwnerName ?? tMatch?.ownerName ?? null,
           winningTeamColor: p.winningTeamColor,
           winningTeamLogoUrl:
             resolveFranchiseLogoUrl(p.winningTeamLogoUrl, p.winningTeamId) ||
@@ -488,6 +491,19 @@ export default function AuctioneerConsolePage() {
     enabled: !!snapshot?.tournamentId,
     refetchInterval: 3000
   });
+
+  useEffect(() => {
+    if (!auctionId) return;
+    const socket = getSocket(token || undefined);
+    const onOwnerUpdated = () => {
+      refetchTeams();
+      queryClient.invalidateQueries({ queryKey: ['host-owner-onboarding'] });
+    };
+    socket.on(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    return () => {
+      socket.off(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    };
+  }, [auctionId, token, refetchTeams, queryClient]);
 
   // Query all tournament players for the Player Directory modal
   const { data: tournamentPlayersData, refetch: refetchPlayers } = useQuery({
@@ -2854,6 +2870,9 @@ export default function AuctioneerConsolePage() {
                             </h3>
                             <span className="text-xs font-mono font-bold text-[#8D1619]">
                               {t.abbreviation} • Franchise #{idx + 1}
+                              {(t.ownerName || fullTeam?.ownerName)
+                                ? ` • Owner: ${t.ownerName || fullTeam?.ownerName}`
+                                : ''}
                             </span>
                           </div>
                         </div>

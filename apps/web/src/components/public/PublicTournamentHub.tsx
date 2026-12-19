@@ -184,13 +184,20 @@ export function PublicTournamentHub({ tournamentId }: PublicTournamentHubProps) 
       refreshAllSpectatorState();
     };
 
+    const handleOwnerUpdated = (payload: any) => {
+      if (payload?.tournamentId && payload.tournamentId !== resolvedId) return;
+      queryClient.invalidateQueries({ queryKey: ['public-teams', resolvedId] });
+    };
+
     socket.on(SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED, handleLifecycleChanged);
     socket.on(SOCKET_EVENTS.AUCTION_RESET, handleAuctionReset);
+    socket.on(SOCKET_EVENTS.TEAM_OWNER_UPDATED, handleOwnerUpdated);
     socket.on('connect', handleReconnect);
 
     return () => {
       socket.off(SOCKET_EVENTS.LIFECYCLE_PHASE_CHANGED, handleLifecycleChanged);
       socket.off(SOCKET_EVENTS.AUCTION_RESET, handleAuctionReset);
+      socket.off(SOCKET_EVENTS.TEAM_OWNER_UPDATED, handleOwnerUpdated);
       socket.off('connect', handleReconnect);
     };
   }, [resolvedId, tournamentId, auctionId, token, queryClient, setSnapshot]);

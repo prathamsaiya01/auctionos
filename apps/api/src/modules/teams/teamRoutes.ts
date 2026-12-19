@@ -12,6 +12,7 @@ router.get('/tournament/:tournamentId', authenticate, TeamController.listByTourn
 router.post('/', authenticate, TeamController.create);
 router.get('/:id', authenticate, TeamController.getById);
 router.patch('/:id', authenticate, TeamController.update);
+router.patch('/:id/owner', authenticate, TeamController.updateOwner);
 router.post('/:id/invite', authenticate, TeamController.inviteOwner);
 router.post('/:id/retentions', authenticate, TeamController.assignRetainedPlayer);
 router.patch('/:id/retentions/:retentionId', authenticate, TeamController.updateRetainedPlayer);

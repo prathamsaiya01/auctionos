@@ -6,6 +6,7 @@ import {
   SOCKET_EVENTS,
   SOCKET_ROOMS,
   AuctionSnapshot,
+  OFFICIAL_CANVA_TEMPLATES,
   UserRole,
   resolveUnifiedLifecyclePhase
 } from '@auctionos/shared';
@@ -1742,7 +1743,7 @@ export class AuctionService {
           playerId: lot.playerId,
           purchasePrice: salePrice,
           posterStatus: 'PENDING',
-          posterTemplateRef: 'CANVA_DAHcZqenrLs'
+          posterTemplateRef: OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.templateRef
         }
       });
 

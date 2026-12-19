@@ -1,5 +1,5 @@
 import type { SoldPosterData } from '@/components/ui/SoldPoster';
-import { resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
 import { getImageSourceCandidates } from './mediaUrl';
 
 function formatInr(val: number): string {
@@ -94,15 +94,15 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
 
   try {
     const canvas = document.createElement('canvas');
-    canvas.width = 1199;
-    canvas.height = 1312;
+    canvas.width = OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.dimensions.width;
+    canvas.height = OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.dimensions.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Browser 2D canvas context is unavailable.');
     }
 
     ctx.fillStyle = '#F4EDDE';
-    ctx.fillRect(0, 0, 1199, 1312);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // 1. Load Player Photograph (strictly required if playerPhotoUrl is provided)
     let loadedPortrait: HTMLImageElement | null = null;
@@ -120,7 +120,7 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     // 2. Load Base Plate & Optional Team Logo in parallel
     const effectiveLogoUrl = resolveFranchiseLogoUrl(data.winningTeamLogoUrl, data.winningTeamId);
     const [baseRes, teamLogoRes] = await Promise.all([
-      loadUntaintedImage('/images/posters/canva-sold-master-base.png', undefined, {
+      loadUntaintedImage(OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath, undefined, {
         required: true,
         label: 'official SOLD poster template plate'
       }),

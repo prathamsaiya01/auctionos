@@ -8,6 +8,7 @@ export interface LeagueTeamPublic {
   id: string;
   name: string;
   abbreviation: string;
+  ownerName?: string | null;
   logoUrl?: string | null;
   color: string;
   initialPurse: number;

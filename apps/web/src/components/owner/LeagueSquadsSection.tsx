@@ -92,6 +92,11 @@ export function LeagueSquadsSection({
                             ? ` (${team.retainedCount ?? team.retainedPlayers?.length} Retained)`
                             : ''}
                         </span>
+                        {team.ownerName && (
+                          <span className="block text-[11px] font-bold text-[#6E3B1F] truncate">
+                            Owner: {team.ownerName}
+                          </span>
+                        )}
                       </div>
                     </div>
 

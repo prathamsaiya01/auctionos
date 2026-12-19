@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { SOCKET_EVENTS } from '@auctionos/shared';
+import { getSocket } from '@/lib/socket';
 import {
   ArrowLeft,
   Download,
@@ -42,7 +44,7 @@ export default function PublicSoldPostersPage() {
 
   const resolvedId = tournament?.id || tournamentId;
 
-  const { data: teams = [], isLoading: loadingTeams } = useQuery({
+  const { data: teams = [], isLoading: loadingTeams, refetch: refetchPostersTeams } = useQuery({
     queryKey: ['public-teams-posters', resolvedId],
     queryFn: async () => {
       const res: any = await api.get(`/teams/tournament/${resolvedId}/public`);
@@ -51,6 +53,19 @@ export default function PublicSoldPostersPage() {
     enabled: !!resolvedId,
     refetchInterval: 15000
   });
+
+  useEffect(() => {
+    if (!resolvedId) return;
+    const socket = getSocket();
+    const onOwnerUpdated = (payload: any) => {
+      if (payload?.tournamentId && payload.tournamentId !== resolvedId) return;
+      refetchPostersTeams();
+    };
+    socket.on(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    return () => {
+      socket.off(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    };
+  }, [resolvedId, refetchPostersTeams]);
 
   const soldRecords: SoldPosterData[] = useMemo(() => {
     const items: SoldPosterData[] = [];
@@ -67,6 +82,7 @@ export default function PublicSoldPostersPage() {
           winningTeamId: team.id,
           winningTeamName: team.name,
           winningTeamAbbr: team.abbreviation,
+          winningTeamOwnerName: team.ownerName ?? null,
           winningTeamColor: team.color,
           winningTeamLogoUrl: team.logoUrl,
           finalPrice: Number(pur.purchasePrice),
@@ -324,7 +340,10 @@ export default function PublicSoldPostersPage() {
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#B77B28]/30 text-xs">
                   <div className="min-w-0">
                     <h3 className="font-black text-[#452016] uppercase truncate">{rec.playerName}</h3>
-                    <p className="text-[11px] font-bold text-[#6E3B1F] truncate">{rec.winningTeamName}</p>
+                    <p className="text-[11px] font-bold text-[#6E3B1F] truncate">
+                      {rec.winningTeamName}
+                      {rec.winningTeamOwnerName ? ` • ${rec.winningTeamOwnerName}` : ''}
+                    </p>
                   </div>
                   <span className="px-2.5 py-1 rounded-xl bg-[#075C4C] text-[#FFF7E6] font-black tabular-nums shrink-0">
                     ₹{rec.finalPrice.toLocaleString('en-IN')}

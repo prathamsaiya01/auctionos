@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Deterministic 1199x1312 SOLD Poster Renderer anchored to the approved Canva design (DAHcZqenrLs).
+Deterministic 1199x1312 SOLD Poster Renderer anchored to the approved Canva design
+(ID: DAHcZqenrLs, Official Link: https://canva.link/n3z1yc4aqewaim7).
 Preserves the exact Canva border, GKUG + AuctionOS branding, crimson/gold/teal brushstrokes,
 crown, laurel wreaths, batter illustration, Gateway of India, and the player's original photo
 background inside the tilted Polaroid frame.

@@ -6,10 +6,12 @@ import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuctionStore } from '@/stores/auctionStore';
 import { useAuthStore } from '@/stores/authStore';
+import { getSocket } from '@/lib/socket';
 import { api } from '@/lib/api';
 import {
   AuctionStatus,
   PurseSummary,
+  SOCKET_EVENTS,
   formatPurseAmount
 } from '@auctionos/shared';
 import { calculatePurseState } from '@auctionos/auction-engine';
@@ -83,7 +85,7 @@ export default function TeamOwnerLivePage() {
   const searchParams = useSearchParams();
 
   const { snapshot, connectionState, initSocket } = useAuctionStore();
-  const { user, token, logout } = useAuthStore();
+  const { user, token, logout, setAuth } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<OwnerTab>('LIVE');
   const [shortlistError, setShortlistError] = useState<string | null>(null);
@@ -256,6 +258,33 @@ export default function TeamOwnerLivePage() {
       initSocket(auctionId, token || undefined, teamId);
     }
   }, [auctionId, token, teamId, isUnauthorizedOwnerAuction, initSocket]);
+
+  useEffect(() => {
+    if (!auctionId || isUnauthorizedOwnerAuction) return;
+    const socket = getSocket(token || undefined, teamId);
+    const onOwnerUpdated = (payload: any) => {
+      refetchLeagueIntelligence();
+      if (teamId) {
+        refetchCommandCenter();
+      }
+      if (payload?.teamId && payload.teamId === teamId && payload.ownerName && user && token) {
+        setAuth({ ...user, fullName: String(payload.ownerName) }, token);
+      }
+    };
+    socket.on(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    return () => {
+      socket.off(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    };
+  }, [
+    auctionId,
+    token,
+    teamId,
+    isUnauthorizedOwnerAuction,
+    user,
+    setAuth,
+    refetchLeagueIntelligence,
+    refetchCommandCenter
+  ]);
 
   const currentLot = snapshot?.currentLot;
   const player = currentLot?.player;
@@ -545,6 +574,9 @@ export default function TeamOwnerLivePage() {
               </div>
               <p className="text-xs text-[#F0C56C] font-semibold mt-0.5">
                 {snapshot?.tournamentName || 'Tournament Auction'} • Franchise ID: {userTeam?.abbreviation || 'FRN'}
+                {(commandCenterData?.team?.ownerName || myLeagueTeam?.ownerName)
+                  ? ` • Owner: ${commandCenterData?.team?.ownerName || myLeagueTeam?.ownerName}`
+                  : ''}
               </p>
             </div>
           </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuctionStore } from '@/stores/auctionStore';
+import { getSocket } from '@/lib/socket';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { RoyalStageBackdrop, RoyalDivider } from '@/components/ui/RoyalPrimitives';
 import {
@@ -23,7 +24,7 @@ import {
   ExternalLink,
   Wallet
 } from 'lucide-react';
-import { AuctionStatus, LotStatus } from '@auctionos/shared';
+import { AuctionStatus, LotStatus, SOCKET_EVENTS } from '@auctionos/shared';
 
 export default function HomePage() {
   const queryClient = useQueryClient();
@@ -118,6 +119,19 @@ export default function HomePage() {
     queryClient.invalidateQueries({ queryKey: ['public-teams', activeTournamentId] });
     queryClient.invalidateQueries({ queryKey: ['public-players', activeTournamentId] });
   }, [socketSnapshot?.version, activeTournamentId, queryClient]);
+
+  useEffect(() => {
+    if (!activeTournamentId) return;
+    const socket = getSocket();
+    const onOwnerUpdated = (payload: any) => {
+      if (payload?.tournamentId && payload.tournamentId !== activeTournamentId) return;
+      queryClient.invalidateQueries({ queryKey: ['public-teams', activeTournamentId] });
+    };
+    socket.on(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    return () => {
+      socket.off(SOCKET_EVENTS.TEAM_OWNER_UPDATED, onOwnerUpdated);
+    };
+  }, [activeTournamentId, queryClient]);
 
   // Fetch Public Auction Snapshot for instant REST hydration
   const { data: publicSnapshotData } = useQuery({

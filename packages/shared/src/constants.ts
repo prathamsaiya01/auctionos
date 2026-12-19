@@ -25,6 +25,7 @@ export const SOCKET_EVENTS = {
   // Ledger / Squad
   PURSE_UPDATED: 'purse:updated',
   SQUAD_UPDATED: 'team:squad:updated',
+  TEAM_OWNER_UPDATED: 'team:owner:updated',
   PLAYER_RETAINED: 'team:player:retained',
   PLAYER_RETENTION_REMOVED: 'team:player:retention_removed',
 

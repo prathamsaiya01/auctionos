@@ -41,7 +41,7 @@ router.get('/auction/:auctionId', async (req: Request, res: Response, next: Next
       include: {
         lot: { select: { sequenceOrder: true } },
         player: { select: { id: true, fullName: true, role: true, playerCategory: true, photoUrl: true } },
-        team: { select: { id: true, name: true, abbreviation: true, color: true, logoUrl: true } }
+        team: { select: { id: true, name: true, abbreviation: true, ownerName: true, color: true, logoUrl: true } }
       },
       orderBy: { soldAt: 'desc' }
     });
@@ -83,6 +83,7 @@ router.get('/auction/:auctionId', async (req: Request, res: Response, next: Next
           winningTeamId: p.team.id,
           winningTeamName: p.team.name,
           winningTeamAbbr: p.team.abbreviation,
+          winningTeamOwnerName: p.team.ownerName ?? null,
           winningTeamColor: p.team.color,
           winningTeamLogoUrl: resolveFranchiseLogoUrl(p.team.logoUrl, p.team.id),
           finalPrice: Number(p.purchasePrice),

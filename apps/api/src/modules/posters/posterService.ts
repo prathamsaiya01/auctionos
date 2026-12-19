@@ -3,7 +3,7 @@ import path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import { prisma } from '@auctionos/database';
-import { resolveFranchiseLogoUrl } from '@auctionos/shared';
+import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
 
 const execFileAsync = promisify(execFile);
 
@@ -49,8 +49,11 @@ function resolveRepoRoot(): string {
 
 const REPO_ROOT = resolveRepoRoot();
 const SCRIPT_PATH = path.join(REPO_ROOT, 'apps/api/scripts/render_sold_poster.py');
-const BASE_PLATE_PATH = path.join(REPO_ROOT, 'apps/web/public/images/posters/canva-sold-master-base.png');
 const WEB_PUBLIC_DIR = path.join(REPO_ROOT, 'apps/web/public');
+const BASE_PLATE_PATH = path.join(
+  WEB_PUBLIC_DIR,
+  OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath.replace(/^\//, '')
+);
 const POSTERS_DIR = path.join(REPO_ROOT, 'apps/api/storage/posters');
 
 const inFlight = new Map<string, Promise<string | null>>();
@@ -168,7 +171,7 @@ export class PosterService {
           data: {
             posterStatus: 'READY',
             posterUrl,
-            posterTemplateRef: 'CANVA_DAHcZqenrLs_REF_V1',
+            posterTemplateRef: OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.templateRef,
             posterGeneratedAt: new Date(),
             posterError: null
           }

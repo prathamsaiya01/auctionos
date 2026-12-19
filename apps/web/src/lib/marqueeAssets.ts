@@ -1,3 +1,4 @@
+import { OFFICIAL_CANVA_TEMPLATES } from '@auctionos/shared';
 import { getRuntimeApiOrigin } from './runtimeUrls';
 
 /**
@@ -6,7 +7,7 @@ import { getRuntimeApiOrigin } from './runtimeUrls';
  * share a single source of truth without external fetches or uploads.
  */
 export const OFFICIAL_MYSTERY_CARD_BACK_URL =
-  '/images/marquee/mystery-marquee-card-back.jpg';
+  OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.cardBackAssetPath;
 
 /**
  * Official Canva Marquee Player Card Front base plate (1199x1312, DAHdWFCWfXc).
@@ -15,7 +16,7 @@ export const OFFICIAL_MYSTERY_CARD_BACK_URL =
  * batsman silhouette, Gateway of India, and FINAL PRICE crimson medallion.
  */
 export const OFFICIAL_MARQUEE_CARD_FRONT_URL =
-  '/images/marquee/marquee-player-card-front-base.png';
+  OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.baseAssetPath;
 
 export interface MarqueeAssetConfig {
   cardBackImageUrl: string;

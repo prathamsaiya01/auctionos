@@ -16,6 +16,7 @@ import {
   OFFICIAL_MYSTERY_CARD_BACK_URL
 } from '../lib/marqueeAssets';
 import { buildSoldPosterFilename } from '../lib/soldPosterRenderer';
+import { buildPublicLeaguePosterRecords } from '../lib/publicPosterRecords';
 import { createZipBytes } from '../lib/zipExport';
 
 test('Admin Teams page includes Admin-only Edit Owner trigger, modal fields, validation, and PATCH /teams/:id/owner call', () => {
@@ -248,4 +249,90 @@ test('SoldPoster renders RETAINED on Regular Sold plate and MARQUEE_DRAFT on Mar
   assert.match(zipText, /Aarav_Patel_SOLD_GCCL\.png/);
   assert.match(zipText, /Bhumi_Malay_Shah_MARQUEE_SSQ\.png/);
   assert.match(zipText, /Jinesh_Gala_RETAINED_GCCL\.png/);
+});
+
+test('buildPublicLeaguePosterRecords includes Retained, Marquee, and Regular Sold players without duplicates', () => {
+  const sampleTeams = [
+    {
+      id: 'tm-1',
+      name: 'Chocovira Chargers',
+      abbreviation: 'CHV',
+      ownerName: 'Viveq Chheda',
+      color: '#7C3AED',
+      logoUrl: '/images/franchises/e5df0c3c-1a40-4e6e-8624-093417e02c31.jpeg',
+      purchases: [
+        {
+          id: 'pur-reg-1',
+          lotId: 'lot-1',
+          acquisitionType: 'AUCTION',
+          purchasePrice: 14000,
+          player: {
+            id: 'pl-reg-1',
+            fullName: 'Aarav Patel',
+            role: 'BATSMAN',
+            playerCategory: 'MEN',
+            photoUrl: null
+          }
+        },
+        {
+          id: 'pur-mq-1',
+          lotId: null,
+          acquisitionType: 'MARQUEE_DRAFT',
+          purchasePrice: 30000,
+          player: {
+            id: 'pl-mq-1',
+            fullName: 'Ankur Chheda',
+            role: 'ALL_ROUNDER',
+            playerCategory: 'MEN',
+            photoUrl: null
+          }
+        }
+      ],
+      retainedPlayers: [
+        {
+          id: 'ret-1',
+          playerId: 'pl-ret-1',
+          retentionPrice: 10000,
+          acquisitionType: 'RETAINED',
+          playerName: 'Viveq Tusharrkant Chheda',
+          playerRole: 'BOWLER',
+          playerCategory: 'MEN',
+          playerPhotoUrl: 'https://drive.google.com/thumbnail?id=1zOBwHeb514940JVWKYuh-CQ7_ov-ncGr&sz=w800',
+          player: {
+            id: 'pl-ret-1',
+            fullName: 'Viveq Tusharrkant Chheda',
+            role: 'BOWLER',
+            playerCategory: 'MEN',
+            photoUrl: 'https://drive.google.com/thumbnail?id=1zOBwHeb514940JVWKYuh-CQ7_ov-ncGr&sz=w800'
+          }
+        }
+      ]
+    }
+  ];
+
+  const records = buildPublicLeaguePosterRecords(sampleTeams, 'GOKUL CUP – MEN');
+  assert.equal(records.length, 3);
+
+  const mq = records.find((r) => r.purchaseId === 'pur-mq-1')!;
+  assert.equal(mq.acquisitionType, 'MARQUEE_DRAFT');
+  assert.equal(mq.posterTemplateRef, OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.templateRef);
+
+  const ret = records.find((r) => r.purchaseId === 'retained-ret-1')!;
+  assert.equal(ret.acquisitionType, 'RETAINED');
+  assert.equal(ret.playerCategory, 'RETAINED');
+  assert.equal(ret.posterTemplateRef, OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.templateRef);
+  assert.equal(ret.finalPrice, 10000);
+  assert.equal(ret.playerName, 'Viveq Tusharrkant Chheda');
+
+  const reg = records.find((r) => r.purchaseId === 'pur-reg-1')!;
+  assert.equal(reg.acquisitionType, 'AUCTION');
+  assert.equal(reg.playerCategory, 'MEN');
+
+  // Pre-auction state with only retainedPlayers (purchases: []) must NOT show 0 posters
+  const preAuctionOnly = buildPublicLeaguePosterRecords(
+    [{ ...sampleTeams[0], purchases: [] }],
+    'GOKUL CUP – MEN'
+  );
+  assert.equal(preAuctionOnly.length, 1);
+  assert.equal(preAuctionOnly[0].playerCategory, 'RETAINED');
 });

@@ -19,6 +19,7 @@ import {
 import { api } from '@/lib/api';
 import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { SoldPoster, SoldPosterData } from '@/components/ui/SoldPoster';
+import { buildPublicLeaguePosterRecords } from '@/lib/publicPosterRecords';
 import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
 import { createZipBlob } from '@/lib/zipExport';
 
@@ -67,34 +68,10 @@ export default function PublicSoldPostersPage() {
     };
   }, [resolvedId, refetchPostersTeams]);
 
-  const soldRecords: SoldPosterData[] = useMemo(() => {
-    const items: SoldPosterData[] = [];
-    teams.forEach((team: any) => {
-      (team.purchases || []).forEach((pur: any) => {
-        if (!pur.player) return;
-        items.push({
-          playerId: pur.player.id,
-          purchaseId: pur.id,
-          playerName: pur.player.fullName,
-          playerRole: pur.player.role,
-          playerPhotoUrl: pur.player.photoUrl,
-          playerCategory: pur.player.playerCategory,
-          acquisitionType: pur.acquisitionType || 'AUCTION',
-          posterTemplateRef: pur.posterTemplateRef || null,
-          winningTeamId: team.id,
-          winningTeamName: team.name,
-          winningTeamAbbr: team.abbreviation,
-          winningTeamOwnerName: team.ownerName ?? null,
-          winningTeamColor: team.color,
-          winningTeamLogoUrl: team.logoUrl,
-          finalPrice: Number(pur.purchasePrice),
-          lotNumber: pur.lotId?.slice(-4) || '',
-          tournamentName: tournament?.name || 'AuctionOS'
-        });
-      });
-    });
-    return items.sort((a, b) => b.finalPrice - a.finalPrice || a.playerName.localeCompare(b.playerName));
-  }, [teams, tournament]);
+  const soldRecords: SoldPosterData[] = useMemo(
+    () => buildPublicLeaguePosterRecords(teams, tournament?.name),
+    [teams, tournament]
+  );
 
   const filteredPosters = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -120,6 +97,7 @@ export default function PublicSoldPostersPage() {
     setBatchSuccessMsg(null);
 
     const zipEntries: Array<{ name: string; data: Uint8Array }> = [];
+    const usedNames = new Set<string>();
     const errors: string[] = [];
 
     for (let i = 0; i < filteredPosters.length; i++) {
@@ -127,8 +105,18 @@ export default function PublicSoldPostersPage() {
       try {
         const pngBlob = await renderSoldPosterBlob(rec);
         const buf = new Uint8Array(await pngBlob.arrayBuffer());
+        let fileName = buildSoldPosterFilename(rec);
+        if (usedNames.has(fileName)) {
+          const dotIdx = fileName.lastIndexOf('.');
+          const base = dotIdx >= 0 ? fileName.slice(0, dotIdx) : fileName;
+          const ext = dotIdx >= 0 ? fileName.slice(dotIdx) : '.png';
+          let counter = 2;
+          while (usedNames.has(`${base}_${counter}${ext}`)) counter++;
+          fileName = `${base}_${counter}${ext}`;
+        }
+        usedNames.add(fileName);
         zipEntries.push({
-          name: buildSoldPosterFilename(rec),
+          name: fileName,
           data: buf
         });
       } catch (err: any) {

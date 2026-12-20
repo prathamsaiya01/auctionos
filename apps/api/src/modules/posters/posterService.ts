@@ -67,6 +67,24 @@ const RETAINED_POSTER_PREFIX = 'retained-';
 
 const inFlight = new Map<string, Promise<string | null>>();
 const retainedErrors = new Map<string, string>();
+const MAX_CONCURRENT_RENDERS = 2;
+let activeRenders = 0;
+const renderWaitQueue: Array<() => void> = [];
+
+async function runPythonPosterRender(args: string[]): Promise<void> {
+  if (activeRenders >= MAX_CONCURRENT_RENDERS) {
+    await new Promise<void>((resolve) => renderWaitQueue.push(resolve));
+  }
+  activeRenders++;
+  try {
+    const pythonBin = resolvePythonExecutable();
+    await execFileAsync(pythonBin, args, { timeout: 45000 });
+  } finally {
+    activeRenders--;
+    const next = renderWaitQueue.shift();
+    if (next) next();
+  }
+}
 
 export class PosterService {
   static getRetainedPosterKey(retainedId: string): string {
@@ -187,22 +205,17 @@ export class PosterService {
           templateVariant: isMarqueePurchase ? 'MARQUEE' : 'REGULAR'
         };
 
-        const pythonBin = resolvePythonExecutable();
-        await execFileAsync(
-          pythonBin,
-          [
-            SCRIPT_PATH,
-            '--base-plate',
-            basePlatePath,
-            '--web-public',
-            WEB_PUBLIC_DIR,
-            '--output',
-            outputPath,
-            '--input-json',
-            JSON.stringify(payload)
-          ],
-          { timeout: 25000 }
-        );
+        await runPythonPosterRender([
+          SCRIPT_PATH,
+          '--base-plate',
+          basePlatePath,
+          '--web-public',
+          WEB_PUBLIC_DIR,
+          '--output',
+          outputPath,
+          '--input-json',
+          JSON.stringify(payload)
+        ]);
 
         const posterUrl = `/api/v1/posters/${purchase.id}.png`;
         await prisma.purchase.update({
@@ -323,22 +336,17 @@ export class PosterService {
           templateVariant: 'REGULAR'
         };
 
-        const pythonBin = resolvePythonExecutable();
-        await execFileAsync(
-          pythonBin,
-          [
-            SCRIPT_PATH,
-            '--base-plate',
-            REGULAR_BASE_PLATE_PATH,
-            '--web-public',
-            WEB_PUBLIC_DIR,
-            '--output',
-            outputPath,
-            '--input-json',
-            JSON.stringify(payload)
-          ],
-          { timeout: 25000 }
-        );
+        await runPythonPosterRender([
+          SCRIPT_PATH,
+          '--base-plate',
+          REGULAR_BASE_PLATE_PATH,
+          '--web-public',
+          WEB_PUBLIC_DIR,
+          '--output',
+          outputPath,
+          '--input-json',
+          JSON.stringify(payload)
+        ]);
 
         retainedErrors.delete(posterKey);
         return outputPath;

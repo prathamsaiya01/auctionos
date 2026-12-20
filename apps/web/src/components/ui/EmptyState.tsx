@@ -29,11 +29,11 @@ export function EmptyState({
   };
 
   return (
-    <div className={`bg-white rounded-3xl border border-dashed border-gray-300 p-12 text-center flex flex-col items-center justify-center max-w-lg mx-auto ${className}`}>
-      <div className="w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-4 border border-brand-100">
+    <div className={`parchment-surface rounded-3xl border-2 border-dashed border-royal-borderGold/80 p-10 sm:p-12 text-center flex flex-col items-center justify-center max-w-lg mx-auto ${className}`}>
+      <div className="w-16 h-16 rounded-2xl bg-royal-maroon/10 text-royal-maroon flex items-center justify-center mb-4 border border-royal-borderGold/70">
         {renderIcon()}
       </div>
-      <h3 className="text-lg font-black text-admin-text tracking-tight">{title}</h3>
+      <h3 className="text-lg font-black text-royal-brown tracking-tight">{title}</h3>
       <p className="text-xs text-admin-muted mt-1.5 max-w-sm leading-relaxed">{description}</p>
 
       {actionLabel && onAction && (
@@ -47,13 +47,13 @@ export function EmptyState({
 
 export function SkeletonCard() {
   return (
-    <div className="bg-white rounded-2xl border border-admin-border p-6 space-y-4 animate-pulse">
+    <div className="parchment-card rounded-2xl p-6 space-y-4 animate-pulse">
       <div className="flex items-center justify-between">
-        <div className="h-4 bg-gray-200 rounded-md w-24" />
-        <div className="w-10 h-10 bg-gray-200 rounded-xl" />
+        <div className="h-4 bg-royal-parchment rounded-md w-24" />
+        <div className="w-10 h-10 bg-royal-parchment rounded-xl" />
       </div>
-      <div className="h-8 bg-gray-200 rounded-md w-36 mt-3" />
-      <div className="h-3 bg-gray-100 rounded-md w-48" />
+      <div className="h-8 bg-royal-parchment rounded-md w-36 mt-3" />
+      <div className="h-3 bg-royal-cream rounded-md w-48" />
     </div>
   );
 }

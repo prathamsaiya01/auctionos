@@ -476,6 +476,7 @@ async function main() {
         rules: {
           create: {
             incrementType: 'PRICE_TIER',
+            fixedIncrement: BigInt(2000),
             minSquadLimit: 5,
             maxSquadLimit: 15
           }

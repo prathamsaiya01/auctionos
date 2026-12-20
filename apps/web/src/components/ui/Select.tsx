@@ -20,7 +20,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full space-y-1.5">
         {label && (
-          <label className="block text-xs font-bold text-gray-700 tracking-tight">
+          <label className="block text-xs font-extrabold uppercase tracking-wide text-royal-brown">
             {label}
           </label>
         )}
@@ -28,8 +28,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           ref={ref}
           className={twMerge(
             clsx(
-              'w-full px-3.5 py-2.5 bg-gray-50/80 border border-admin-border rounded-xl text-sm font-semibold text-admin-text focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500 focus:bg-white transition-all',
-              error && 'border-red-400 focus:ring-red-400/40 focus:border-red-500',
+              'w-full px-3.5 py-2.5 bg-royal-softCream border border-royal-borderGold/80 rounded-xl text-sm font-semibold text-royal-brown focus:outline-none focus:ring-2 focus:ring-royal-gold/50 focus:border-royal-gold focus:bg-white transition-all',
+              error && 'border-royal-error focus:ring-royal-error/40 focus:border-royal-error',
               className
             )
           )}
@@ -43,8 +43,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
               ))
             : children}
         </select>
-        {hint && !error && <p className="text-[11px] text-gray-400">{hint}</p>}
-        {error && <p className="text-[11px] font-semibold text-red-600">{error}</p>}
+        {hint && !error && <p className="text-[11px] text-admin-muted">{hint}</p>}
+        {error && <p className="text-[11px] font-semibold text-royal-error">{error}</p>}
       </div>
     );
   }

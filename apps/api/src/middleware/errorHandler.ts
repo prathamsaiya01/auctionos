@@ -7,9 +7,8 @@ export function errorHandler(
   res: Response,
   next: NextFunction
 ): void {
-  console.error('[API Error]:', err);
-
   if (err instanceof ZodError) {
+    console.warn('[API Validation Error]:', JSON.stringify(err.errors));
     res.status(400).json({
       success: false,
       message: 'Validation failed',
@@ -20,6 +19,8 @@ export function errorHandler(
     });
     return;
   }
+
+  console.error('[API Error]:', err?.message || err);
 
   const statusCode = err.statusCode || 500;
   const message = err.message || 'Internal server error';

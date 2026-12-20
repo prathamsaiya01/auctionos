@@ -19,29 +19,29 @@ export function Badge({
   const baseStyles = 'inline-flex items-center font-bold tracking-tight rounded-full select-none';
 
   const variants = {
-    primary: 'bg-brand-50 text-brand-700 border border-brand-200/80',
-    secondary: 'bg-blue-50 text-blue-700 border border-blue-200/80',
-    success: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-    warning: 'bg-amber-50 text-amber-700 border border-amber-200/80',
-    danger: 'bg-red-50 text-red-700 border border-red-200/80',
-    neutral: 'bg-gray-100 text-gray-700 border border-gray-200',
-    live: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-black',
-    category: 'bg-purple-50 text-purple-700 border border-purple-200 font-extrabold uppercase',
-    purple: 'bg-purple-50 text-purple-700 border border-purple-200 font-extrabold',
-    info: 'bg-blue-50 text-blue-700 border border-blue-200 font-semibold',
+    primary: 'bg-royal-maroon text-royal-cream border border-royal-gold/70',
+    secondary: 'bg-royal-emerald text-royal-softCream border border-royal-gold/60',
+    success: 'bg-emerald-100 text-royal-forest border border-emerald-500/50',
+    warning: 'bg-royal-parchment text-royal-brown border border-royal-borderGold',
+    danger: 'bg-red-100 text-royal-error border border-royal-red/40',
+    neutral: 'bg-royal-cream text-royal-brown border border-royal-borderGold/50',
+    live: 'bg-royal-red text-royal-softCream border border-royal-antique font-black shadow-sm',
+    category: 'bg-royal-antique/35 text-royal-brown border border-royal-borderGold font-extrabold uppercase',
+    purple: 'bg-royal-maroon/10 text-royal-maroon border border-royal-borderGold/70 font-extrabold',
+    info: 'bg-royal-emerald/15 text-royal-forest border border-royal-emerald/35 font-semibold',
   };
 
   const dotColors = {
-    primary: 'bg-brand-500',
-    secondary: 'bg-blue-500',
-    success: 'bg-emerald-500',
-    warning: 'bg-amber-500',
-    danger: 'bg-red-500',
-    neutral: 'bg-gray-400',
-    live: 'bg-emerald-400 animate-pulse',
-    category: 'bg-purple-500',
-    purple: 'bg-purple-500',
-    info: 'bg-blue-500',
+    primary: 'bg-royal-antique',
+    secondary: 'bg-emerald-300',
+    success: 'bg-royal-success',
+    warning: 'bg-royal-warning',
+    danger: 'bg-royal-error',
+    neutral: 'bg-royal-borderGold',
+    live: 'bg-emerald-300 animate-pulse',
+    category: 'bg-royal-gold',
+    purple: 'bg-royal-maroon',
+    info: 'bg-royal-emerald',
   };
 
   const sizes = {

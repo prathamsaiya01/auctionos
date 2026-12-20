@@ -11,8 +11,8 @@ export function Card({ className, hoverEffect = false, children, ...props }: Car
     <div
       className={twMerge(
         clsx(
-          'bg-admin-surface rounded-2xl border border-admin-border shadow-xs p-6',
-          hoverEffect && 'hover:shadow-premium hover:border-brand-200/80 transition-all duration-200',
+          'parchment-card rounded-2xl p-5 sm:p-6 transition-all duration-200',
+          hoverEffect && 'hover:shadow-premium hover:border-royal-gold hover:-translate-y-0.5',
           className
         )
       )}
@@ -54,11 +54,11 @@ export function MetricCard({
   const displayLabel = title || label || '';
 
   const themes = {
-    violet: 'bg-brand-50 text-brand-600 border-brand-100',
-    blue: 'bg-blue-50 text-blue-600 border-blue-100',
-    emerald: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-    amber: 'bg-amber-50 text-amber-600 border-amber-100',
-    rose: 'bg-rose-50 text-rose-600 border-rose-100',
+    violet: 'bg-royal-maroon/10 text-royal-maroon border-royal-borderGold/60',
+    blue: 'bg-royal-emerald/15 text-royal-forest border-royal-emerald/35',
+    emerald: 'bg-emerald-100 text-royal-forest border-emerald-400/60',
+    amber: 'bg-royal-gold/20 text-royal-brown border-royal-borderGold/70',
+    rose: 'bg-royal-red/15 text-royal-red border-royal-red/40',
   };
 
   const renderIcon = () => {
@@ -73,7 +73,7 @@ export function MetricCard({
   return (
     <div
       className={twMerge(
-        'bg-white rounded-2xl border border-admin-border p-5 shadow-xs hover:shadow-subtle transition-all duration-200 flex flex-col justify-between',
+        'parchment-card rounded-2xl p-5 hover:border-royal-gold transition-all duration-200 flex flex-col justify-between',
         className
       )}
     >

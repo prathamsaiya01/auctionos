@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { getRuntimeApiUrl } from './runtimeUrls';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+export const API_URL = getRuntimeApiUrl();
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -10,6 +11,7 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  config.baseURL = getRuntimeApiUrl();
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('auctionos_token');
     if (token) {

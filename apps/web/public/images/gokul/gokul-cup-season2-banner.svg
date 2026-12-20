@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Gokul Cup Season 2 Championship Banner">
+  <defs>
+    <!-- Deep Royal Maroon & Dark Burgundy Background Gradient -->
+    <linearGradient id="maroonBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#410B12" />
+      <stop offset="35%" stop-color="#781B20" />
+      <stop offset="65%" stop-color="#781B20" />
+      <stop offset="100%" stop-color="#410B12" />
+    </linearGradient>
+
+    <!-- Subtle Golden Halo Behind Title -->
+    <radialGradient id="titleGlow" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#F8E6AE" stop-opacity="0.26" />
+      <stop offset="45%" stop-color="#D4AF37" stop-opacity="0.11" />
+      <stop offset="100%" stop-color="#410B12" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Realistic Metallic Gold Gradient for Main Title -->
+    <linearGradient id="goldTitle" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF6D6" />
+      <stop offset="28%" stop-color="#F8E6AE" />
+      <stop offset="56%" stop-color="#D4AF37" />
+      <stop offset="82%" stop-color="#9E7818" />
+      <stop offset="100%" stop-color="#F8E6AE" />
+    </linearGradient>
+
+    <!-- Subtle Metallic Gold Gradient for SEASON 2 -->
+    <linearGradient id="goldSubtitle" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D4AF37" />
+      <stop offset="30%" stop-color="#F8E6AE" />
+      <stop offset="50%" stop-color="#FFF5D1" />
+      <stop offset="70%" stop-color="#F8E6AE" />
+      <stop offset="100%" stop-color="#D4AF37" />
+    </linearGradient>
+
+    <!-- Ornamental Divider Gradient -->
+    <linearGradient id="dividerGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0" />
+      <stop offset="20%" stop-color="#D4AF37" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#F8E6AE" stop-opacity="1" />
+      <stop offset="80%" stop-color="#D4AF37" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Luxury Micro-Diamond Texture Pattern -->
+    <pattern id="royalWeave" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M12 0 L24 12 L12 24 L0 12 Z" fill="none" stroke="#F8E6AE" stroke-width="0.45" stroke-opacity="0.065" />
+      <circle cx="12" cy="12" r="0.8" fill="#D4AF37" fill-opacity="0.06" />
+    </pattern>
+
+    <!-- Dimensional Depth Shadow for Gold Typography -->
+    <filter id="goldDepth" x="-10%" y="-15%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#220408" flood-opacity="0.85" />
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#D4AF37" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- Base Royal Maroon Surface -->
+  <rect x="0" y="0" width="1200" height="320" rx="22" fill="url(#maroonBg)" />
+  <rect x="0" y="0" width="1200" height="320" rx="22" fill="url(#royalWeave)" />
+  <rect x="0" y="0" width="1200" height="320" rx="22" fill="url(#titleGlow)" />
+
+  <!-- Outer Thin Gold Border & Inner Hairline -->
+  <rect x="14" y="14" width="1172" height="292" rx="16" fill="none" stroke="#D4AF37" stroke-width="1.8" stroke-opacity="0.85" />
+  <rect x="22" y="22" width="1156" height="276" rx="12" fill="none" stroke="#F8E6AE" stroke-width="0.7" stroke-opacity="0.35" />
+
+  <!-- Elegant Corner Detailing (4 Symmetrical Corners) -->
+  <g stroke="#F8E6AE" stroke-width="1.5" fill="none" opacity="0.9">
+    <!-- Top-Left -->
+    <path d="M 22 68 L 22 30 Q 22 22 30 22 L 68 22" stroke="#D4AF37" stroke-width="2.2" />
+    <path d="M 32 54 L 32 34 L 54 34" stroke="#F8E6AE" stroke-width="1" opacity="0.7" />
+    <polygon points="32,26 37,31 32,36 27,31" fill="#F8E6AE" stroke="none" />
+    <!-- Top-Right -->
+    <path d="M 1178 68 L 1178 30 Q 1178 22 1170 22 L 1132 22" stroke="#D4AF37" stroke-width="2.2" />
+    <path d="M 1168 54 L 1168 34 L 1146 34" stroke="#F8E6AE" stroke-width="1" opacity="0.7" />
+    <polygon points="1168,26 1173,31 1168,36 1163,31" fill="#F8E6AE" stroke="none" />
+    <!-- Bottom-Left -->
+    <path d="M 22 252 L 22 290 Q 22 298 30 298 L 68 298" stroke="#D4AF37" stroke-width="2.2" />
+    <path d="M 32 266 L 32 286 L 54 286" stroke="#F8E6AE" stroke-width="1" opacity="0.7" />
+    <polygon points="32,284 37,289 32,294 27,289" fill="#F8E6AE" stroke="none" />
+    <!-- Bottom-Right -->
+    <path d="M 1178 252 L 1178 290 Q 1178 298 1170 298 L 1132 298" stroke="#D4AF37" stroke-width="2.2" />
+    <path d="M 1168 266 L 1168 286 L 1146 286" stroke="#F8E6AE" stroke-width="1" opacity="0.7" />
+    <polygon points="1168,284 1173,289 1168,294 1163,289" fill="#F8E6AE" stroke="none" />
+  </g>
+
+  <!-- Main Heading: GOKUL CUP -->
+  <text
+    x="600"
+    y="148"
+    text-anchor="middle"
+    font-family="Cinzel, Georgia, 'Times New Roman', serif"
+    font-weight="900"
+    font-size="96"
+    letter-spacing="14"
+    fill="url(#goldTitle)"
+    filter="url(#goldDepth)"
+  >GOKUL CUP</text>
+
+  <!-- Sophisticated Gold Ornamental Divider -->
+  <g transform="translate(600, 186)">
+    <rect x="-260" y="-1" width="520" height="2" fill="url(#dividerGold)" />
+    <line x1="-180" y1="5" x2="-36" y2="5" stroke="#D4AF37" stroke-width="0.75" stroke-opacity="0.55" />
+    <line x1="36" y1="5" x2="180" y2="5" stroke="#D4AF37" stroke-width="0.75" stroke-opacity="0.55" />
+    <!-- Center Diamond Crest -->
+    <polygon points="0,-9 9,0 0,9 -9,0" fill="#F8E6AE" stroke="#410B12" stroke-width="1.2" />
+    <polygon points="0,-4.5 4.5,0 0,4.5 -4.5,0" fill="#D4AF37" />
+    <circle cx="-24" cy="0" r="2.3" fill="#F8E6AE" />
+    <circle cx="24" cy="0" r="2.3" fill="#F8E6AE" />
+    <circle cx="-46" cy="0" r="1.4" fill="#D4AF37" />
+    <circle cx="46" cy="0" r="1.4" fill="#D4AF37" />
+  </g>
+
+  <!-- Sub-heading: SEASON 2 -->
+  <text
+    x="600"
+    y="246"
+    text-anchor="middle"
+    font-family="Cinzel, Georgia, 'Times New Roman', serif"
+    font-weight="700"
+    font-size="34"
+    letter-spacing="16"
+    fill="url(#goldSubtitle)"
+    filter="url(#goldDepth)"
+  >SEASON 2</text>
+</svg>

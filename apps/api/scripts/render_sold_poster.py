@@ -215,9 +215,14 @@ def render_poster(data: dict, base_plate_path: str, web_public_dir: str, output_
     # 2. Composite Canva Master Base Plate cleanly over the portrait window
     canvas = Image.alpha_composite(canvas, base_plate)
 
+    template_variant = str(data.get("templateVariant") or "REGULAR").strip().upper()
+    is_marquee = template_variant == "MARQUEE"
+
     # 3. Auction Category badge centered cleanly on the gold painterly dab (tilted +4.5 deg)
+    # Regular SOLD and RETAINED posters share the Regular Sold template & gold dab;
+    # Marquee Player Cards preserve the built-in MARQUEE STAMP artwork instead of a gold dab.
     cat = (data.get("playerCategory") or "").strip().upper()
-    if cat:
+    if cat and not is_marquee:
         cat_font = ImageFont.truetype(FONT_SANS_BOLD, 25)
         cat_layer = Image.new("RGBA", (270, 64), (0, 0, 0, 0))
         cd = ImageDraw.Draw(cat_layer)
@@ -227,18 +232,27 @@ def render_poster(data: dict, base_plate_path: str, web_public_dir: str, output_
         rot_cat = cat_layer.rotate(4.5, resample=Image.Resampling.BICUBIC, expand=True)
         canvas.paste(rot_cat, (786 - rot_cat.width // 2, 512 - rot_cat.height // 2), rot_cat)
 
-    # 4. Player Name in cream-gold uppercase serif rotated +4.9 deg around crimson center (820, 656)
+    # 4. Player Name in cream-gold uppercase serif rotated +4.9 deg around crimson center
+    # On Marquee cards, keep name cleanly above the MARQUEE STAMP badge (y <= 660).
     player_name = (data.get("playerName") or "PLAYER").strip().upper()
-    lines, p_font = wrap_two_lines(player_name, FONT_SERIF_BOLD, max_width=450, start_size=92, min_size=52)
-    name_layer = Image.new("RGBA", (540, 260), (0, 0, 0, 0))
+    name_layer_h = 190 if is_marquee else 260
+    name_center_y = 568 if is_marquee else 656
+    lines, p_font = wrap_two_lines(
+        player_name,
+        FONT_SERIF_BOLD,
+        max_width=450,
+        start_size=80 if is_marquee else 92,
+        min_size=46 if is_marquee else 52,
+    )
+    name_layer = Image.new("RGBA", (540, name_layer_h), (0, 0, 0, 0))
     nd = ImageDraw.Draw(name_layer)
     line_heights = []
     for l in lines:
         b = nd.textbbox((0, 0), l, font=p_font)
         line_heights.append((b[2] - b[0], b[3] - b[1], b[0], b[1]))
-    gap = 12
+    gap = 10 if is_marquee else 12
     total_h = sum(h for _, h, _, _ in line_heights) + gap * (len(lines) - 1)
-    cur_y = (260 - total_h) / 2
+    cur_y = (name_layer_h - total_h) / 2
     for idx, l in enumerate(lines):
         lw, lh, bx, by = line_heights[idx]
         lx = (540 - lw) / 2 - bx
@@ -248,7 +262,7 @@ def render_poster(data: dict, base_plate_path: str, web_public_dir: str, output_
         cur_y += lh + gap
 
     rot_name = name_layer.rotate(4.92, resample=Image.Resampling.BICUBIC, expand=True)
-    canvas.paste(rot_name, (820 - rot_name.width // 2, 656 - rot_name.height // 2), rot_name)
+    canvas.paste(rot_name, (820 - rot_name.width // 2, name_center_y - rot_name.height // 2), rot_name)
 
     # 5. Winning Franchise Logo inside left wreath slot (x=618..748, y=868..1018)
     team_logo = load_image_from_source(data.get("winningTeamLogoUrl"), web_public_dir)

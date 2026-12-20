@@ -7,7 +7,13 @@ import {
   resolvePublicOrMemberTournament
 } from '../../middleware/tournamentAccess';
 import { AuctionService } from './auctionService';
-import { createAuctionSchema, placeBidSchema, BidSource, UserRole } from '@auctionos/shared';
+import {
+  createAuctionSchema,
+  placeBidSchema,
+  BidSource,
+  UserRole,
+  DEFAULT_FIXED_BID_INCREMENT
+} from '@auctionos/shared';
 import { z } from 'zod';
 
 const updateAuctionSettingsSchema = z
@@ -108,6 +114,7 @@ export class AuctionController {
           rules: {
             create: {
               incrementType: 'PRICE_TIER',
+              fixedIncrement: BigInt(DEFAULT_FIXED_BID_INCREMENT),
               minSquadLimit: tournamentSettings?.minSquadLimit ?? 11,
               maxSquadLimit: tournamentSettings?.maxSquadLimit ?? 15,
               minBasePrice: tournamentSettings?.minBasePrice ?? null

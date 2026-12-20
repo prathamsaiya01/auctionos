@@ -2,7 +2,11 @@
 
 import React, { useState } from 'react';
 import { Download, Check, AlertTriangle } from 'lucide-react';
-import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import {
+  OFFICIAL_CANVA_TEMPLATES,
+  resolveFranchiseLogoUrl,
+  resolvePosterTemplateMetadata
+} from '@auctionos/shared';
 import { TeamShield } from './TeamShield';
 import { ResponsivePlayerImage } from './ResponsivePlayerImage';
 import { buildSoldPosterFilename, renderSoldPosterBlob } from '@/lib/soldPosterRenderer';
@@ -14,6 +18,8 @@ export interface SoldPosterData {
   playerRole: string;
   playerPhotoUrl?: string | null;
   playerCategory?: string | null;
+  acquisitionType?: string | null;
+  posterTemplateRef?: string | null;
   winningTeamName: string;
   winningTeamId?: string | null;
   winningTeamAbbr: string;
@@ -51,6 +57,12 @@ export function SoldPoster({
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const effectiveTeamLogoUrl = resolveFranchiseLogoUrl(data.winningTeamLogoUrl, data.winningTeamId);
+  const isMarqueePoster =
+    data.acquisitionType === 'MARQUEE_DRAFT' ||
+    resolvePosterTemplateMetadata(data.posterTemplateRef).key === 'MARQUEE_PLAYER_CARD';
+  const basePlateSrc = isMarqueePoster
+    ? OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.baseAssetPath
+    : OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath;
 
   const handleDownload = async () => {
     setIsDownloading(true);
@@ -112,14 +124,18 @@ export function SoldPoster({
 
         {/* 2. Official Canva Reference Artwork Layer (borders, GKUG + AuctionOS, SOLD, frame, wreaths, Gateway) */}
         <img
-          src={OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath}
-          alt="Official Gokul Cup & AuctionOS SOLD Template"
+          src={basePlateSrc}
+          alt={
+            isMarqueePoster
+              ? 'Official Gokul Cup & AuctionOS MARQUEE Template'
+              : 'Official Gokul Cup & AuctionOS SOLD Template'
+          }
           className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-10"
           draggable={false}
         />
 
-        {/* 3. Auction Category on Gold Dab */}
-        {data.playerCategory && (
+        {/* 3. Auction Category on Gold Dab (Regular SOLD & RETAINED posters; Marquee uses MARQUEE STAMP) */}
+        {data.playerCategory && !isMarqueePoster && (
           <div
             className="absolute z-20 flex items-center justify-center pointer-events-none"
             style={{
@@ -139,13 +155,23 @@ export function SoldPoster({
         {/* 4. Player Name on Crimson Brush */}
         <div
           className="absolute z-20 flex items-center justify-center text-center pointer-events-none px-1"
-          style={{
-            left: '48.2%',
-            top: '41.4%',
-            width: '40.8%',
-            height: '18.0%',
-            transform: 'rotate(-4.92deg)'
-          }}
+          style={
+            isMarqueePoster
+              ? {
+                  left: '48.2%',
+                  top: '37.5%',
+                  width: '41.5%',
+                  height: '14.5%',
+                  transform: 'rotate(-4.92deg)'
+                }
+              : {
+                  left: '48.2%',
+                  top: '41.4%',
+                  width: '40.8%',
+                  height: '18.0%',
+                  transform: 'rotate(-4.92deg)'
+                }
+          }
         >
           <span
             className="font-serif font-black uppercase text-[#F9E9B8] leading-[0.95] drop-shadow-[0_3px_4px_rgba(40,6,6,0.75)] break-words max-w-full"

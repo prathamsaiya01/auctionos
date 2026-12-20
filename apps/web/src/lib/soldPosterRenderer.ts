@@ -1,5 +1,16 @@
 import type { SoldPosterData } from '@/components/ui/SoldPoster';
-import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import {
+  OFFICIAL_CANVA_TEMPLATES,
+  resolveFranchiseLogoUrl,
+  resolvePosterTemplateMetadata
+} from '@auctionos/shared';
+
+function isMarqueePosterData(data: SoldPosterData): boolean {
+  return (
+    data.acquisitionType === 'MARQUEE_DRAFT' ||
+    resolvePosterTemplateMetadata(data.posterTemplateRef).key === 'MARQUEE_PLAYER_CARD'
+  );
+}
 import { getImageSourceCandidates } from './mediaUrl';
 
 function formatInr(val: number): string {
@@ -118,11 +129,17 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
     }
 
     // 2. Load Base Plate & Optional Team Logo in parallel
+    const isMarqueePoster = isMarqueePosterData(data);
+    const baseAssetPath = isMarqueePoster
+      ? OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.baseAssetPath
+      : OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath;
     const effectiveLogoUrl = resolveFranchiseLogoUrl(data.winningTeamLogoUrl, data.winningTeamId);
     const [baseRes, teamLogoRes] = await Promise.all([
-      loadUntaintedImage(OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath, undefined, {
+      loadUntaintedImage(baseAssetPath, undefined, {
         required: true,
-        label: 'official SOLD poster template plate'
+        label: isMarqueePoster
+          ? 'official MARQUEE poster template plate'
+          : 'official SOLD poster template plate'
       }),
       effectiveLogoUrl
         ? loadUntaintedImage(effectiveLogoUrl, data.winningTeamId || undefined, { required: false })
@@ -166,8 +183,8 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
       ctx.drawImage(baseRes.image, 0, 0, 1199, 1312);
     }
 
-    // 5. Category on gold brush dab
-    if (data.playerCategory) {
+    // 5. Category on gold brush dab (Regular SOLD & RETAINED posters; Marquee uses MARQUEE STAMP)
+    if (data.playerCategory && !isMarqueePoster) {
       ctx.save();
       ctx.translate(786, 512);
       ctx.rotate((-4.5 * Math.PI) / 180);
@@ -181,10 +198,10 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
 
     // 6. Player Name
     ctx.save();
-    ctx.translate(820, 656);
+    ctx.translate(820, isMarqueePoster ? 568 : 656);
     ctx.rotate((-4.92 * Math.PI) / 180);
     ctx.fillStyle = '#F9E9B8';
-    ctx.font = 'bold 84px Georgia, serif';
+    ctx.font = isMarqueePoster ? 'bold 74px Georgia, serif' : 'bold 84px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(40,6,6,0.65)';
@@ -195,8 +212,9 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
       ctx.fillText(words[0] || 'PLAYER', 0, 0, 440);
     } else {
       const mid = Math.ceil(words.length / 2);
-      ctx.fillText(words.slice(0, mid).join(' '), 0, -46, 440);
-      ctx.fillText(words.slice(mid).join(' '), 0, 46, 440);
+      const lineOffset = isMarqueePoster ? 38 : 46;
+      ctx.fillText(words.slice(0, mid).join(' '), 0, -lineOffset, 440);
+      ctx.fillText(words.slice(mid).join(' '), 0, lineOffset, 440);
     }
     ctx.restore();
 
@@ -289,5 +307,11 @@ export async function renderSoldPosterBlob(data: SoldPosterData): Promise<Blob> 
 export function buildSoldPosterFilename(data: SoldPosterData): string {
   const safePlayer = (data.playerName || 'Player').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   const safeTeam = (data.winningTeamAbbr || 'TEAM').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
-  return `${safePlayer}_SOLD_${safeTeam}.png`;
+  const tag =
+    data.acquisitionType === 'RETAINED' || String(data.playerCategory || '').toUpperCase() === 'RETAINED'
+      ? 'RETAINED'
+      : isMarqueePosterData(data)
+        ? 'MARQUEE'
+        : 'SOLD';
+  return `${safePlayer}_${tag}_${safeTeam}.png`;
 }

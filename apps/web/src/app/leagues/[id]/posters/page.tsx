@@ -79,6 +79,8 @@ export default function PublicSoldPostersPage() {
           playerRole: pur.player.role,
           playerPhotoUrl: pur.player.photoUrl,
           playerCategory: pur.player.playerCategory,
+          acquisitionType: pur.acquisitionType || 'AUCTION',
+          posterTemplateRef: pur.posterTemplateRef || null,
           winningTeamId: team.id,
           winningTeamName: team.name,
           winningTeamAbbr: team.abbreviation,

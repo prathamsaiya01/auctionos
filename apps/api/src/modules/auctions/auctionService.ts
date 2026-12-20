@@ -6,6 +6,7 @@ import {
   SOCKET_EVENTS,
   SOCKET_ROOMS,
   AuctionSnapshot,
+  DEFAULT_FIXED_BID_INCREMENT,
   OFFICIAL_CANVA_TEMPLATES,
   UserRole,
   resolveUnifiedLifecyclePhase
@@ -13,6 +14,7 @@ import {
 import {
   validateBid,
   calculateNextBid,
+  resolveConfiguredBidIncrement,
   calculatePurseState,
   aggregateAuthoritativePurchases
 } from '@auctionos/auction-engine';
@@ -213,6 +215,8 @@ export class AuctionService {
           },
           create: {
             auctionId,
+            incrementType: 'PRICE_TIER',
+            fixedIncrement: BigInt(DEFAULT_FIXED_BID_INCREMENT),
             minSquadLimit: nextMinSquad,
             maxSquadLimit: nextMaxSquad,
             minBasePrice:
@@ -379,15 +383,37 @@ export class AuctionService {
     const customTiers = Array.isArray(auction.rules?.tiersJson)
       ? (auction.rules.tiersJson as any[])
       : undefined;
+    const incrementOptions = {
+      incrementType: auction.rules?.incrementType ?? undefined,
+      fixedIncrement:
+        auction.rules?.fixedIncrement !== undefined && auction.rules?.fixedIncrement !== null
+          ? Number(auction.rules.fixedIncrement)
+          : undefined
+    };
 
     let currentLotSnapshot = null;
     let nextBidAmount = 0;
+    let bidIncrement = resolveConfiguredBidIncrement(
+      minBasePrice || 0,
+      customTiers,
+      incrementOptions
+    );
 
     if (activeLot) {
       const currentBidNum = Number(activeLot.currentBid);
       const basePriceNum = Number(activeLot.basePrice);
-      const { nextBid } = calculateNextBid(currentBidNum, basePriceNum, customTiers);
+      const { nextBid } = calculateNextBid(
+        currentBidNum,
+        basePriceNum,
+        customTiers,
+        incrementOptions
+      );
       nextBidAmount = nextBid;
+      bidIncrement = resolveConfiguredBidIncrement(
+        Math.max(currentBidNum, basePriceNum),
+        customTiers,
+        incrementOptions
+      );
 
       const highestTeam = highestBid?.team;
 
@@ -607,6 +633,7 @@ export class AuctionService {
       countdownRemainingSeconds,
       countdownEndsAt,
       nextBidAmount,
+      bidIncrement,
       isPaused: auction.isPaused,
       sequenceLocked: auction.sequenceLocked,
       randomizedAt: auction.randomizedAt ? auction.randomizedAt.toISOString() : null,
@@ -1484,7 +1511,12 @@ export class AuctionService {
         maxSquadLimit: maxSquadSize,
         minSquadLimit: minSquadSize,
         minBasePrice,
-        customTiers
+        customTiers,
+        incrementType: auction.rules?.incrementType ?? undefined,
+        fixedIncrement:
+          auction.rules?.fixedIncrement !== undefined && auction.rules?.fixedIncrement !== null
+            ? Number(auction.rules.fixedIncrement)
+            : undefined
       });
 
       if (!validation.isValid) {

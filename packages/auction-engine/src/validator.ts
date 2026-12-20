@@ -22,6 +22,8 @@ export interface BidValidationContext {
   totalKitty?: number;
   amountSpent?: number;
   customTiers?: BidTierRule[];
+  incrementType?: string | null;
+  fixedIncrement?: number | null;
 }
 
 export interface ValidationResult {
@@ -74,7 +76,10 @@ export function validateBid(ctx: BidValidationContext): ValidationResult {
   }
 
   // Validate exact bid amount
-  const { nextBid } = calculateNextBid(ctx.currentBid, ctx.basePrice, ctx.customTiers);
+  const { nextBid } = calculateNextBid(ctx.currentBid, ctx.basePrice, ctx.customTiers, {
+    incrementType: ctx.incrementType,
+    fixedIncrement: ctx.fixedIncrement
+  });
   if (ctx.bidAmount < nextBid) {
     return {
       isValid: false,

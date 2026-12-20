@@ -270,6 +270,7 @@ export interface AuctionSnapshot {
   countdownRemainingSeconds?: number | null;
   countdownEndsAt?: string | null;
   nextBidAmount: number;
+  bidIncrement?: number;
   isPaused: boolean;
   sequenceLocked?: boolean;
   randomizedAt?: string | null;

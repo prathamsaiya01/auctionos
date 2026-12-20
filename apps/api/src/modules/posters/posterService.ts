@@ -3,7 +3,11 @@ import path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
 import { prisma } from '@auctionos/database';
-import { OFFICIAL_CANVA_TEMPLATES, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import {
+  OFFICIAL_CANVA_TEMPLATES,
+  resolveFranchiseLogoUrl,
+  resolvePosterTemplateMetadata
+} from '@auctionos/shared';
 
 const execFileAsync = promisify(execFile);
 
@@ -50,21 +54,42 @@ function resolveRepoRoot(): string {
 const REPO_ROOT = resolveRepoRoot();
 const SCRIPT_PATH = path.join(REPO_ROOT, 'apps/api/scripts/render_sold_poster.py');
 const WEB_PUBLIC_DIR = path.join(REPO_ROOT, 'apps/web/public');
-const BASE_PLATE_PATH = path.join(
+const REGULAR_BASE_PLATE_PATH = path.join(
   WEB_PUBLIC_DIR,
   OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.baseAssetPath.replace(/^\//, '')
 );
+const MARQUEE_BASE_PLATE_PATH = path.join(
+  WEB_PUBLIC_DIR,
+  OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.baseAssetPath.replace(/^\//, '')
+);
 const POSTERS_DIR = path.join(REPO_ROOT, 'apps/api/storage/posters');
+const RETAINED_POSTER_PREFIX = 'retained-';
 
 const inFlight = new Map<string, Promise<string | null>>();
+const retainedErrors = new Map<string, string>();
 
 export class PosterService {
-  static getPosterFilePath(purchaseId: string): string {
-    return path.join(POSTERS_DIR, `${purchaseId}.png`);
+  static getRetainedPosterKey(retainedId: string): string {
+    return `${RETAINED_POSTER_PREFIX}${retainedId}`;
   }
 
-  static async invalidateReversedPoster(purchaseId: string): Promise<void> {
-    const filePath = PosterService.getPosterFilePath(purchaseId);
+  static parseRetainedPosterId(posterId: string): string | null {
+    if (!posterId || !posterId.startsWith(RETAINED_POSTER_PREFIX)) return null;
+    const id = posterId.slice(RETAINED_POSTER_PREFIX.length).trim();
+    return id || null;
+  }
+
+  static getRetainedPosterError(retainedId: string): string | null {
+    return retainedErrors.get(PosterService.getRetainedPosterKey(retainedId)) ?? null;
+  }
+
+  static getPosterFilePath(posterId: string): string {
+    return path.join(POSTERS_DIR, `${posterId}.png`);
+  }
+
+  static async invalidateReversedPoster(posterId: string): Promise<void> {
+    retainedErrors.delete(posterId);
+    const filePath = PosterService.getPosterFilePath(posterId);
     if (fs.existsSync(filePath)) {
       try {
         fs.unlinkSync(filePath);
@@ -75,7 +100,7 @@ export class PosterService {
   }
 
   /**
-   * Idempotently renders the faithful 1199x1312 SOLD poster PNG strictly for a committed,
+   * Idempotently renders the faithful 1199x1312 SOLD or MARQUEE poster PNG strictly for a committed,
    * non-reversed Purchase ID. Never throws into caller auction paths.
    */
   static async generatePosterForPurchase(
@@ -121,8 +146,21 @@ export class PosterService {
           return null;
         }
 
+        const isMarqueePurchase =
+          purchase.acquisitionType === 'MARQUEE_DRAFT' ||
+          resolvePosterTemplateMetadata(purchase.posterTemplateRef).key === 'MARQUEE_PLAYER_CARD';
+        const expectedTemplateRef = isMarqueePurchase
+          ? OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.templateRef
+          : OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.templateRef;
+        const basePlatePath = isMarqueePurchase ? MARQUEE_BASE_PLATE_PATH : REGULAR_BASE_PLATE_PATH;
+
         const outputPath = PosterService.getPosterFilePath(purchaseId);
-        if (!forceRegenerate && purchase.posterStatus === 'READY' && fs.existsSync(outputPath)) {
+        if (
+          !forceRegenerate &&
+          purchase.posterStatus === 'READY' &&
+          fs.existsSync(outputPath) &&
+          (!isMarqueePurchase || purchase.posterTemplateRef === expectedTemplateRef)
+        ) {
           return outputPath;
         }
 
@@ -145,7 +183,8 @@ export class PosterService {
           winningTeamColor: purchase.team.color,
           winningTeamLogoUrl: resolvedTeamLogoUrl,
           finalPrice: Number(purchase.purchasePrice),
-          tournamentName: purchase.player.tournament?.name || 'Gokul Cup 2027'
+          tournamentName: purchase.player.tournament?.name || 'Gokul Cup 2027',
+          templateVariant: isMarqueePurchase ? 'MARQUEE' : 'REGULAR'
         };
 
         const pythonBin = resolvePythonExecutable();
@@ -154,7 +193,7 @@ export class PosterService {
           [
             SCRIPT_PATH,
             '--base-plate',
-            BASE_PLATE_PATH,
+            basePlatePath,
             '--web-public',
             WEB_PUBLIC_DIR,
             '--output',
@@ -171,7 +210,7 @@ export class PosterService {
           data: {
             posterStatus: 'READY',
             posterUrl,
-            posterTemplateRef: OFFICIAL_CANVA_TEMPLATES.REGULAR_SOLD_POSTER.templateRef,
+            posterTemplateRef: expectedTemplateRef,
             posterGeneratedAt: new Date(),
             posterError: null
           }
@@ -213,6 +252,106 @@ export class PosterService {
     })();
 
     inFlight.set(purchaseId, job);
+    return job;
+  }
+
+  /**
+   * Idempotently renders the 1199x1312 RETAINED player poster using the exact official
+   * Regular Sold Canva template (https://canva.link/n3z1yc4aqewaim7) with category label "RETAINED".
+   * Generated only once per retained player unless forceRegenerate is explicitly requested.
+   */
+  static async generatePosterForRetainedPlayer(
+    retainedId: string,
+    forceRegenerate = false
+  ): Promise<string | null> {
+    if (!retainedId) return null;
+
+    const posterKey = PosterService.getRetainedPosterKey(retainedId);
+    const existingPromise = inFlight.get(posterKey);
+    if (existingPromise) return existingPromise;
+
+    const job = (async () => {
+      try {
+        const outputPath = PosterService.getPosterFilePath(posterKey);
+        if (!forceRegenerate && fs.existsSync(outputPath)) {
+          retainedErrors.delete(posterKey);
+          return outputPath;
+        }
+
+        const retained = await prisma.retainedPlayer.findUnique({
+          where: { id: retainedId },
+          include: {
+            player: {
+              include: {
+                tournament: { select: { id: true, name: true } }
+              }
+            },
+            team: {
+              select: {
+                id: true,
+                name: true,
+                abbreviation: true,
+                color: true,
+                logoUrl: true
+              }
+            }
+          }
+        });
+
+        if (!retained || !retained.player || !retained.team) return null;
+
+        fs.mkdirSync(POSTERS_DIR, { recursive: true });
+
+        const resolvedTeamLogoUrl = resolveFranchiseLogoUrl(
+          retained.team.logoUrl,
+          retained.team.id
+        );
+
+        const payload = {
+          purchaseId: posterKey,
+          lotNumber: null,
+          playerName: retained.player.fullName,
+          playerCategory: 'RETAINED',
+          playerPhotoUrl: retained.player.photoUrl,
+          winningTeamName: retained.team.name,
+          winningTeamId: retained.team.id,
+          winningTeamAbbr: retained.team.abbreviation,
+          winningTeamColor: retained.team.color,
+          winningTeamLogoUrl: resolvedTeamLogoUrl,
+          finalPrice: Number(retained.retentionPrice ?? 0),
+          tournamentName: retained.player.tournament?.name || 'Gokul Cup 2027',
+          templateVariant: 'REGULAR'
+        };
+
+        const pythonBin = resolvePythonExecutable();
+        await execFileAsync(
+          pythonBin,
+          [
+            SCRIPT_PATH,
+            '--base-plate',
+            REGULAR_BASE_PLATE_PATH,
+            '--web-public',
+            WEB_PUBLIC_DIR,
+            '--output',
+            outputPath,
+            '--input-json',
+            JSON.stringify(payload)
+          ],
+          { timeout: 25000 }
+        );
+
+        retainedErrors.delete(posterKey);
+        return outputPath;
+      } catch (err: any) {
+        console.error(`[PosterService] Failed generating retained poster for ${retainedId}:`, err?.message || err);
+        retainedErrors.set(posterKey, err?.message || 'Retained poster render failed');
+        return null;
+      } finally {
+        inFlight.delete(posterKey);
+      }
+    })();
+
+    inFlight.set(posterKey, job);
     return job;
   }
 }

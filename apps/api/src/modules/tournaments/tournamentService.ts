@@ -1,7 +1,12 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma, TournamentStatus, AuctionStatus, LotStatus, UserRole } from '@auctionos/database';
-import { SOCKET_EVENTS, SOCKET_ROOMS, resolveUnifiedLifecyclePhase } from '@auctionos/shared';
+import {
+  DEFAULT_FIXED_BID_INCREMENT,
+  SOCKET_EVENTS,
+  SOCKET_ROOMS,
+  resolveUnifiedLifecyclePhase
+} from '@auctionos/shared';
 import { config } from '../../config/env';
 import { GokulCupSeason2ResetService } from './gokulCupSeason2ResetService';
 
@@ -757,7 +762,8 @@ export class TournamentService {
           rules: {
             create: {
               incrementType: sourceAuction?.rules?.incrementType || 'PRICE_TIER',
-              fixedIncrement: sourceAuction?.rules?.fixedIncrement || BigInt(500),
+              fixedIncrement:
+                sourceAuction?.rules?.fixedIncrement || BigInt(DEFAULT_FIXED_BID_INCREMENT),
               tiersJson: sourceAuction?.rules?.tiersJson ?? undefined,
               minSquadLimit: source.settings?.minSquadLimit ?? 11,
               maxSquadLimit: source.settings?.maxSquadLimit ?? 15,

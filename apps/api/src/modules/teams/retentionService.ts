@@ -307,6 +307,11 @@ export class RetentionService {
     );
 
     await RetentionService.emitUpdates(result.tournamentId, result.auctionIds, params.teamId);
+    import('../posters/posterService')
+      .then(({ PosterService }) => {
+        void PosterService.generatePosterForRetainedPlayer(result.created.id);
+      })
+      .catch(() => {});
 
     return {
       ...result.created,
@@ -404,6 +409,11 @@ export class RetentionService {
     });
 
     await RetentionService.emitUpdates(result.tournamentId, result.auctionIds, params.teamId);
+    import('../posters/posterService')
+      .then(({ PosterService }) => {
+        void PosterService.generatePosterForRetainedPlayer(result.saved.id, true);
+      })
+      .catch(() => {});
 
     return {
       ...result.saved,
@@ -498,6 +508,11 @@ export class RetentionService {
     });
 
     await RetentionService.emitUpdates(result.tournamentId, result.auctionIds, params.teamId);
+    import('../posters/posterService')
+      .then(({ PosterService }) => {
+        void PosterService.invalidateReversedPoster(PosterService.getRetainedPosterKey(result.removedId));
+      })
+      .catch(() => {});
 
     return result;
   }

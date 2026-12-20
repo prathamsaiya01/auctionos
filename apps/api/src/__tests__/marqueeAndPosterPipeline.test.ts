@@ -502,6 +502,7 @@ test('OutboxWorker generates real 1199x1312 SOLD posters with original franchise
     tournamentFindUnique: prisma.tournament.findUnique,
     tournamentFindFirst: prisma.tournament.findFirst,
     playerFindUnique: prisma.player.findUnique,
+    retainedFindMany: (prisma as any).retainedPlayer.findMany,
     userFindUnique: prisma.user.findUnique
   };
 
@@ -560,6 +561,7 @@ test('OutboxWorker generates real 1199x1312 SOLD posters with original franchise
     settings: { showPriceInPublic: true }
   });
   (prisma.player as any).findUnique = async () => null;
+  (prisma as any).retainedPlayer.findMany = async () => [];
   (prisma.user as any).findUnique = async ({ where }: any) => ({
     id: where.id || 'admin-1',
     role: UserRole.SUPER_ADMIN,
@@ -649,6 +651,7 @@ test('OutboxWorker generates real 1199x1312 SOLD posters with original franchise
     (prisma.tournament as any).findUnique = orig.tournamentFindUnique;
     (prisma.tournament as any).findFirst = orig.tournamentFindFirst;
     (prisma.player as any).findUnique = orig.playerFindUnique;
+    (prisma as any).retainedPlayer.findMany = orig.retainedFindMany;
     (prisma.user as any).findUnique = orig.userFindUnique;
   }
 });

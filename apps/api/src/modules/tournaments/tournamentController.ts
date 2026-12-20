@@ -8,6 +8,7 @@ import {
 } from '../../middleware/tournamentAccess';
 import {
   createTournamentSchema,
+  DEFAULT_FIXED_BID_INCREMENT,
   TournamentStatus,
   AuctionMode,
   AuctionStatus,
@@ -608,7 +609,10 @@ export class TournamentController {
             rules: a.rules
               ? {
                   ...a.rules,
-                  fixedIncrement: toSafeMonetaryNumber(a.rules.fixedIncrement, 500),
+                  fixedIncrement: toSafeMonetaryNumber(
+                    a.rules.fixedIncrement,
+                    DEFAULT_FIXED_BID_INCREMENT
+                  ),
                   minBasePrice: toSafeMonetaryNumber(a.rules.minBasePrice, null)
                 }
               : null
@@ -757,7 +761,9 @@ export class TournamentController {
               rules: {
                 create: {
                   incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
-                  fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                  fixedIncrement: BigInt(
+                    data.bidIncrementRules?.fixedIncrement || DEFAULT_FIXED_BID_INCREMENT
+                  ),
                   tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                   minSquadLimit: data.minSquadSize,
                   maxSquadLimit: data.maxSquadSize,
@@ -857,7 +863,9 @@ export class TournamentController {
                 rules: {
                   create: {
                     incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
-                    fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                    fixedIncrement: BigInt(
+                    data.bidIncrementRules?.fixedIncrement || DEFAULT_FIXED_BID_INCREMENT
+                  ),
                     tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                     minSquadLimit: childMin,
                     maxSquadLimit: childMax,
@@ -1046,7 +1054,9 @@ export class TournamentController {
               create: {
                 auctionId: primaryAuction.id,
                 incrementType: data.bidIncrementRules?.incrementType || 'PRICE_TIER',
-                fixedIncrement: BigInt(data.bidIncrementRules?.fixedIncrement || 500),
+                fixedIncrement: BigInt(
+                  data.bidIncrementRules?.fixedIncrement || DEFAULT_FIXED_BID_INCREMENT
+                ),
                 tiersJson: data.bidIncrementRules?.tiers ?? undefined,
                 minSquadLimit: resolvedMinSquad,
                 maxSquadLimit: resolvedMaxSquad,
@@ -1693,6 +1703,8 @@ export class TournamentController {
             currency: parent.currency,
             rules: {
               create: {
+                incrementType: 'PRICE_TIER',
+                fixedIncrement: BigInt(DEFAULT_FIXED_BID_INCREMENT),
                 minSquadLimit: minSquad,
                 maxSquadLimit: maxSquad,
                 minBasePrice: minBase

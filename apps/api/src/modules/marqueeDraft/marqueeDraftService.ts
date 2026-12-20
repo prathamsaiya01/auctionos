@@ -6,6 +6,7 @@ import {
   MarqueeDraftSnapshotDto,
   MarqueeFinalizationConflictDto,
   MarqueeTeamRef,
+  OFFICIAL_CANVA_TEMPLATES,
   SOCKET_EVENTS,
   SOCKET_ROOMS,
   resolveUnifiedLifecyclePhase
@@ -4825,7 +4826,8 @@ export class MarqueeDraftService {
             purchasePrice: entry.feeBigInt,
             acquisitionType: 'MARQUEE_DRAFT',
             soldAt: now,
-            posterStatus: null
+            posterStatus: 'PENDING',
+            posterTemplateRef: OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.templateRef
           }
         });
 
@@ -4933,6 +4935,15 @@ export class MarqueeDraftService {
     );
 
     if (!committed.alreadyFinalized) {
+      import('../posters/posterService')
+        .then(({ PosterService }) => {
+          for (const alloc of committed.allocationsCreated) {
+            if (alloc.purchaseId) {
+              void PosterService.generatePosterForPurchase(alloc.purchaseId);
+            }
+          }
+        })
+        .catch(() => {});
       const rooms = MarqueeDraftService.getRooms(committed.tournamentId, committed.categoryKey);
       MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_DRAFT_FINALIZED, publicSnap);
       MarqueeDraftService.emitRoomsEvent(rooms, SOCKET_EVENTS.MARQUEE_PLAYER_ALLOCATED, {
@@ -5168,7 +5179,8 @@ export class MarqueeDraftService {
           purchasePrice: feeBigInt,
           acquisitionType: 'MARQUEE_DRAFT',
           soldAt: now,
-          posterStatus: null
+          posterStatus: 'PENDING',
+          posterTemplateRef: OFFICIAL_CANVA_TEMPLATES.MARQUEE_PLAYER_CARD.templateRef
         }
       });
 
@@ -5246,9 +5258,22 @@ export class MarqueeDraftService {
       return {
         tournamentId: draft.tournamentId,
         categoryKey: draft.categoryKey,
+        oldPurchaseId: oldAlloc.purchaseId || null,
+        newPurchaseId: newPurchase.id,
         auctionIds: draft.tournament.auctions.map((a) => a.id)
       };
     });
+
+    import('../posters/posterService')
+      .then(async ({ PosterService }) => {
+        if (txRes.oldPurchaseId) {
+          await PosterService.invalidateReversedPoster(txRes.oldPurchaseId);
+        }
+        if (txRes.newPurchaseId) {
+          void PosterService.generatePosterForPurchase(txRes.newPurchaseId);
+        }
+      })
+      .catch(() => {});
 
     const publicSnap = await MarqueeDraftService.broadcastPublicState(
       txRes.tournamentId,

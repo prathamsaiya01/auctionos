@@ -11,7 +11,17 @@ import { AuctionOSLogo } from '@/components/ui/AuctionOSLogo';
 import { ResponsivePlayerImage } from '@/components/ui/ResponsivePlayerImage';
 import { PlayerSpotlight } from '@/components/players/PlayerSpotlight';
 import { api } from '@/lib/api';
-import { BidSource, LotStatus, AuctionStatus, SOCKET_EVENTS, OFFICIAL_CANVA_TEMPLATES, formatPlayerNumber, validatePlayerBasePrice, resolveFranchiseLogoUrl } from '@auctionos/shared';
+import {
+  BidSource,
+  LotStatus,
+  AuctionStatus,
+  SOCKET_EVENTS,
+  DEFAULT_FIXED_BID_INCREMENT,
+  OFFICIAL_CANVA_TEMPLATES,
+  formatPlayerNumber,
+  validatePlayerBasePrice,
+  resolveFranchiseLogoUrl
+} from '@auctionos/shared';
 import { SoldCelebrationOverlay } from '@/components/ui/SoldCelebrationOverlay';
 import { useAuctionResultAnnouncement } from '@/lib/useAuctionResultAnnouncement';
 import {
@@ -130,7 +140,7 @@ export default function AuctioneerConsolePage() {
 
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [customBidAmount, setCustomBidAmount] = useState<number | ''>('');
-  const [activeBidIncrement, setActiveBidIncrement] = useState(2000);
+  const [activeBidIncrement, setActiveBidIncrement] = useState(DEFAULT_FIXED_BID_INCREMENT);
   const [showCustomInput, setShowCustomInput] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmittingSold, setIsSubmittingSold] = useState(false);
@@ -381,6 +391,8 @@ export default function AuctioneerConsolePage() {
           playerName: p.playerName,
           playerRole: p.playerRole,
           playerCategory: p.playerCategory,
+          acquisitionType: p.acquisitionType || 'AUCTION',
+          posterTemplateRef: p.posterTemplateRef || null,
           playerPhotoUrl: p.playerPhotoUrl,
           winningTeamId: p.winningTeamId,
           winningTeamName: p.winningTeamName,
@@ -425,13 +437,24 @@ export default function AuctioneerConsolePage() {
     setHostZipProgress({ done: 0, total: hostPosterEntries.length });
     try {
       const files: Array<{ name: string; data: Uint8Array }> = [];
+      const usedNames = new Set<string>();
       const failedNames: string[] = [];
       for (let i = 0; i < hostPosterEntries.length; i++) {
         const entry = hostPosterEntries[i];
         try {
           const blob = await renderSoldPosterBlob(entry);
           const buf = new Uint8Array(await blob.arrayBuffer());
-          files.push({ name: buildSoldPosterFilename(entry), data: buf });
+          let fileName = buildSoldPosterFilename(entry);
+          if (usedNames.has(fileName)) {
+            const dotIdx = fileName.lastIndexOf('.');
+            const base = dotIdx >= 0 ? fileName.slice(0, dotIdx) : fileName;
+            const ext = dotIdx >= 0 ? fileName.slice(dotIdx) : '.png';
+            let counter = 2;
+            while (usedNames.has(`${base}_${counter}${ext}`)) counter++;
+            fileName = `${base}_${counter}${ext}`;
+          }
+          usedNames.add(fileName);
+          files.push({ name: fileName, data: buf });
         } catch (err: any) {
           failedNames.push(`${entry.playerName}: ${err?.message || 'failed'}`);
         }
@@ -804,6 +827,7 @@ export default function AuctioneerConsolePage() {
         bidSource: BidSource.HOST_MANUAL
       });
       setCustomBidAmount('');
+      setActiveBidIncrement(snapshot?.bidIncrement ?? DEFAULT_FIXED_BID_INCREMENT);
       setShowCustomInput(false);
     } catch (err: any) {
       const targetTeam = snapshot?.teams?.find((t) => t.teamId === teamId);
@@ -862,6 +886,7 @@ export default function AuctioneerConsolePage() {
       });
 
       setCustomBidAmount('');
+      setActiveBidIncrement(snapshot?.bidIncrement ?? DEFAULT_FIXED_BID_INCREMENT);
       setShowCustomInput(false);
 
       const confirmedPurchaseId = soldRes?.data?.purchaseId || snapshot.currentLot.lotId;
@@ -1100,7 +1125,9 @@ export default function AuctioneerConsolePage() {
     : currentLot?.basePrice || 5000;
 
   // Effective bid amount
-  const effectiveRaiseAmount = customBidAmount ? Number(customBidAmount) : snapshot?.nextBidAmount || 5000;
+  const effectiveRaiseAmount = customBidAmount
+    ? Number(customBidAmount)
+    : snapshot?.nextBidAmount || DEFAULT_FIXED_BID_INCREMENT;
 
   // Countdown timer circle math
   const configuredCountdown = snapshot?.countdownSeconds || 15;
@@ -1926,7 +1953,10 @@ export default function AuctioneerConsolePage() {
                         INCREMENT
                       </span>
                       <div className="text-sm sm:text-lg font-black text-royal-emerald tabular-nums tracking-tight leading-tight mt-0.5">
-                        + ₹{Math.max(1000, snapshot.nextBidAmount - (currentLot.currentBid || currentLot.basePrice)).toLocaleString()}
+                        + ₹{(currentLot.currentBid > 0
+                          ? Math.max(0, snapshot.nextBidAmount - currentLot.currentBid)
+                          : snapshot.bidIncrement ?? DEFAULT_FIXED_BID_INCREMENT
+                        ).toLocaleString()}
                       </div>
                     </div>
                   </div>
@@ -2033,7 +2063,10 @@ export default function AuctioneerConsolePage() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setCustomBidAmount('')}
+                      onClick={() => {
+                        setCustomBidAmount('');
+                        setActiveBidIncrement(snapshot.bidIncrement ?? DEFAULT_FIXED_BID_INCREMENT);
+                      }}
                       className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase border cursor-pointer transition-all min-h-[32px] whitespace-nowrap truncate ${
                         !customBidAmount
                           ? 'bg-[#075C4C] text-[#FFF7E6] border-[#F0C56C]/60'
@@ -2042,8 +2075,8 @@ export default function AuctioneerConsolePage() {
                     >
                       Min (₹{snapshot.nextBidAmount.toLocaleString()})
                     </button>
-                    {[1000, 2000, 4000].map((jump) => {
-                      const isActiveJump = activeBidIncrement === jump;
+                    {[2000, 4000, 5000].map((jump) => {
+                      const isActiveJump = Boolean(customBidAmount) && activeBidIncrement === jump;
                       return (
                         <button
                           key={jump}
@@ -3235,6 +3268,8 @@ export default function AuctioneerConsolePage() {
                           playerName: p.playerName,
                           playerRole: p.playerRole,
                           playerCategory: p.playerCategory,
+                          acquisitionType: p.acquisitionType || 'AUCTION',
+                          posterTemplateRef: p.posterTemplateRef || null,
                           playerPhotoUrl: p.playerPhotoUrl,
                           winningTeamId: p.winningTeamId,
                           winningTeamName: p.winningTeamName,

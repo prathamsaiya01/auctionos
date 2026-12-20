@@ -78,12 +78,10 @@ export const SOCKET_EVENTS = {
   MARQUEE_SELECTION_UNDONE: 'marquee:selection:undone'
 } as const;
 
+export const DEFAULT_FIXED_BID_INCREMENT = 2000;
+
 export const DEFAULT_BID_TIERS = [
-  { minAmount: 500, maxAmount: 2000, increment: 100 },
-  { minAmount: 2001, maxAmount: 5000, increment: 250 },
-  { minAmount: 5001, maxAmount: 10000, increment: 500 },
-  { minAmount: 10001, maxAmount: 50000, increment: 1000 },
-  { minAmount: 50001, maxAmount: 10000000, increment: 2500 }
+  { minAmount: 0, maxAmount: 10000000, increment: DEFAULT_FIXED_BID_INCREMENT }
 ];
 
 export const SOCKET_ROOMS = {

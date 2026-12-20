@@ -600,7 +600,7 @@ model AuctionRule {
   id                   String        @id @default(uuid())
   auctionId            String        @unique
   incrementType        String        @default("PRICE_TIER")
-  fixedIncrement       BigInt        @default(500)
+  fixedIncrement       BigInt        @default(2000)
   tiersJson            Json?         // Custom tier config
   minSquadLimit        Int           @default(11)
   maxSquadLimit        Int           @default(15)

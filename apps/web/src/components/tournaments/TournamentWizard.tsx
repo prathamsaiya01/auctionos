@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { DEFAULT_FIXED_BID_INCREMENT } from '@auctionos/shared';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { Button } from '@/components/ui/Button';
@@ -112,7 +113,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
     existingTournament?.auctions?.[0]?.rules?.incrementType || 'PRICE_TIER'
   );
   const [fixedIncrement, setFixedIncrement] = useState<number>(
-    Number(existingTournament?.auctions?.[0]?.rules?.fixedIncrement || 500)
+    Number(existingTournament?.auctions?.[0]?.rules?.fixedIncrement || DEFAULT_FIXED_BID_INCREMENT)
   );
   const [countdownSeconds, setCountdownSeconds] = useState<number>(
     Number(existingTournament?.auctions?.[0]?.countdownSeconds || 30)
@@ -887,7 +888,7 @@ export function TournamentWizard({ existingTournament, initialStep = 1 }: Tourna
               label="Default Increment Step (₹)"
               type="number"
               value={fixedIncrement}
-              onChange={(e) => setFixedIncrement(Number(e.target.value) || 100)}
+              onChange={(e) => setFixedIncrement(Number(e.target.value) || DEFAULT_FIXED_BID_INCREMENT)}
             />
             <Select
               label="Player Ordering"
